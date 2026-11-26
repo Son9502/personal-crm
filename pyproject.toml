@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "personal-crm"
+version = "0.1.0"
+description = "Local-first personal CRM: birthday/holiday reminders and approved iMessage sends"
+requires-python = ">=3.11"
+dependencies = [
+    "keyring>=25",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+secure = ["sqlcipher3>=0.5"]   # needs `brew install sqlcipher` first (see README)
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+crm = "crm.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+crm = ["schema.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

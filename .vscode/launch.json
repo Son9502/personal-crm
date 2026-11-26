@@ -1,0 +1,31 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "crm: plan (dry run)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "crm.cli",
+      "args": ["plan"],
+      "envFile": "${workspaceFolder}/.env",
+      "env": { "CRM_DRY_RUN": "1" }
+    },
+    {
+      "name": "crm: run-daily (dry run)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "crm.cli",
+      "args": ["run-daily"],
+      "envFile": "${workspaceFolder}/.env",
+      "env": { "CRM_DRY_RUN": "1" }
+    },
+    {
+      "name": "crm: serve API",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "crm.cli",
+      "args": ["serve"],
+      "envFile": "${workspaceFolder}/.env"
+    }
+  ]
+}
