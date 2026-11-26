@@ -18,7 +18,6 @@ def env(tmp_path, monkeypatch):
     monkeypatch.delenv("CRM_OLLAMA_MODEL", raising=False)
     settings = config.load()
     conn = db.connect(settings)
-    db.init_schema(conn)
     yield settings, conn
     conn.close()
 

@@ -15,7 +15,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--today", help="override today's date (YYYY-MM-DD), for testing")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("init", help="create the encrypted database")
+    sub.add_parser("init", help="create the database or migrate it to the latest schema")
     imp = sub.add_parser("import", help="import contacts from CSV")
     imp.add_argument("csv", type=Path)
     sub.add_parser("plan", help="create drafts for upcoming occasions")
@@ -58,9 +58,9 @@ def main(argv: list[str] | None = None) -> int:
 
 def _dispatch(args, conn, settings, today) -> int:
     if args.cmd == "init":
-        db.init_schema(conn)
+        # connect() already applied any pending migrations
         mode = "UNENCRYPTED dev" if settings.insecure_dev else "encrypted"
-        print(f"Initialized {mode} database at {settings.db_path}")
+        print(f"{mode} database at {settings.db_path}, schema v{db.schema_version(conn)}")
     elif args.cmd == "import":
         print(f"Imported {service.import_csv(conn, args.csv)} contacts")
     elif args.cmd == "plan":

@@ -16,23 +16,29 @@ local UI/API ────┼──> core service ──> encrypted DB (SQLCipher
 
 ## Setup
 
-Requires macOS, Python 3.11+, and Homebrew.
+Requires macOS, Xcode Command Line Tools (`xcode-select --install`) and
+[uv](https://docs.astral.sh/uv/) (`python3 -m pip install --user uv`). No Homebrew or
+admin rights needed.
 
 ```bash
-brew install sqlcipher
-python3 -m venv .venv && source .venv/bin/activate
+uv python install 3.12
+uv venv --python 3.12 .venv && source .venv/bin/activate
+uv pip install -e ".[dev]"
 
-# sqlcipher3 compiles against Homebrew's sqlcipher
-export C_INCLUDE_PATH="$(brew --prefix sqlcipher)/include"
-export LIBRARY_PATH="$(brew --prefix sqlcipher)/lib"
-pip install -e ".[secure,dev]"
+# Encryption: build sqlcipher3 against Apple's CommonCrypto (one-time, ~1 min).
+# PyPI has no macOS build, and the default build needs OpenSSL.
+ops/build-sqlcipher3.sh
+uv pip install ~/.local/sqlcipher/wheels/sqlcipher3-*.whl
 
 cp .env.example .env          # sending stays in dry-run mode until CRM_DRY_RUN=0
 crm init                      # creates ~/.personal-crm/crm.db, key goes into the Keychain
 ```
 
+`crm init` is also how you upgrade: it applies any pending schema migrations, after
+backing the database up to `crm.db.backup-v<N>`. Every other command does the same.
+
 Just want to poke around first? Set `CRM_INSECURE_DEV=1` in `.env` and skip the
-sqlcipher steps (`pip install -e ".[dev]"`). That uses a separate, unencrypted `crm-dev.db`.
+sqlcipher steps. That uses a separate, unencrypted `crm-dev.db`.
 
 Then open the folder in VS Code: `code .`. Accept the recommended extensions and select
 the `.venv` interpreter. Tests and debug configs (dry-run) are already wired up.
