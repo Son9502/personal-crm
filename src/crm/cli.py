@@ -793,16 +793,10 @@ def _bulk(args, conn) -> int:
     if args.ids:
         raise manage.UserError("Give message ids or filters (--holiday, --tag, --source), not both")
     approve = args.cmd == "approve"
-    statuses = ("draft",) if approve else ("draft", "approved", "failed")
-    rows = service.select_messages(
-        conn, statuses,
-        holiday_id=manage.get_holiday(conn, args.holiday).id if args.holiday else None,
-        tag_id=tags.get(conn, args.tag)["id"] if args.tag else None,
-        source=args.source,
+    rows, flagged = service.bulk_targets(
+        conn, args.cmd, holiday=args.holiday, tag=args.tag, source=args.source,
+        include_flagged=getattr(args, "include_flagged", False),
     )
-    flagged = [r for r in rows if r["note"]] if approve and not args.include_flagged else []
-    left_out = {r["id"] for r in flagged}
-    rows = [r for r in rows if r["id"] not in left_out]
     if not rows:
         print(f"No {'drafts' if approve else 'unsent messages'} match.")
     else:

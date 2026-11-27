@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (261 tests)
+### What they cover (268 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -45,6 +45,7 @@ skipped where it isn't installed, such as in CI.
 | Smarter pools | `test_pools.py` | 12 | **No repeats until the pool runs out, then the oldest comes back**; skipped and failed messages don't count as received; new pool messages go first; **people sharing a tag get different messages** whatever the random tie-break, and share evenly when the tag outnumbers the pool; only shared tags, this holiday and this year count; **reroll** swaps for a different pool message (back to draft) and refuses non-pool drafts or a pool of one; import skips comments, blanks and duplicates, and is all-or-nothing on a bad line; CLI import from a file and from pasted text, reroll. |
 | Bulk approval | `test_bulk.py` | 8 | Holiday, tag and source filters combine; **bulk approve leaves flagged drafts out** unless `--include-flagged`; only drafts are bulk-approved (failed ones stay for `retry`); bulk skip also covers approved and failed; **confirmation required** (refused when not a terminal, `n` cancels, `y` applies); ids and filters can't be mixed, unknown tag, nothing matching; approve by id unchanged. |
 | Export | `test_export.py` | 5 | All five files written, **folder 700 and files 600**; contents (nicknames, dates with and without year, direct vs tag-given holidays, tags, notes with commas, templates, listed dates, holiday tags and exclusions, messages with quotes and commas, outbox); **exported contacts.csv imports into a fresh database** with occasions and tags; a non-empty folder is refused and left alone; CLI default folder and the unencrypted warning. |
+| API for v1 features | `test_api_v1.py` | 7 | Every new route needs the token; holidays list/add/edit (by name and id)/rename/delete; **CLI error messages come through, 404 for unknown names and ids, 400 for bad input**; tag, assign, exclude, include, show, rename, delete; contacts include tags; written messages add/edit/delete return the drafts to redraft; redraft, pool import, reroll, choose; **bulk preview changes nothing**, then applies and leaves flagged drafts out. |
 | Contacts and occasions | `test_manage.py` | 26 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive; **nicknames** fill `{first}` (two-word nicknames, groups too), clear with `""`, CSV column (blank clears, missing keeps). |
 | Local API | `test_api.py` | 9 | Token required (missing / wrong -> 401); right token works; approve through the API; **DNS-rebinding Host rejected**; **cross-origin request rejected before it changes anything**; same-origin allowed; token from `CRM_API_TOKEN` or else the Keychain. |
 | Sending safety and reliability | `test_reliability.py` | 24 | Send cap defers the rest to the next run; pause sends and changes nothing; settings read from env; **timeout -> `unknown`, never re-sent, approve/retry refused**; crash mid-send leaves `unknown`; resolve; errors recorded, retry clears them; unskip; send times recorded; service choice (manual > detected > iMessage); groups take no service; time zone validation; SMS uses the SMS account and passes text as an argument (no injection); timeout and RCS errors; migration 0002 keeps existing messages; **verify** against a fake chat.db: unknown -> sent, "Not Delivered" -> failed, delivery confirmed once, no evidence -> left alone, groups matched by chat id and never to a person, two sends claim different chat.db rows; service detection picks the most recent. CLI shows errors and explains `unknown`. |
@@ -115,6 +116,11 @@ These depend on the real Mac and are covered by the manual tests below:
 | 4.2 | Try `GET /outbox` without a token | 401 |
 | 4.3 | Paste `crm api-token` output into `x-crm-token`, try again | 200 with your messages |
 | 4.4 | `curl -H "X-CRM-Token: $(crm api-token)" -H "Host: evil.example:8765" http://127.0.0.1:8765/outbox` | 403 |
+| 4.5 | In `/docs`, authorize with the token, then `GET /holidays` | Your holidays with `when`, `next`, `tags`, `contacts` |
+| 4.6 | `GET /holidays/Christmas` | Who gets it (direct / tag), tags, exclusions |
+| 4.7 | `GET /holidays/Festivus` | 404 with `No holiday 'Festivus' …` |
+| 4.8 | `POST /outbox/bulk` with `{"action": "approve", "holiday": "Christmas", "preview": true}` | Lists matching drafts and flagged ones; `changed: 0`; `crm outbox` shows nothing approved |
+| 4.9 | `GET /tags` and `GET /messages` | Your tags (with holidays) and written messages |
 
 ### M5. Sending safety and reliability
 

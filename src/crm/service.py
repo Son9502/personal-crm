@@ -166,6 +166,27 @@ def select_messages(conn, statuses, *, holiday_id: int | None = None,
     return conn.execute(sql + " ORDER BY x.send_on, x.id", params).fetchall()
 
 
+BULK_STATUSES = {"approve": ("draft",), "skip": ("draft", "approved", "failed")}
+
+
+def bulk_targets(conn, action: str, *, holiday=None, tag=None, source=None,
+                 include_flagged: bool = False):
+    """What bulk approve/skip would change: (rows, flagged_left_out). Approve takes drafts
+    only and leaves out flagged ones (a * note) unless include_flagged."""
+    from . import manage, tags as tags_mod
+    if not (holiday or tag or source):
+        raise UserError("Say which messages: a holiday, a tag or a source")
+    rows = select_messages(
+        conn, BULK_STATUSES[action],
+        holiday_id=manage.get_holiday(conn, holiday).id if holiday else None,
+        tag_id=tags_mod.get(conn, tag)["id"] if tag else None,
+        source=source,
+    )
+    if action != "approve" or include_flagged:
+        return rows, []
+    return [r for r in rows if not r["note"]], [r for r in rows if r["note"]]
+
+
 def get_message(conn, outbox_id: int):
     return conn.execute("SELECT * FROM outbox WHERE id = ?", (outbox_id,)).fetchone()
 

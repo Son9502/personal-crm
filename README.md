@@ -158,6 +158,21 @@ digest of new drafts gets texted to you. To run it every morning, edit the paths
 - **LLM is opt-in and local** (Ollama). Only first name, occasion and notes are sent.
 - **Backups:** see below. Turn on FileVault.
 
+## Local API
+
+`crm serve` runs it at http://127.0.0.1:8765 (interactive docs at `/docs`). Every request
+needs the `X-CRM-Token` header (`crm api-token`). It does what the CLI does, with the same
+rules and error messages; errors come back as `{"detail": "..."}` with 400, or 404 for
+an unknown id or name.
+
+| Area | Endpoints |
+|---|---|
+| Outbox | `GET /outbox`, `PATCH /outbox/{id}`, `POST /outbox/{id}/approve` · `skip` · `redraft` · `reroll` · `choose`, `POST /outbox/bulk` (`preview: true` lists without changing) |
+| Contacts | `GET /contacts` (with tags), `GET /contacts/stale` |
+| Holidays | `GET /holidays`, `GET /holidays/{name or id}`, `POST /holidays`, `PATCH` / `DELETE /holidays/{name or id}`, `POST /holidays/{h}/tags`, `DELETE /holidays/{h}/tags/{tag}`, `POST /holidays/{h}/exclusions`, `DELETE /holidays/{h}/exclusions/{contact id}` |
+| Tags | `GET /tags`, `GET` / `POST /tags/{tag}/contacts`, `DELETE /tags/{tag}/contacts/{contact id}`, `PATCH` / `DELETE /tags/{tag}` |
+| Messages | `GET /messages`, `POST /messages`, `POST /messages/import`, `PATCH` / `DELETE /messages/{id}`; changes return `stale_drafts` to redraft |
+
 ## Backups and key loss
 
 **Losing the key means losing the database.** `crm.db` (and every `crm.db.backup-v<N>`)
