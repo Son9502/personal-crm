@@ -46,6 +46,9 @@ the `.venv` interpreter. Tests and debug configs (dry-run) are already wired up.
 ## Daily use
 
 ```bash
+crm help                                    # all commands, grouped by task
+crm help occasion add                       # details and examples for one command
+
 cp contacts.example.csv data/contacts.csv   # edit with real people (git-ignored)
 crm chats                                   # find group chat ids for the CSV
 crm import data/contacts.csv

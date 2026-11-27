@@ -3,80 +3,219 @@
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
+import textwrap
 from datetime import date
 from pathlib import Path
 
 from . import chatdb, config, db, manage, sender, service
 
 
-def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="crm", description="Local-first personal CRM")
-    p.add_argument("--today", help="override today's date (YYYY-MM-DD), for testing")
-    sub = p.add_subparsers(dest="cmd", required=True)
+_RAW = argparse.RawDescriptionHelpFormatter
 
-    sub.add_parser("init", help="create the database or migrate it to the latest schema")
-    imp = sub.add_parser("import", help="import contacts from CSV")
-    imp.add_argument("csv", type=Path)
-    sub.add_parser("plan", help="create drafts for upcoming occasions")
-    ls = sub.add_parser("outbox", help="list outbox")
-    ls.add_argument("--status", choices=["draft", "approved", "sent", "skipped", "failed"])
-    for name in ("approve", "skip"):
-        sp = sub.add_parser(name)
-        sp.add_argument("id", type=int)
-        sp.add_argument("more_ids", type=int, nargs="*")
-    ed = sub.add_parser("edit", help="replace a draft's text (returns it to draft)")
-    ed.add_argument("id", type=int)
-    ed.add_argument("body")
-    sub.add_parser("send-due", help="send approved messages that are due")
-    sub.add_parser("sync-stats", help="read last-contacted metadata from chat.db")
-    st = sub.add_parser("stale", help="people you haven't talked to in N days")
-    st.add_argument("--days", type=int, default=90)
-    sub.add_parser("run-daily", help="sync + plan + send + digest (for launchd)")
-    sub.add_parser("chats", help="list Messages chat ids (to find group ids)")
-    sub.add_parser("serve", help="run the local API on 127.0.0.1:8765")
-    sub.add_parser("api-token", help="print the token the local API requires")
+# Top-level help, grouped by task. Each command's own --help has details and examples.
+_GROUPS = [
+    ("Setup", ["init", "import", "chats"]),
+    ("People and dates", ["contact", "occasion", "stale", "sync-stats"]),
+    ("Messages", ["plan", "outbox", "edit", "approve", "skip", "send-due"]),
+    ("Automation and API", ["run-daily", "serve", "api-token"]),
+]
 
-    contact = sub.add_parser("contact", help="list, add, edit or remove contacts")
-    csub = contact.add_subparsers(dest="action", required=True)
-    csub.add_parser("list")
-    ca = csub.add_parser("add")
-    ca.add_argument("name")
-    ca.add_argument("handle", help="phone, email, or group chat id (see `crm chats`)")
-    ca.add_argument("--group", action="store_true", help="this is a group chat")
-    ca.add_argument("--notes")
-    ce = csub.add_parser("edit", help="change fields; keeps the contact's history")
-    ce.add_argument("id", type=int)
+
+def _command(sub, name, summary, details="", examples=(), listed=True):
+    """Add a subcommand whose --help shows the summary, details and examples."""
+    epilog = "examples:\n" + "\n".join(f"  {e}" for e in examples) if examples else None
+    kwargs = {"help": summary} if listed else {}  # unlisted: shown in the grouped epilog instead
+    return sub.add_parser(
+        name,
+        description=_wrap(summary, details),
+        epilog=epilog,
+        formatter_class=_RAW,
+        **kwargs,
+    )
+
+
+def _wrap(*paragraphs: str) -> str:
+    """Wrap each paragraph to the terminal width (the raw formatter keeps line breaks)."""
+    width = min(shutil.get_terminal_size().columns, 90) - 2
+    return "\n\n".join(
+        textwrap.fill(" ".join(line.split()), width) if line.strip() else ""
+        for para in paragraphs if para
+        for line in para.strip().split("\n\n")
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    summaries: dict[str, str] = {}
+
+    def top(name, summary, details="", examples=()):
+        summaries[name] = summary
+        return _command(sub, name, summary, details, examples, listed=False)
+
+    p = argparse.ArgumentParser(
+        prog="crm",
+        usage="crm [--today YYYY-MM-DD] <command> [options]",
+        description=_wrap("Local-first personal CRM: drafts birthday, anniversary and holiday "
+                          "messages ahead of time and sends them through Messages only after "
+                          "you approve them."),
+        formatter_class=_RAW,
+    )
+    p.add_argument("--today", metavar="YYYY-MM-DD",
+                   help="pretend today is this date (to try out plan/send-due)")
+    sub = p.add_subparsers(dest="cmd", metavar="<command>", required=True, prog="crm",
+                           title="commands", help="one of the commands listed below")
+
+    # ----- setup -----
+    top("init", "create the database, or upgrade it to the latest schema",
+        "Safe to run any time. Existing databases are backed up before upgrading.",
+        ["crm init"])
+    imp = top("import", "add or update contacts from a CSV file",
+              "Columns: name,kind,handle,birthday,anniversary,holidays,notes. Rows are matched "
+              "on handle, so re-importing updates names, notes and dates. See README > CSV "
+              "format and contacts.example.csv.",
+              ["crm import data/contacts.csv"])
+    imp.add_argument("csv", type=Path, help="path to the CSV file")
+    top("chats", "list your Messages group chats with their ids",
+        "Use an id as the handle of a group contact (crm contact add ... --group).",
+        ["crm chats"])
+
+    # ----- people and dates -----
+    contact = top("contact", "list, add, edit or remove contacts",
+                  "Run `crm contact <action> --help` for each action.",
+                  ["crm contact list", 'crm contact add "Sam Rivera" +12065550199',
+                   "crm contact edit 4 --handle +12065550100", "crm contact remove 4"])
+    csub = contact.add_subparsers(dest="action", metavar="<action>", required=True)
+    _command(csub, "list", "show all contacts with their ids", examples=["crm contact list"])
+    ca = _command(csub, "add", "add a person or a group chat",
+                  "Prints the new contact's id; use it to add occasions.",
+                  ['crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"',
+                   'crm contact add "Family Chat" "iMessage;+;chat123" --group'])
+    ca.add_argument("name", help="full name; messages use the first word")
+    ca.add_argument("handle", help="phone number, email, or group chat id (see crm chats)")
+    ca.add_argument("--group", action="store_true", help="the handle is a group chat")
+    ca.add_argument("--notes", help="private notes (encrypted)")
+    ce = _command(csub, "edit", "change a contact's name, handle or notes",
+                  "Same contact afterwards: occasions and message history are kept. "
+                  "Pending messages go to the new handle.",
+                  ["crm contact edit 4 --handle +12065550100", 'crm contact edit 4 --notes ""'])
+    ce.add_argument("id", type=int, help="contact id (from crm contact list)")
     ce.add_argument("--name")
     ce.add_argument("--handle")
-    ce.add_argument("--notes", help='"" clears the notes')
-    cr = csub.add_parser("remove", help="delete a contact with its occasions and messages")
-    cr.add_argument("id", type=int)
+    ce.add_argument("--notes", help='new notes; "" clears them')
+    cr = _command(csub, "remove", "delete a contact",
+                  "Also deletes their occasions and all their messages, including sent "
+                  "history. Asks for confirmation unless --yes is given.",
+                  ["crm contact remove 4"])
+    cr.add_argument("id", type=int, help="contact id (from crm contact list)")
     cr.add_argument("--yes", action="store_true", help="don't ask for confirmation")
 
-    occ = sub.add_parser("occasion", help="list, add, edit or remove occasions")
-    osub = occ.add_subparsers(dest="action", required=True)
-    ol = osub.add_parser("list")
-    ol.add_argument("--contact", type=int, help="only this contact id")
-    oa = osub.add_parser(
-        "add",
-        help="e.g. `occasion add 4 birthday 1995-03-14`, `occasion add 4 holiday Christmas`",
+    occ = top("occasion", "list, add, edit or remove birthdays, anniversaries and holidays",
+              "Run `crm occasion <action> --help` for each action.",
+              ["crm occasion list --contact 4", "crm occasion add 4 birthday 1995-03-14",
+               "crm occasion add 4 holiday Christmas", "crm occasion edit 7 --lead-days 7"])
+    osub = occ.add_subparsers(dest="action", metavar="<action>", required=True)
+    ol = _command(osub, "list", "show occasions with their ids, dates and lead days",
+                  examples=["crm occasion list", "crm occasion list --contact 4"])
+    ol.add_argument("--contact", type=int, metavar="ID", help="only this contact")
+    oa = _command(
+        osub, "add", "give a contact a birthday, anniversary, holiday or custom occasion",
+        "A birth or wedding year enables {years} in templates. Holidays take their date "
+        "from the built-in list: New Year, Valentine's Day, Independence Day, Halloween, "
+        "Christmas Eve, Christmas, New Year's Eve.\n\n"
+        "Template placeholders: {first} {name} {label} {greeting} {years}",
+        ["crm occasion add 4 birthday 1995-03-14",
+         "crm occasion add 4 anniversary 09-18 --lead-days 7",
+         "crm occasion add 4 holiday Christmas",
+         'crm occasion add 4 custom 06-01 --label Graduation --template "Congrats, {first}!"'],
     )
-    oa.add_argument("contact_id", type=int)
-    oa.add_argument("kind", choices=manage.OCCASION_KINDS)
-    oa.add_argument("date", nargs="?", help="YYYY-MM-DD or MM-DD; for holidays, the holiday name")
+    oa.add_argument("contact_id", type=int, help="contact id (from crm contact list)")
+    oa.add_argument("kind", choices=manage.OCCASION_KINDS, help="type of occasion")
+    oa.add_argument("date", nargs="?",
+                    help="YYYY-MM-DD or MM-DD; for a holiday, the holiday's name instead")
     oa.add_argument("--label", help="name of a custom occasion, e.g. Graduation")
-    oa.add_argument("--lead-days", type=int, default=3, help="days ahead to draft (default 3)")
-    oa.add_argument("--template", help="message template, e.g. 'Happy {label}, {first}!'")
-    oe = osub.add_parser("edit", help="a date change skips pending messages; `plan` redrafts")
-    oe.add_argument("id", type=int)
-    oe.add_argument("--date")
+    oa.add_argument("--lead-days", type=int, default=3, metavar="N",
+                    help="draft the message N days ahead (default 3)")
+    oa.add_argument("--template", help="custom message instead of the default")
+    oe = _command(osub, "edit", "change an occasion's date, label, lead days or template",
+                  "Changing the date skips messages already drafted or approved for the old "
+                  "date; run crm plan to draft for the new one. Holidays can't change date.",
+                  ["crm occasion edit 7 --date 06-03", "crm occasion edit 7 --lead-days 7",
+                   'crm occasion edit 7 --template ""'])
+    oe.add_argument("id", type=int, help="occasion id (from crm occasion list)")
+    oe.add_argument("--date", help="YYYY-MM-DD or MM-DD")
     oe.add_argument("--label")
-    oe.add_argument("--lead-days", type=int)
-    oe.add_argument("--template", help='"" goes back to the default template')
-    orm = osub.add_parser("remove", help="pending messages are skipped; sent history is kept")
-    orm.add_argument("id", type=int)
+    oe.add_argument("--lead-days", type=int, metavar="N")
+    oe.add_argument("--template", help='new template; "" goes back to the default')
+    orm = _command(osub, "remove", "delete an occasion",
+                   "Unsent messages for it are skipped; sent history is kept.",
+                   ["crm occasion remove 7"])
+    orm.add_argument("id", type=int, help="occasion id (from crm occasion list)")
 
+    st = top("stale", "list people you haven't messaged or heard from in N days",
+             "Uses the dates from crm sync-stats.", ["crm stale", "crm stale --days 30"])
+    st.add_argument("--days", type=int, default=90, metavar="N", help="default 90")
+    top("sync-stats", "update last-contacted dates from your Messages history",
+        "Reads only timestamps, never message text, and opens Messages' database read-only. "
+        "Needs Full Disk Access for the app running it (Terminal or VS Code).",
+        ["crm sync-stats"])
+
+    # ----- messages -----
+    top("plan", "draft messages for occasions coming up within their lead days",
+        "Safe to run repeatedly: an occasion is drafted only once per date. Nothing is sent.",
+        ["crm plan", "crm --today 2026-12-22 plan"])
+    ls = top("outbox", "list drafts and messages with their ids and status",
+             "Statuses: draft -> approved -> sent, or skipped / failed.",
+             ["crm outbox", "crm outbox --status draft"])
+    ls.add_argument("--status", choices=["draft", "approved", "sent", "skipped", "failed"])
+    ed = top("edit", "replace a message's text",
+             "An approved message goes back to draft, so you always approve the final text.",
+             ['crm edit 4 "Merry Christmas, Alex! Miss you"'])
+    ed.add_argument("id", type=int, help="message id (from crm outbox)")
+    ed.add_argument("body", help="the new text, in quotes")
+    for name, summary, details in (
+        ("approve", "approve messages so they send on their date",
+         "Only approved messages are ever sent. Works on drafts and failed messages."),
+        ("skip", "skip messages so they are never sent",
+         "Works on drafts, approved and failed messages. Use it before the daily run to "
+         "stop an approved message."),
+    ):
+        sp = top(name, summary, details, [f"crm {name} 4", f"crm {name} 4 5 6"])
+        sp.add_argument("id", type=int, help="message id (from crm outbox)")
+        sp.add_argument("more_ids", type=int, nargs="*", metavar="id", help="more ids")
+    top("send-due", "send approved messages whose date is today (or yesterday)",
+        "Messages more than a day late are marked failed instead of sent. While "
+        "CRM_DRY_RUN=1 (the default), messages are only printed.",
+        ["crm send-due"])
+
+    # ----- automation and API -----
+    top("run-daily", "sync-stats, plan, send-due, then print (and text you) a digest",
+        "What the daily launchd job runs (see ops/com.personal-crm.daily.plist). Texts the "
+        "digest to CRM_MY_HANDLE if set.",
+        ["crm run-daily"])
+    top("serve", "run the local API at http://127.0.0.1:8765/docs",
+        "Every request needs the X-CRM-Token header (crm api-token prints it).",
+        ["crm serve"])
+    top("api-token", "print the token the local API requires", examples=["crm api-token"])
+
+    lines = []
+    for group, names in _GROUPS:
+        lines.append(f"{group}:")
+        lines += [f"  {n:<12} {summaries[n]}" for n in names]
+        lines.append("")
+    lines.append("Run `crm help <command>` or `crm <command> --help` for details and examples.")
+    p.epilog = "\n".join(lines)
+    assert set(summaries) == {n for _, names in _GROUPS for n in names}, "update _GROUPS"
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv:
+        argv = ["--help"]
+    elif argv[0] == "help":  # `crm help`, `crm help occasion add`
+        argv = [*argv[1:], "--help"]
+    p = build_parser()
     args = p.parse_args(argv)
     settings = config.load()
     today = date.fromisoformat(args.today) if args.today else date.today()
