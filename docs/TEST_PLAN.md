@@ -114,9 +114,9 @@ These depend on the real Mac and are covered by the manual tests below:
 |---|---|---|
 | 4.1 | `crm serve`, open http://127.0.0.1:8765/docs | Docs page loads |
 | 4.2 | Try `GET /outbox` without a token | 401 |
-| 4.3 | Paste `crm api-token` output into `x-crm-token`, try again | 200 with your messages |
+| 4.3 | Click **Authorize** (top right), paste the `crm api-token` output, then run `GET /outbox` again | 200 with your messages |
 | 4.4 | `curl -H "X-CRM-Token: $(crm api-token)" -H "Host: evil.example:8765" http://127.0.0.1:8765/outbox` | 403 |
-| 4.5 | In `/docs`, authorize with the token, then `GET /holidays` | Your holidays with `when`, `next`, `tags`, `contacts` |
+| 4.5 | In `/docs`, click **Authorize**, paste the token, then `GET /holidays` → Try it out → Execute | Your holidays with `when`, `next`, `tags`, `contacts` |
 | 4.6 | `GET /holidays/Christmas` | Who gets it (direct / tag), tags, exclusions |
 | 4.7 | `GET /holidays/Festivus` | 404 with `No holiday 'Festivus' …` |
 | 4.8 | `POST /outbox/bulk` with `{"action": "approve", "holiday": "Christmas", "preview": true}` | Lists matching drafts and flagged ones; `changed: 0`; `crm outbox` shows nothing approved |

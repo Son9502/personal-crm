@@ -16,8 +16,9 @@ import secrets
 from datetime import date
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Security
 from fastapi.responses import JSONResponse
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
 from . import config, db, manage, messages, service, tags
@@ -129,7 +130,11 @@ def create_app(settings: Settings, token: str) -> FastAPI:
             return JSONResponse({"detail": "cross-origin requests are not allowed"}, status_code=403)
         return await call_next(request)
 
-    def check_token(x_crm_token: str | None = Header(default=None)):
+    # An API key scheme (not a plain header) so /docs has an Authorize button.
+    token_header = APIKeyHeader(name="X-CRM-Token", auto_error=False,
+                                description="Run `crm api-token` and paste the result")
+
+    def check_token(x_crm_token: str | None = Security(token_header)):
         if x_crm_token is None or not secrets.compare_digest(x_crm_token, token):
             raise HTTPException(status_code=401, detail="missing or bad X-CRM-Token")
 
