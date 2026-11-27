@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (193 tests)
+### What they cover (229 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -41,10 +41,11 @@ skipped where it isn't installed, such as in CI.
 | Database | `test_db.py` | 7 | New database gets the latest schema; reconnecting applies nothing; a pre-migration database is adopted and backed up (owner-only); a failing migration rolls back completely; a database newer than the code is refused; migration numbering has no gaps; **encrypted database** has no readable text and refuses a wrong key. |
 | Holidays | `test_holidays.py` | 47 | Weekday rules (Thanksgiving, Mother's Day, last Monday of May, months starting or ending mid-week); rule parsing and bad rules; listed holidays have no date in unlisted years; next date wraps into next year; **seeded Easter dates match the Easter algorithm**; migration 0003 links existing holiday occasions and turns unknown names into fixed holidays; add fixed / rule / listed holidays and every validation error; lookup by name ignores case and curly apostrophes; weekday holiday drafted on its date; **a listed holiday with no date isn't drafted and `plan` warns**; greetings; **changing a holiday's date skips pending messages for the old date and redrafts**, edits that keep the date leave them alone; rename carries to contacts; remove needs `--force` when in use and keeps sent history; CSV import by any holiday name; CLI commands, `--sort` on `holiday list` and `occasion list`, and `plan` warnings. |
 | Tags | `test_tags.py` | 19 | Tag and untag (names case-insensitive, no duplicates); name validation; unknown contact creates nothing; rename and delete; **a holiday given to a tag reaches everyone with it, including people tagged later**, drafted with the holiday's greeting; someone in two tags gets it once; **untagging takes it back and skips pending messages, sent history kept**; direct holidays never touched by tags; adding a tag-given holiday directly keeps it after the tag goes; **exclusions** hold even when another tag gives the holiday, and `include` undoes them; removing a tag-given occasion excludes instead of coming back; holiday default lead days, per-person overrides survive a default change; CSV `tags` column, re-import removes nothing; CLI round trip; `contact list --sort` by name, id or most recently in touch. |
+| Holiday messages | `test_messages.py` | 29 | Default when nothing is written; **priority personal > tag > pool**; an occasion's own template counts as personal; a year-specific message wins that year only, other years' messages ignored; messages reused every year and edits apply to new drafts only; pool picks stay within the holiday; **only default drafts are reworded by the LLM**; birthdays unchanged; **tag tie uses the alphabetical first and flags it; `choose` switches the draft and is remembered next year**, with its validation; **wants-personal flag** until a personal message is written, then redraft clears it; redraft rules; stale-draft detection (pool picks still in the pool aren't stale); write validation (who it's for, empty, unknown placeholder, stray brace, unknown tag/contact, year); one personal/tag message per holiday and year; literal braces; deleting a tag or contact removes its messages; CLI round trip. |
 | Contacts and occasions | `test_manage.py` | 22 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive. |
 | Local API | `test_api.py` | 9 | Token required (missing / wrong -> 401); right token works; approve through the API; **DNS-rebinding Host rejected**; **cross-origin request rejected before it changes anything**; same-origin allowed; token from `CRM_API_TOKEN` or else the Keychain. |
 | Sending safety and reliability | `test_reliability.py` | 24 | Send cap defers the rest to the next run; pause sends and changes nothing; settings read from env; **timeout -> `unknown`, never re-sent, approve/retry refused**; crash mid-send leaves `unknown`; resolve; errors recorded, retry clears them; unskip; send times recorded; service choice (manual > detected > iMessage); groups take no service; time zone validation; SMS uses the SMS account and passes text as an argument (no injection); timeout and RCS errors; migration 0002 keeps existing messages; **verify** against a fake chat.db: unknown -> sent, "Not Delivered" -> failed, delivery confirmed once, no evidence -> left alone, groups matched by chat id and never to a person, two sends claim different chat.db rows; service detection picks the most recent. CLI shows errors and explains `unknown`. |
-| CLI help | `test_cli_help.py` | 47 | `crm help` lists every command; bare `crm` shows help; every command and sub-action has a description and examples (new commands fail this test until documented). |
+| CLI help | `test_cli_help.py` | 54 | `crm help` lists every command; bare `crm` shows help; every command and sub-action has a description and examples (new commands fail this test until documented). |
 
 ### What they can't cover
 
@@ -232,7 +233,29 @@ removes them.
 | 8.24 | `crm tag delete crmtest`, then `crm holiday show "Valentine's Day"` | No tags, nobody listed (unless real contacts have it) | |
 | 8.25 | `crm contact remove A --yes` and `crm contact remove B --yes` | Removed | |
 
-**M8c. Message pools.** Written when that feature is built.
+**M8c. Which message someone gets.** About 15 minutes, dry run. Upgrades your database
+to schema v5 (backup `crm.db.backup-v4` first). Uses three throwaway contacts on
+Valentine's Day, removed in 8.40.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 8.26 | `crm init` | `…, schema v5` | |
+| 8.27 | `crm contact add "Msg Test A" +12065550191 --tag crmfam`, `crm contact add "Msg Test B" +12065550192 --tag crmfam --tag crmpals`, `crm contact add "Msg Test C" +12065550193` | Three ids: A, B, C | |
+| 8.28 | `crm holiday assign "Valentine's Day" --tag crmfam`, then `crm occasion add C holiday "Valentine's Day"` | Given to 2; added | |
+| 8.29 | `crm message add "Valentine's Day" "Love you, {first}!" --contact A` | `Added message #…` | |
+| 8.30 | `crm message add "Valentine's Day" "Happy V-Day from the fam, {first}" --tag crmfam` and the same with `"Pals forever, {first}"` `--tag crmpals` | Added twice | |
+| 8.31 | `crm message add "Valentine's Day" "Happy Valentine's, {first}!" --pool` | Added | |
+| 8.32 | `crm message add "Valentine's Day" "Hi {frist}" --pool` | `Error: Unknown placeholder {frist} …` | |
+| 8.33 | `crm contact edit C --wants-personal` | Updated; `crm contact list` shows `wants personal` | |
+| 8.34 | `crm --today 2027-02-11 plan` | A `[personal]` "Love you, Msg!"; B `[tag]` "Happy V-Day from the fam, Msg" with `* several tags have a message (crmfam, crmpals) …`; C `[pool]` with `* wants a personal message …` | |
+| 8.35 | `crm message choose <B's draft id> crmpals` | `Pals forever, Msg` | |
+| 8.36 | `crm message add "Valentine's Day" "Just for you, C" --contact C` | Added, then `… To update them: crm redraft <C's draft id>` | |
+| 8.37 | `crm redraft <C's draft id>`, then `crm outbox --status draft` | C now `(personal)`, no `*` note; B `(tag)` with no note | |
+| 8.38 | `crm message list --holiday "Valentine's Day"` | Personal ones first, then tags, then pool | |
+| 8.39 | `crm --today 2028-02-11 plan` | B gets "Pals forever" again with no note (choice remembered) | |
+| 8.40 | `crm skip` the test drafts, `crm tag delete crmfam`, `crm tag delete crmpals`, `crm contact remove A --yes` (and B, C), `crm message list` | Test messages gone with their contacts and tags; pool message left: `crm message remove <id>` | |
+
+**M8d. Smarter pools** (least-recently-used picks, spread across tags, `reroll`, import from a file). Written when that feature is built.
 
 ---
 

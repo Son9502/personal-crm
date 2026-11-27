@@ -7,7 +7,9 @@ from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
-from . import drafts, holidays, occasions, sender, tags
+import random
+
+from . import holidays, messages, occasions, sender, tags
 from .errors import UserError
 from .config import Settings
 
@@ -68,16 +70,13 @@ def _upsert_occasion(conn, contact_id, kind, label, month, day, year, holiday_id
 
 # ---------- plan ----------
 
-def plan_drafts(conn, settings: Settings, today: date) -> list[int]:
-    """Create a draft for every occasion inside its lead window. Idempotent."""
+def plan_drafts(conn, settings: Settings, today: date, rng=random) -> list[int]:
+    """Create a draft for every occasion inside its lead window. Idempotent.
+    Which text each holiday draft gets: see messages.py."""
     tags.sync(conn)  # holidays given by tags reach contacts added since the last change
     created: list[int] = []
     by_id = {h.id: h for h in holidays.load(conn)}
-    rows = conn.execute(
-        """SELECT o.*, c.name, c.kind AS contact_kind, c.notes, h.greeting
-           FROM occasions o JOIN contacts c ON c.id = o.contact_id
-           LEFT JOIN holidays h ON h.id = o.holiday_id"""
-    ).fetchall()
+    rows = conn.execute(messages.OCCASION_SQL).fetchall()
     for row in rows:
         if row["holiday_id"] is not None:
             when = by_id[row["holiday_id"]].next_on(today)  # None: no date listed (warned)
@@ -93,12 +92,12 @@ def plan_drafts(conn, settings: Settings, today: date) -> list[int]:
         ).fetchone()
         if exists:
             continue
-        contact = {"name": row["name"], "kind": row["contact_kind"], "notes": row["notes"]}
-        body = drafts.render(contact, row, when)
-        body = drafts.polish_with_llm(body, contact, row, settings)
+        choice, body = messages.compose(conn, row, when, settings, rng)
         cur = conn.execute(
-            "INSERT INTO outbox (contact_id, occasion_id, send_on, body) VALUES (?, ?, ?, ?)",
-            (row["contact_id"], row["id"], when.isoformat(), body),
+            """INSERT INTO outbox (contact_id, occasion_id, send_on, body, source, message_id, note)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (row["contact_id"], row["id"], when.isoformat(), body, choice.source,
+             choice.message_id, choice.note),
         )
         created.append(cur.lastrowid)
     conn.commit()
@@ -109,7 +108,7 @@ def plan_drafts(conn, settings: Settings, today: date) -> list[int]:
 
 def list_outbox(conn, status: str | None = None):
     sql = """SELECT x.id, x.send_on, x.status, x.body, x.error, x.attempted_at, x.sent_at,
-                    c.name, c.kind, o.label
+                    x.source, x.note, c.name, c.kind, o.label
              FROM outbox x
              JOIN contacts c ON c.id = x.contact_id
              LEFT JOIN occasions o ON o.id = x.occasion_id"""
@@ -183,14 +182,22 @@ def digest(conn, ids: list[int]) -> str:
         return ""
     marks = ",".join("?" * len(ids))
     rows = conn.execute(
-        f"""SELECT x.id, x.send_on, x.body, c.name FROM outbox x
+        f"""SELECT x.id, x.send_on, x.body, x.source, x.note, c.name FROM outbox x
             JOIN contacts c ON c.id = x.contact_id WHERE x.id IN ({marks})""",
         ids,
     ).fetchall()
     lines = ["New drafts to review:"]
-    lines += [f"#{r['id']} {r['name']} ({r['send_on']}): {r['body']}" for r in rows]
+    for r in rows:
+        source = f" [{r['source']}]" if r["source"] else ""
+        lines.append(f"#{r['id']} {r['name']} ({r['send_on']}){source}: {r['body']}")
+        if r["note"]:
+            lines.append(f"  * {show_note(r['note'], r['id'])}")
     lines.append("Approve with: crm approve <id>")
     return "\n".join(lines)
+
+
+def show_note(note: str, outbox_id: int) -> str:
+    return note.replace(messages.ID_HINT, str(outbox_id))
 
 
 def stale_contacts(conn, days: int):

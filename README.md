@@ -70,6 +70,15 @@ crm holiday exclude Christmas 7             # everyone in family except #7
 crm holiday show Christmas                  # who gets it, directly or via a tag
 crm contact list --tag family              # --sort name (default), id, or recent
 
+# holiday messages: personal > tag > pool > default template (first match wins)
+crm message add Christmas "Merry Christmas Mom, love you!" --contact 1
+crm message add Christmas "Happy holidays, {first}!" --tag coworkers
+crm message add Christmas "Merry Christmas, {first}! 🎄" --pool   # add several for variety
+crm message list --holiday Christmas
+crm contact edit 4 --wants-personal        # flag their drafts until a personal one is written
+crm redraft 12                             # re-pick after adding or editing messages
+crm message choose 12 friends              # someone in two tags: pick which tag's message
+
 # holidays: same day every year, nth weekday of a month, or a date listed per year
 crm holiday list                            # soonest first; --sort name or --sort id
 crm holiday add "Labor Day" --rule "1st mon sep"

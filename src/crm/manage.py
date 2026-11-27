@@ -27,7 +27,7 @@ def _is_integrity_error(exc: Exception) -> bool:
 
 def list_contacts(conn):
     return conn.execute(
-        """SELECT c.id, c.name, c.kind, c.handle, c.notes, c.service, c.timezone,
+        """SELECT c.id, c.name, c.kind, c.handle, c.notes, c.service, c.timezone, c.wants_personal,
                   s.service AS detected_service, COUNT(o.id) AS occasions,
                   MAX(COALESCE(s.last_sent_at, ''), COALESCE(s.last_received_at, '')) AS last_contact
            FROM contacts c
@@ -93,7 +93,7 @@ def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str |
 
 
 def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
-                 service=None, timezone=None) -> None:
+                 service=None, timezone=None, wants_personal=None) -> None:
     """Change fields in place. Changing the handle keeps the same contact (and history).
 
     Pass notes="" to clear the notes, service="auto" to go back to the detected service,
@@ -119,6 +119,8 @@ def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
         updates["service"] = _check_service(service)
     if timezone is not None:
         updates["timezone"] = _check_timezone(timezone)
+    if wants_personal is not None:
+        updates["wants_personal"] = int(bool(wants_personal))
     if not updates:
         raise UserError("Nothing to change")
     sets = ", ".join(f"{col} = ?" for col in updates)

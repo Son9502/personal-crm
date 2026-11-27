@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import string
 import urllib.request
 from datetime import date
 
@@ -16,16 +17,32 @@ DEFAULT_TEMPLATES = {
 }
 
 
+PLACEHOLDERS = ("first", "name", "label", "greeting", "years")
+
+
 class _SafeDict(dict):
     def __missing__(self, key: str) -> str:  # unknown {placeholders} stay as-is
         return "{" + key + "}"
 
 
-def render(contact, occasion, occ_date: date) -> str:
+def check_template(text: str) -> None:
+    """Raise ValueError if `text` has an unknown {placeholder} or a stray brace."""
+    try:
+        fields = [f for _, f, _, _ in string.Formatter().parse(text) if f is not None]
+    except ValueError:
+        raise ValueError("Unmatched { or } in the message: write {{ or }} for a literal "
+                         "brace") from None
+    unknown = sorted({f for f in fields if f not in PLACEHOLDERS})
+    if unknown:
+        raise ValueError(f"Unknown placeholder {{{unknown[0]}}}. Available: "
+                         + " ".join(f"{{{p}}}" for p in PLACEHOLDERS))
+
+
+def fill(template: str, contact, occasion, occ_date: date) -> str:
+    """Fill a template's placeholders for this contact and occasion."""
     name = contact["name"]
     first = "everyone" if contact["kind"] == "group" else name.split()[0]
     years = occ_date.year - occasion["year"] if occasion["year"] else ""
-    template = occasion["template"] or DEFAULT_TEMPLATES[occasion["kind"]]
     # A holiday's own greeting ("Merry Christmas"), else "Happy <label>"
     greeting = occasion["greeting"] if "greeting" in occasion.keys() else None
     return template.format_map(
@@ -37,6 +54,12 @@ def render(contact, occasion, occ_date: date) -> str:
             years=years,
         )
     )
+
+
+def render(contact, occasion, occ_date: date) -> str:
+    """The occasion's own template, else the default for its kind."""
+    template = occasion["template"] or DEFAULT_TEMPLATES[occasion["kind"]]
+    return fill(template, contact, occasion, occ_date)
 
 
 def polish_with_llm(draft: str, contact, occasion, settings: Settings) -> str:
