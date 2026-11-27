@@ -168,7 +168,9 @@ def test_import_pool_from_text(env):
         "Wishing you a cozy Christmas, {first}",
         "Wishing you a cozy Christmas, {first}",  # repeated in the file
     ]))
-    assert (result["added"], result["skipped"]) == (2, 2)
+    assert (len(result["added"]), result["skipped"]) == (2, 2)
+    assert [body for _, body in result["added"]] == [
+        "Happy holidays, {first}! 🎄", "Wishing you a cozy Christmas, {first}"]
     bodies = [r["body"] for r in messages.list_messages(conn, scope="pool")]
     assert bodies == ["Merry Christmas, {first}!", "Happy holidays, {first}! 🎄",
                       "Wishing you a cozy Christmas, {first}"]
@@ -192,7 +194,9 @@ def test_cli_import_and_reroll(env, tmp_path, capsys, monkeypatch):
     f = tmp_path / "pool.txt"
     f.write_text("Merry Christmas, {first}!\nHappy holidays, {first}!\n", encoding="utf-8")
     assert cli.main(["message", "import", "Christmas", str(f)]) == 0
-    assert "Added 2 pool message(s) to Christmas" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Added 2 pool message(s) to Christmas:" in out
+    assert "  #1  Merry Christmas, {first}!" in out and "  #2  Happy holidays" in out
 
     monkeypatch.setattr("sys.stdin", __import__("io").StringIO("Season's greetings, {first}!\n"))
     assert cli.main(["message", "import", "Christmas", "-"]) == 0

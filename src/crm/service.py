@@ -145,6 +145,27 @@ def set_status(conn, outbox_id: int, status: str) -> bool:
     return cur.rowcount == 1
 
 
+def select_messages(conn, statuses, *, holiday_id: int | None = None,
+                    tag_id: int | None = None, source: str | None = None):
+    """Outbox messages in these statuses, narrowed by holiday, by tag (messages to
+    anyone with it) and by source (personal / tag / pool / default). Oldest first."""
+    sql = f"""SELECT x.id, x.send_on, x.status, x.body, x.source, x.note, c.name, o.label
+              FROM outbox x JOIN contacts c ON c.id = x.contact_id
+              LEFT JOIN occasions o ON o.id = x.occasion_id
+              WHERE x.status IN ({",".join("?" * len(statuses))})"""
+    params: list = list(statuses)
+    if holiday_id is not None:
+        sql += " AND o.holiday_id = ?"
+        params.append(holiday_id)
+    if tag_id is not None:
+        sql += " AND x.contact_id IN (SELECT contact_id FROM contact_tags WHERE tag_id = ?)"
+        params.append(tag_id)
+    if source is not None:
+        sql += " AND x.source = ?"
+        params.append(source)
+    return conn.execute(sql + " ORDER BY x.send_on, x.id", params).fetchall()
+
+
 def get_message(conn, outbox_id: int):
     return conn.execute("SELECT * FROM outbox WHERE id = ?", (outbox_id,)).fetchone()
 

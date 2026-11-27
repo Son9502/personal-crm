@@ -402,16 +402,32 @@ def build_parser() -> argparse.ArgumentParser:
              ['crm edit 4 "Merry Christmas, Alex! Miss you"'])
     ed.add_argument("id", type=int, help="message id (from crm outbox)")
     ed.add_argument("body", help="the new text, in quotes")
-    for name, summary, details in (
+    for name, summary, details, examples in (
         ("approve", "approve messages so they send on their date",
-         "Only approved messages are ever sent. Works on drafts and failed messages."),
+         "Only approved messages are ever sent. By id: works on drafts and failed messages. "
+         "In bulk (--holiday, --tag, --source, combined with AND): drafts only, shown first "
+         "and confirmed. Flagged drafts (a tag tie, or a missing personal message) are left "
+         "out of bulk approval unless --include-flagged.",
+         ["crm approve 4", "crm approve 4 5 6", "crm approve --holiday Christmas",
+          "crm approve --holiday Christmas --source pool",
+          "crm approve --holiday Christmas --tag coworkers --yes"]),
         ("skip", "skip messages so they are never sent",
          "Works on drafts, approved and failed messages. Use it before the daily run to "
-         "stop an approved message."),
+         "stop an approved message. In bulk (--holiday, --tag, --source), the messages are "
+         "shown first and confirmed.",
+         ["crm skip 4", "crm skip 4 5 6", "crm skip --holiday Halloween --tag crmpool"]),
     ):
-        sp = top(name, summary, details, [f"crm {name} 4", f"crm {name} 4 5 6"])
-        sp.add_argument("id", type=int, help="message id (from crm outbox)")
-        sp.add_argument("more_ids", type=int, nargs="*", metavar="id", help="more ids")
+        sp = top(name, summary, details, examples)
+        sp.add_argument("ids", type=int, nargs="*", metavar="id",
+                        help="message ids (from crm outbox)")
+        sp.add_argument("--holiday", help="all of this holiday's messages")
+        sp.add_argument("--tag", help="messages to anyone with this tag")
+        sp.add_argument("--source", choices=["personal", "tag", "pool", "default"],
+                        help="where the text came from")
+        sp.add_argument("--yes", action="store_true", help="don't ask for confirmation")
+        if name == "approve":
+            sp.add_argument("--include-flagged", action="store_true",
+                            help="also approve drafts with a * note")
     us = top("unskip", "bring skipped messages back as drafts",
              "Approve them again to send.", ["crm unskip 4", "crm unskip 4 5"])
     us.add_argument("id", type=int, help="message id (from crm outbox)")
@@ -529,10 +545,16 @@ def _dispatch(args, conn, settings, today) -> int:
                 print(f"      * {service.show_note(r['note'], r['id'])}")
             if r["error"] and r["status"] in ("failed", "unknown", "skipped"):
                 print(f"      ! {r['error']}")
+    elif args.cmd in ("approve", "skip") and (args.holiday or args.tag or args.source):
+        return _bulk(args, conn)
     elif args.cmd in ("approve", "skip", "unskip", "retry"):
         status = {"approve": "approved", "skip": "skipped", "unskip": "draft",
                   "retry": "approved"}[args.cmd]
-        for i in (args.id, *args.more_ids):
+        ids = args.ids if args.cmd in ("approve", "skip") else (args.id, *args.more_ids)
+        if not ids:
+            raise manage.UserError(f"Which messages? Give ids, or --holiday, --tag or --source "
+                                   f"(see crm help {args.cmd})")
+        for i in ids:
             ok = service.set_status(conn, i, status)
             print(f"#{i}: {status if ok else _why_unchanged(conn, i, args.cmd)}")
     elif args.cmd == "resolve":
@@ -749,6 +771,49 @@ def _changes(result: dict) -> str:
     return ", ".join(parts) or "no change"
 
 
+def _bulk(args, conn) -> int:
+    """approve/skip by --holiday / --tag / --source: show, confirm, apply."""
+    if args.ids:
+        raise manage.UserError("Give message ids or filters (--holiday, --tag, --source), not both")
+    approve = args.cmd == "approve"
+    statuses = ("draft",) if approve else ("draft", "approved", "failed")
+    rows = service.select_messages(
+        conn, statuses,
+        holiday_id=manage.get_holiday(conn, args.holiday).id if args.holiday else None,
+        tag_id=tags.get(conn, args.tag)["id"] if args.tag else None,
+        source=args.source,
+    )
+    flagged = [r for r in rows if r["note"]] if approve and not args.include_flagged else []
+    left_out = {r["id"] for r in flagged}
+    rows = [r for r in rows if r["id"] not in left_out]
+    if not rows:
+        print(f"No {'drafts' if approve else 'unsent messages'} match.")
+    else:
+        for r in rows:
+            source = f" ({r['source']})" if r["source"] else ""
+            print(f"#{r['id']:<4} {r['send_on']}  {r['status']:<8} {r['name']} "
+                  f"[{r['label']}]{source}\n      {r['body']}")
+            if r["note"]:
+                print(f"      * {service.show_note(r['note'], r['id'])}")
+    if flagged:
+        print(f"Left out {len(flagged)} flagged draft(s) to look at first: "
+              f"{' '.join(f'#{r[0]}' for r in flagged)} (crm outbox shows why; approve them by "
+              "id, or add --include-flagged)")
+    if not rows:
+        return 0
+    verb = "Approve" if approve else "Skip"
+    if not args.yes:
+        if not sys.stdin.isatty():
+            raise manage.UserError(f"Not a terminal: add --yes to {verb.lower()} these")
+        if input(f"{verb} these {len(rows)} message(s)? [y/N] ").strip().lower() not in ("y", "yes"):
+            print("Cancelled")
+            return 1
+    status = "approved" if approve else "skipped"
+    done = sum(service.set_status(conn, r["id"], status) for r in rows)
+    print(f"{status.capitalize()} {done} message(s)")
+    return 0
+
+
 def _stale_hint(conn, holiday_id: int) -> None:
     ids = messages.stale_drafts(conn, holiday_id)
     if ids:
@@ -797,7 +862,11 @@ def _message(args, conn, settings) -> int:
                 raise manage.UserError(f"Can't read {args.file}: {exc.strerror}") from None
         result = messages.import_pool(conn, args.holiday, text)
         skipped = f" ({result['skipped']} already in the pool)" if result["skipped"] else ""
-        print(f"Added {result['added']} pool message(s) to {result['holiday']}{skipped}")
+        added = result["added"]
+        print(f"Added {len(added)} pool message(s) to {result['holiday']}{skipped}"
+              + (":" if added else ""))
+        for message_id, body in added:
+            print(f"  #{message_id}  {body}")
         _stale_hint(conn, result["holiday_id"])
     elif args.action == "choose":
         print(f"#{args.outbox_id}: {messages.choose(conn, args.outbox_id, args.tag, settings)}")

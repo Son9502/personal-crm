@@ -366,15 +366,16 @@ def import_pool(conn, holiday_key: str, text: str) -> dict:
         raise UserError("No messages found: write one per line")
     have = {r[0] for r in conn.execute(
         "SELECT body FROM messages WHERE scope = 'pool' AND holiday_id = ?", (holiday.id,))}
-    added = skipped = 0
+    added: list[tuple[int, str]] = []
+    skipped = 0
     for body in bodies:
         if body in have:
             skipped += 1
             continue
-        conn.execute("INSERT INTO messages (holiday_id, scope, body) VALUES (?, 'pool', ?)",
-                     (holiday.id, body))
+        cur = conn.execute("INSERT INTO messages (holiday_id, scope, body) VALUES (?, 'pool', ?)",
+                           (holiday.id, body))
         have.add(body)
-        added += 1
+        added.append((cur.lastrowid, body))
     conn.commit()
     return {"holiday": holiday.name, "holiday_id": holiday.id, "added": added,
             "skipped": skipped}

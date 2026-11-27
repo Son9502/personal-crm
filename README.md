@@ -96,6 +96,8 @@ crm plan                     # draft anything coming up within each occasion's l
 crm outbox --status draft    # review
 crm edit 4 "Merry Christmas, Alex! Miss you"
 crm approve 4 5 6            # nothing sends until approved
+crm approve --holiday Christmas --source pool   # in bulk: shows them, asks first
+crm skip --holiday Halloween --tag coworkers     # bulk skip works the same way
 crm send-due                 # sends approved messages whose date has arrived
 crm send-test                # really texts you (CRM_MY_HANDLE) to check Messages works
 
