@@ -9,7 +9,7 @@ import textwrap
 from datetime import date
 from pathlib import Path
 
-from . import chatdb, config, db, holidays, manage, sender, service
+from . import chatdb, config, db, holidays, manage, occasions, sender, service
 
 
 _RAW = argparse.RawDescriptionHelpFormatter
@@ -124,8 +124,11 @@ def build_parser() -> argparse.ArgumentParser:
                "crm occasion add 4 holiday Christmas", "crm occasion edit 7 --lead-days 7"])
     osub = occ.add_subparsers(dest="action", metavar="<action>", required=True)
     ol = _command(osub, "list", "show occasions with their ids, dates and lead days",
-                  examples=["crm occasion list", "crm occasion list --contact 4"])
+                  examples=["crm occasion list", "crm occasion list --contact 4",
+                            "crm occasion list --sort date"])
     ol.add_argument("--contact", type=int, metavar="ID", help="only this contact")
+    ol.add_argument("--sort", choices=["name", "date", "id"], default="name",
+                    help="name (default), date = next one first, or id")
     oa = _command(
         osub, "add", "give a contact a birthday, anniversary, holiday or custom occasion",
         "A birth or wedding year enables {years} in templates. A holiday takes its date "
@@ -170,8 +173,11 @@ def build_parser() -> argparse.ArgumentParser:
               ["crm holiday list", 'crm holiday add "Labor Day" --rule "1st mon sep"',
                'crm holiday edit Easter --add-date 2036-04-13', "crm holiday remove Halloween"])
     hsub = hol.add_subparsers(dest="action", metavar="<action>", required=True)
-    _command(hsub, "list", "show holidays with their rule, next date and how many contacts have them",
-             examples=["crm holiday list"])
+    hl = _command(hsub, "list",
+                  "show holidays with their rule, next date and how many contacts have them",
+                  examples=["crm holiday list", "crm holiday list --sort name"])
+    hl.add_argument("--sort", choices=["date", "name", "id"], default="date",
+                    help="date = next one first (default), name, or id")
     ha = _command(
         hsub, "add", "add a holiday",
         "Give exactly one of --date, --rule or --listed. Rules are the 1st-4th or last "
@@ -439,12 +445,20 @@ def _contact(args, conn) -> int:
 def _occasion(args, conn, today) -> int:
     if args.action == "list":
         by_id = {h.id: h for h in holidays.load(conn)}
+        rows = []
         for r in manage.list_occasions(conn, args.contact):
             if r["holiday_id"] is not None:
-                when = by_id[r["holiday_id"]].next_on(today)
-                when = f"next {when}" if when else "no date listed"
+                nxt = by_id[r["holiday_id"]].next_on(today)
+                when = f"next {nxt}" if nxt else "no date listed"
             else:
+                nxt = occasions.next_occurrence(r["month"], r["day"], today)
                 when = f"{r['month']:02d}-{r['day']:02d}" + (f" ({r['year']})" if r["year"] else "")
+            rows.append((r, nxt, when))
+        if args.sort == "date":  # undated (listed, none left) go last
+            rows.sort(key=lambda x: (x[1] or date.max, x[0]["name"]))
+        elif args.sort == "id":
+            rows.sort(key=lambda x: x[0]["id"])
+        for r, _, when in rows:
             template = "  custom template" if r["template"] else ""
             print(f"#{r['id']:<4} {r['name']:<24} {r['kind']:<11} {r['label']:<18} "
                   f"{when}  lead {r['lead_days']}d{template}")
@@ -470,7 +484,12 @@ def _occasion(args, conn, today) -> int:
 
 def _holiday(args, conn, today) -> int:
     if args.action == "list":
-        for h, count in manage.list_holidays(conn):
+        items = manage.list_holidays(conn)  # by name
+        if args.sort == "date":  # undated (listed, none left) go last
+            items.sort(key=lambda item: item[0].next_on(today) or date.max)
+        elif args.sort == "id":
+            items.sort(key=lambda item: item[0].id)
+        for h, count in items:
             when = h.next_on(today)
             when = f"next {when}" if when else "no upcoming date listed"
             greeting = f'  "{h.greeting}"' if h.greeting else ""

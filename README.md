@@ -64,7 +64,7 @@ crm occasion edit 2 --date 06-03           # pending messages for the old date a
 crm contact remove 1                        # asks first; deletes their messages too
 
 # holidays: same day every year, nth weekday of a month, or a date listed per year
-crm holiday list                            # rule, next date, how many contacts have it
+crm holiday list                            # soonest first; --sort name or --sort id
 crm holiday add "Labor Day" --rule "1st mon sep"
 crm holiday add Diwali --listed 2026-11-08 2027-10-29
 crm holiday edit Easter --add-date 2036-04-13   # crm plan warns when dates run out

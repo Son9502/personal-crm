@@ -330,3 +330,27 @@ def test_cli_plan_prints_holiday_warnings(env, capsys):
     manage.add_occasion(conn, cid, "holiday", "Lunar New Year")
     assert cli.main(["--today", "2031-01-01", "plan"]) == 0
     assert "! Lunar New Year has no date listed" in capsys.readouterr().out
+
+
+def _ids(out):
+    return [int(line.split()[0][1:]) for line in out.splitlines() if line.startswith("#")]
+
+
+def test_cli_list_sorting(env, capsys):
+    _, conn = env
+    manage.add_holiday(conn, "Holi", listed=[])  # no date: sorts last by date
+    cli.main(["--today", "2026-11-27", "holiday", "list"])
+    out = capsys.readouterr().out.splitlines()
+    names = [line[6:26].strip() for line in out]
+    assert names[:2] == ["Christmas Eve", "Christmas"] and names[-1] == "Holi"
+    cli.main(["holiday", "list", "--sort", "id"])
+    ids = _ids(capsys.readouterr().out)
+    assert ids == sorted(ids)
+
+    cid = manage.add_contact(conn, "Sam", "+1001")
+    manage.add_occasion(conn, cid, "birthday", "01-05")
+    manage.add_occasion(conn, cid, "holiday", "Thanksgiving")
+    manage.add_occasion(conn, cid, "holiday", "Christmas")
+    cli.main(["--today", "2026-11-27", "occasion", "list", "--sort", "date"])
+    labels = [line.split()[3] for line in capsys.readouterr().out.splitlines()]
+    assert labels == ["Christmas", "Birthday", "Thanksgiving"]
