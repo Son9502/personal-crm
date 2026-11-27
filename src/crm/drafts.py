@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import string
 import urllib.request
 from datetime import date
 
@@ -16,12 +17,7 @@ DEFAULT_TEMPLATES = {
 }
 
 
-GREETINGS = {
-    "Christmas": "Merry Christmas",
-    "Christmas Eve": "Merry Christmas Eve",
-    "New Year": "Happy New Year",
-    "New Year's Eve": "Happy New Year's Eve",
-}
+PLACEHOLDERS = ("first", "name", "label", "greeting", "years")
 
 
 class _SafeDict(dict):
@@ -29,20 +25,50 @@ class _SafeDict(dict):
         return "{" + key + "}"
 
 
-def render(contact, occasion, occ_date: date) -> str:
+def check_template(text: str) -> None:
+    """Raise ValueError if `text` has an unknown {placeholder} or a stray brace."""
+    try:
+        fields = [f for _, f, _, _ in string.Formatter().parse(text) if f is not None]
+    except ValueError:
+        raise ValueError("Unmatched { or } in the message: write {{ or }} for a literal "
+                         "brace") from None
+    unknown = sorted({f for f in fields if f not in PLACEHOLDERS})
+    if unknown:
+        raise ValueError(f"Unknown placeholder {{{unknown[0]}}}. Available: "
+                         + " ".join(f"{{{p}}}" for p in PLACEHOLDERS))
+
+
+def first_name(contact) -> str:
+    """What {first} becomes: the nickname if set, else the first word of the name
+    ("everyone" for a group chat without a nickname)."""
+    nickname = contact.get("nickname") if hasattr(contact, "get") else contact["nickname"]
+    if nickname:
+        return nickname
+    return "everyone" if contact["kind"] == "group" else contact["name"].split()[0]
+
+
+def fill(template: str, contact, occasion, occ_date: date) -> str:
+    """Fill a template's placeholders for this contact and occasion."""
     name = contact["name"]
-    first = "everyone" if contact["kind"] == "group" else name.split()[0]
+    first = first_name(contact)
     years = occ_date.year - occasion["year"] if occasion["year"] else ""
-    template = occasion["template"] or DEFAULT_TEMPLATES[occasion["kind"]]
+    # A holiday's own greeting ("Merry Christmas"), else "Happy <label>"
+    greeting = occasion["greeting"] if "greeting" in occasion.keys() else None
     return template.format_map(
         _SafeDict(
             first=first,
             name=name,
             label=occasion["label"],
-            greeting=GREETINGS.get(occasion["label"], f"Happy {occasion['label']}"),
+            greeting=greeting or f"Happy {occasion['label']}",
             years=years,
         )
     )
+
+
+def render(contact, occasion, occ_date: date) -> str:
+    """The occasion's own template, else the default for its kind."""
+    template = occasion["template"] or DEFAULT_TEMPLATES[occasion["kind"]]
+    return fill(template, contact, occasion, occ_date)
 
 
 def polish_with_llm(draft: str, contact, occasion, settings: Settings) -> str:
@@ -57,7 +83,7 @@ def polish_with_llm(draft: str, contact, occasion, settings: Settings) -> str:
         "Rewrite this short text message so it sounds warm, casual and personal. "
         "Keep it under 40 words, no hashtags, return only the message.\n"
         f"Occasion: {occasion['label']}\n"
-        f"Recipient: {contact['name'].split()[0] if contact['kind'] == 'person' else 'a group chat'}\n"
+        f"Recipient: {first_name(contact) if contact['kind'] == 'person' else 'a group chat'}\n"
         f"My notes about them: {contact['notes'] or 'none'}\n"
         f"Draft: {draft}"
     )

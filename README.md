@@ -16,23 +16,29 @@ local UI/API ────┼──> core service ──> encrypted DB (SQLCipher
 
 ## Setup
 
-Requires macOS, Python 3.11+, and Homebrew.
+Requires macOS, Xcode Command Line Tools (`xcode-select --install`) and
+[uv](https://docs.astral.sh/uv/) (`python3 -m pip install --user uv`). No Homebrew or
+admin rights needed.
 
 ```bash
-brew install sqlcipher
-python3 -m venv .venv && source .venv/bin/activate
+uv python install 3.12
+uv venv --python 3.12 .venv && source .venv/bin/activate
+uv pip install -e ".[dev]"
 
-# sqlcipher3 compiles against Homebrew's sqlcipher
-export C_INCLUDE_PATH="$(brew --prefix sqlcipher)/include"
-export LIBRARY_PATH="$(brew --prefix sqlcipher)/lib"
-pip install -e ".[secure,dev]"
+# Encryption: build sqlcipher3 against Apple's CommonCrypto (one-time, ~1 min).
+# PyPI has no macOS build, and the default build needs OpenSSL.
+ops/build-sqlcipher3.sh
+uv pip install ~/.local/sqlcipher/wheels/sqlcipher3-*.whl
 
 cp .env.example .env          # sending stays in dry-run mode until CRM_DRY_RUN=0
 crm init                      # creates ~/.personal-crm/crm.db, key goes into the Keychain
 ```
 
+`crm init` is also how you upgrade: it applies any pending schema migrations, after
+backing the database up to `crm.db.backup-v<N>`. Every other command does the same.
+
 Just want to poke around first? Set `CRM_INSECURE_DEV=1` in `.env` and skip the
-sqlcipher steps (`pip install -e ".[dev]"`). That uses a separate, unencrypted `crm-dev.db`.
+sqlcipher steps. That uses a separate, unencrypted `crm-dev.db`.
 
 Then open the folder in VS Code: `code .`. Accept the recommended extensions and select
 the `.venv` interpreter. Tests and debug configs (dry-run) are already wired up.
@@ -40,15 +46,69 @@ the `.venv` interpreter. Tests and debug configs (dry-run) are already wired up.
 ## Daily use
 
 ```bash
+crm help                                    # all commands, grouped by task
+crm help occasion add                       # details and examples for one command
+
 cp contacts.example.csv data/contacts.csv   # edit with real people (git-ignored)
 crm chats                                   # find group chat ids for the CSV
 crm import data/contacts.csv
+crm export                                  # readable CSV backup (unencrypted; see Backups)
+
+# or manage people directly (no CSV needed)
+crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"
+crm occasion add 1 birthday 1990-06-02     # or MM-DD; add --lead-days 7 for more notice
+crm occasion add 1 holiday Christmas       # any name from crm holiday list
+crm occasion add 1 custom 06-01 --label Graduation --template "Congrats, {first}!"
+crm contact list / crm occasion list --contact 1
+crm contact edit 1 --handle +12065550100   # same contact, history kept
+crm contact edit 1 --nickname Rob           # {first} in messages becomes "Rob"
+crm occasion edit 2 --date 06-03           # pending messages for the old date are skipped
+crm contact remove 1                        # asks first; deletes their messages too
+
+# tags: give a holiday to everyone with a tag, including people tagged later
+crm tag add family 1 4 7                    # tags are made the first time you use them
+crm holiday assign Christmas --tag family
+crm holiday exclude Christmas 7             # everyone in family except #7
+crm holiday show Christmas                  # who gets it, directly or via a tag
+crm contact list --tag family              # --sort name (default), id, or recent
+
+# holiday messages: personal > tag > pool > default template (first match wins)
+# zsh tip: a ! right before a closing " eats the quote (you get a dquote> prompt).
+# Use single quotes ('Happy Valentine’s, {first}!') or add `setopt no_bang_hist` to ~/.zshrc.
+crm message add Christmas "Merry Christmas Mom, love you!" --contact 1
+crm message add Christmas "Happy holidays, {first}!" --tag coworkers
+crm message add Christmas "Merry Christmas, {first}! 🎄" --pool   # add several for variety
+crm message import Christmas christmas.txt # a pool from a file, one message per line
+crm reroll 12                              # swap a pool draft for a different pool message
+crm message list --holiday Christmas
+crm contact edit 4 --wants-personal        # flag their drafts until a personal one is written
+crm redraft 12                             # re-pick after adding or editing messages
+crm message choose 12 friends              # someone in two tags: pick which tag's message
+
+# holidays: same day every year, nth weekday of a month, or a date listed per year
+crm holiday list                            # soonest first; --sort name or --sort id
+crm holiday add "Labor Day" --rule "1st mon sep"
+crm holiday add Diwali --listed 2026-11-08 2027-10-29
+crm holiday edit Easter --add-date 2036-04-13   # crm plan warns when dates run out
+crm holiday edit Christmas --greeting "Happy holidays"
+crm holiday edit Christmas --lead-days 7    # default for everyone who gets it
 
 crm plan                     # draft anything coming up within each occasion's lead_days
 crm outbox --status draft    # review
 crm edit 4 "Merry Christmas, Alex! Miss you"
 crm approve 4 5 6            # nothing sends until approved
+crm approve --holiday Christmas --source pool   # in bulk: shows them, asks first
+crm skip --holiday Halloween --tag coworkers     # bulk skip works the same way
 crm send-due                 # sends approved messages whose date has arrived
+crm send-test                # really texts you (CRM_MY_HANDLE) to check Messages works
+
+# when sending goes wrong
+crm outbox --status failed   # errors are shown under each message
+crm retry 4                  # try a failed message again
+crm unskip 4                 # bring back a skipped message as a draft
+crm verify                   # check Messages for what really happened (needs Full Disk Access)
+crm resolve 4 sent           # settle an 'unknown' message yourself
+crm contact edit 4 --service sms   # Android contact: send as SMS via your iPhone
 
 crm sync-stats               # last-contacted dates from chat.db (needs Full Disk Access)
 crm stale --days 90          # who you haven't talked to in a while
@@ -64,11 +124,13 @@ digest of new drafts gets texted to you. To run it every morning, edit the paths
 | column | example | notes |
 |---|---|---|
 | name | Alex Kim | |
+| nickname | Jo | optional; `{first}` uses it instead of the first word of the name |
 | kind | person / group | |
 | handle | +12065550101, email, or chat id | groups use the id from `crm chats` |
 | birthday | 1995-03-14 or 03-14 | year enables `{years}` in templates |
 | anniversary | 2021-09-18 | |
-| holidays | Christmas;New Year | names from `FIXED_HOLIDAYS` in `occasions.py` |
+| holidays | Christmas;New Year | any names from `crm holiday list` (case doesn't matter) |
+| tags | family;close-friends | made if new; they also get holidays given to those tags |
 | notes | College roommate | private, encrypted, sent to the LLM only if enabled |
 
 ## Security model
@@ -83,15 +145,87 @@ digest of new drafts gets texted to you. To run it every morning, edit the paths
 - **No late greetings:** an approved message more than a day past its date is marked
   `failed` ("missed") instead of being sent.
 - **Dry run by default:** `CRM_DRY_RUN=1` until you deliberately turn it off.
+- **Never sends twice:** a real send is marked `unknown` before Messages is asked to send
+  it. If Messages times out or the app crashes, the message stays `unknown` and is never
+  retried automatically; `crm verify` (or you, with `crm resolve`) settles it.
+- **Limits:** at most `CRM_MAX_SENDS` (default 25) messages per run, and `CRM_PAUSE=1`
+  stops all sending.
 - **No injection into AppleScript:** message text is passed as an argument, never
   spliced into the script.
-- **API is localhost-only,** with an optional `X-CRM-Token`.
+- **API is localhost-only and always needs `X-CRM-Token`** (random, kept in the Keychain;
+  `crm api-token` prints it). Requests from other websites (`Origin`) or via DNS rebinding
+  (`Host`) are rejected.
 - **LLM is opt-in and local** (Ollama). Only first name, occasion and notes are sent.
-- **Backups:** copy `~/.personal-crm/crm.db`. It's useless without the Keychain key, so
-  back that up too (iCloud Keychain does this for you). Turn on FileVault.
+- **Backups:** see below. Turn on FileVault.
+
+## Local API
+
+`crm serve` runs it at http://127.0.0.1:8765 (interactive docs at `/docs`). Every request
+needs the `X-CRM-Token` header (`crm api-token`). It does what the CLI does, with the same
+rules and error messages; errors come back as `{"detail": "..."}` with 400, or 404 for
+an unknown id or name.
+
+| Area | Endpoints |
+|---|---|
+| Outbox | `GET /outbox`, `PATCH /outbox/{id}`, `POST /outbox/{id}/approve` · `skip` · `redraft` · `reroll` · `choose`, `POST /outbox/bulk` (`preview: true` lists without changing) |
+| Contacts | `GET /contacts` (with tags), `GET /contacts/stale` |
+| Holidays | `GET /holidays`, `GET /holidays/{name or id}`, `POST /holidays`, `PATCH` / `DELETE /holidays/{name or id}`, `POST /holidays/{h}/tags`, `DELETE /holidays/{h}/tags/{tag}`, `POST /holidays/{h}/exclusions`, `DELETE /holidays/{h}/exclusions/{contact id}` |
+| Tags | `GET /tags`, `GET` / `POST /tags/{tag}/contacts`, `DELETE /tags/{tag}/contacts/{contact id}`, `PATCH` / `DELETE /tags/{tag}` |
+| Messages | `GET /messages`, `POST /messages`, `POST /messages/import`, `PATCH` / `DELETE /messages/{id}`; changes return `stale_drafts` to redraft |
+
+## Backups and key loss
+
+**Losing the key means losing the database.** `crm.db` (and every `crm.db.backup-v<N>`)
+is encrypted with a random key that exists in one place: your Mac's login keychain,
+item `personal-crm` / `db-key`. It is **not** synced to iCloud. There is no recovery
+without it: no password reset, no back door. A new Mac, a wiped Mac, or a deleted
+Keychain item all mean the database can't be opened.
+
+Do both of these, once now and again after big changes:
+
+1. **Save the key in your password manager.** One command at a time:
+   - Copy it to the clipboard (macOS asks you to allow access):
+     `security find-generic-password -s personal-crm -a db-key -w | pbcopy`
+   - Paste it into a new password-manager entry and save it (64 characters, 0-9 and a-f).
+   - Clear the clipboard: `pbcopy < /dev/null`
+2. **Keep a readable export** with `crm export`: plain CSV files that need no key (see
+   below). They're unencrypted, so store them like any private document.
+
+**Restoring on a new Mac:** copy `~/.personal-crm/crm.db` over (Time Machine, or by
+hand), set up the project, put the key back in the Keychain, then run `crm init`:
+Run these one at a time. The first asks for a "password": paste the key from your
+password manager.
+```bash
+security add-generic-password -s personal-crm -a db-key -U -w
+crm init
+```
+Do this before any other `crm` command. Otherwise `crm` makes a new key, and the
+database fails with "file is not a database". If that happens, run the same
+`security add-generic-password ... -U -w` with the old key; `-U` replaces the new one.
+
+**If the key is gone for good:** start a fresh database (move the old `crm.db` aside),
+then `crm import <export>/contacts.csv` to bring back contacts, nicknames, birthdays,
+anniversaries, directly given holidays and tags. The other export files (holidays,
+messages, occasions, outbox) are for reference: re-create those by hand, or ask for an
+import of them to be built.
+
+### What `crm export` writes
+
+`crm export` (default folder `~/.personal-crm/exports/<date-time>/`, owner-only) writes:
+
+| File | Contents |
+|---|---|
+| `contacts.csv` | Same columns as `crm import`, so it can be imported again, plus service, time zone and the wants-personal flag |
+| `occasions.csv` | Every occasion: date, lead days, template, and whether it came from a tag |
+| `holidays.csv` | Each holiday's rule, listed dates, greeting, lead days, tags and exclusions |
+| `messages.csv` | Written personal, tag and pool messages |
+| `outbox.csv` | Every draft and sent message, with status and errors |
 
 ## Development
 
 ```bash
 pytest           # uses a temp, unencrypted DB and dry-run sending
 ```
+
+What the automated tests cover, and the manual tests to run on a real Mac:
+[docs/TEST_PLAN.md](docs/TEST_PLAN.md).

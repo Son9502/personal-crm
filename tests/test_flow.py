@@ -18,7 +18,6 @@ def env(tmp_path, monkeypatch):
     monkeypatch.delenv("CRM_OLLAMA_MODEL", raising=False)
     settings = config.load()
     conn = db.connect(settings)
-    db.init_schema(conn)
     yield settings, conn
     conn.close()
 
@@ -39,12 +38,12 @@ def test_import_plan_approve_send(env, capsys):
     assert alex["body"] == "Merry Christmas, Alex! Hope you're doing well."
 
     # Nothing goes out without approval
-    assert service.send_due(conn, settings, date(2026, 12, 25)) == (0, 0)
+    assert service.send_due(conn, settings, date(2026, 12, 25))[:2] == (0, 0)
 
     assert service.set_status(conn, alex["id"], "approved")
-    sent, failed = service.send_due(conn, settings, date(2026, 12, 25))
+    sent, failed, *_ = service.send_due(conn, settings, date(2026, 12, 25))
     assert (sent, failed) == (1, 0)
-    assert "[dry-run] -> person:+12065550101" in capsys.readouterr().out
+    assert "[dry-run] -> person:+12065550101 via imessage" in capsys.readouterr().out
 
 
 def test_editing_approved_message_requires_reapproval(env):
@@ -71,7 +70,7 @@ def test_late_approval_is_not_sent(env, capsys):
     [first, *_] = service.plan_drafts(conn, settings, date(2026, 12, 22))
     service.set_status(conn, first, "approved")
     # Christmas message approved and run on Jan 20: too late, so it is not sent
-    assert service.send_due(conn, settings, date(2027, 1, 20)) == (0, 1)
+    assert service.send_due(conn, settings, date(2027, 1, 20))[:2] == (0, 1)
     assert "[dry-run]" not in capsys.readouterr().out
     row = conn.execute("SELECT status, error FROM outbox WHERE id = ?", (first,)).fetchone()
     assert row["status"] == "failed" and row["error"].startswith("missed")
@@ -82,4 +81,4 @@ def test_day_after_is_still_sent(env):
     service.import_csv(conn, EXAMPLE_CSV)
     [first, *_] = service.plan_drafts(conn, settings, date(2026, 12, 22))
     service.set_status(conn, first, "approved")
-    assert service.send_due(conn, settings, date(2026, 12, 26)) == (1, 0)
+    assert service.send_due(conn, settings, date(2026, 12, 26))[:2] == (1, 0)

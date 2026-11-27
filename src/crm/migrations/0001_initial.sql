@@ -1,4 +1,6 @@
--- personal-crm schema. Applied idempotently by `crm init`.
+-- 0001: initial schema (contacts, occasions, outbox, contact_stats).
+-- Uses IF NOT EXISTS so databases created before migrations existed (user_version 0)
+-- adopt this version without changes.
 -- Design rule: store dates, notes and contact metadata. Never message bodies from chat.db.
 
 CREATE TABLE IF NOT EXISTS contacts (

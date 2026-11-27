@@ -1,0 +1,35 @@
+# Runs the automated test suite on every push and pull request.
+# Tests use temporary databases, dry-run sending and a fake chat.db, so they're safe
+# on GitHub's Linux machines. The encrypted-database test is skipped here (no sqlcipher3)
+# and runs locally on the Mac.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]   # pyproject says >=3.11; the Mac uses 3.12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Run tests
+        run: pytest -q -rs

@@ -1,0 +1,323 @@
+# personal-crm test plan
+
+How personal-crm is tested: what the automated suite covers, what has to be checked by
+hand on a real Mac, and when to run each.
+
+**Ground rules for every test**
+
+- Automated tests never touch your real data, Keychain, Messages, or network. They use
+  temporary databases, dry-run sending, fake keys and a fake `chat.db`.
+- Manual tests that really send only text **you**, or a friend who knows they're helping.
+- Prefer one-off overrides on the command line (`CRM_DRY_RUN=0 crm send-due`) to editing
+  `.env`, so nothing is left in "really send" mode by accident.
+- Phone numbers in examples are fictional (`555-01xx`).
+
+---
+
+## 1. Automated tests
+
+### Running them
+
+```bash
+cd ~/Dev\ Projects/Full-Stack\ Projects/personal-crm
+source .venv/bin/activate
+pytest                 # everything, ~1 second
+pytest tests/test_reliability.py -v    # one area, with test names
+```
+
+`test_encrypted_database` needs the sqlcipher3 module (see README > Setup) and is
+skipped where it isn't installed, such as in CI.
+
+**CI:** GitHub Actions runs the suite on every push and pull request, on Python 3.11 and
+3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
+`gh run list` shows them in the terminal.
+
+### What they cover (268 tests)
+
+| Area | File | Tests | What's checked |
+|---|---|---|---|
+| Date logic | `test_occasions.py` | 13 | Next occurrence this year / next year / today; Feb 29 in non-leap years; the lead-day window; parsing `YYYY-MM-DD` and `MM-DD`; impossible dates (`04-31`, month 13, Feb 29 in a non-leap year) rejected. |
+| End-to-end flow | `test_flow.py` | 5 | CSV import -> plan -> approve -> send (dry run); planning twice creates no duplicates; nothing sends without approval; editing an approved message requires re-approval; birthday template uses the first name; a greeting more than a day late is not sent, one day late still is. |
+| Database | `test_db.py` | 7 | New database gets the latest schema; reconnecting applies nothing; a pre-migration database is adopted and backed up (owner-only); a failing migration rolls back completely; a database newer than the code is refused; migration numbering has no gaps; **encrypted database** has no readable text and refuses a wrong key. |
+| Holidays | `test_holidays.py` | 47 | Weekday rules (Thanksgiving, Mother's Day, last Monday of May, months starting or ending mid-week); rule parsing and bad rules; listed holidays have no date in unlisted years; next date wraps into next year; **seeded Easter dates match the Easter algorithm**; migration 0003 links existing holiday occasions and turns unknown names into fixed holidays; add fixed / rule / listed holidays and every validation error; lookup by name ignores case and curly apostrophes; weekday holiday drafted on its date; **a listed holiday with no date isn't drafted and `plan` warns**; greetings; **changing a holiday's date skips pending messages for the old date and redrafts**, edits that keep the date leave them alone; rename carries to contacts; remove needs `--force` when in use and keeps sent history; CSV import by any holiday name; CLI commands, `--sort` on `holiday list` and `occasion list`, and `plan` warnings. |
+| Tags | `test_tags.py` | 19 | Tag and untag (names case-insensitive, no duplicates); name validation; unknown contact creates nothing; rename and delete; **a holiday given to a tag reaches everyone with it, including people tagged later**, drafted with the holiday's greeting; someone in two tags gets it once; **untagging takes it back and skips pending messages, sent history kept**; direct holidays never touched by tags; adding a tag-given holiday directly keeps it after the tag goes; **exclusions** hold even when another tag gives the holiday, and `include` undoes them; removing a tag-given occasion excludes instead of coming back; holiday default lead days, per-person overrides survive a default change; CSV `tags` column, re-import removes nothing; CLI round trip; `contact list --sort` by name, id or most recently in touch. |
+| Holiday messages | `test_messages.py` | 29 | Default when nothing is written; **priority personal > tag > pool**; an occasion's own template counts as personal; a year-specific message wins that year only, other years' messages ignored; messages reused every year and edits apply to new drafts only; pool picks stay within the holiday; **only default drafts are reworded by the LLM**; birthdays unchanged; **tag tie uses the alphabetical first and flags it; `choose` switches the draft and is remembered next year**, with its validation; **wants-personal flag** until a personal message is written, then redraft clears it; redraft rules; stale-draft detection (pool picks still in the pool aren't stale); write validation (who it's for, empty, unknown placeholder, stray brace, unknown tag/contact, year); one personal/tag message per holiday and year; literal braces; deleting a tag or contact removes its messages; CLI round trip. |
+| Smarter pools | `test_pools.py` | 12 | **No repeats until the pool runs out, then the oldest comes back**; skipped and failed messages don't count as received; new pool messages go first; **people sharing a tag get different messages** whatever the random tie-break, and share evenly when the tag outnumbers the pool; only shared tags, this holiday and this year count; **reroll** swaps for a different pool message (back to draft) and refuses non-pool drafts or a pool of one; import skips comments, blanks and duplicates, and is all-or-nothing on a bad line; CLI import from a file and from pasted text, reroll. |
+| Bulk approval | `test_bulk.py` | 8 | Holiday, tag and source filters combine; **bulk approve leaves flagged drafts out** unless `--include-flagged`; only drafts are bulk-approved (failed ones stay for `retry`); bulk skip also covers approved and failed; **confirmation required** (refused when not a terminal, `n` cancels, `y` applies); ids and filters can't be mixed, unknown tag, nothing matching; approve by id unchanged. |
+| Export | `test_export.py` | 5 | All five files written, **folder 700 and files 600**; contents (nicknames, dates with and without year, direct vs tag-given holidays, tags, notes with commas, templates, listed dates, holiday tags and exclusions, messages with quotes and commas, outbox); **exported contacts.csv imports into a fresh database** with occasions and tags; a non-empty folder is refused and left alone; CLI default folder and the unencrypted warning. |
+| API for v1 features | `test_api_v1.py` | 7 | Every new route needs the token; holidays list/add/edit (by name and id)/rename/delete; **CLI error messages come through, 404 for unknown names and ids, 400 for bad input**; tag, assign, exclude, include, show, rename, delete; contacts include tags; written messages add/edit/delete return the drafts to redraft; redraft, pool import, reroll, choose; **bulk preview changes nothing**, then applies and leaves flagged drafts out. |
+| Contacts and occasions | `test_manage.py` | 26 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive; **nicknames** fill `{first}` (two-word nicknames, groups too), clear with `""`, CSV column (blank clears, missing keeps). |
+| Local API | `test_api.py` | 9 | Token required (missing / wrong -> 401); right token works; approve through the API; **DNS-rebinding Host rejected**; **cross-origin request rejected before it changes anything**; same-origin allowed; token from `CRM_API_TOKEN` or else the Keychain. |
+| Sending safety and reliability | `test_reliability.py` | 24 | Send cap defers the rest to the next run; pause sends and changes nothing; settings read from env; **timeout -> `unknown`, never re-sent, approve/retry refused**; crash mid-send leaves `unknown`; resolve; errors recorded, retry clears them; unskip; send times recorded; service choice (manual > detected > iMessage); groups take no service; time zone validation; SMS uses the SMS account and passes text as an argument (no injection); timeout and RCS errors; migration 0002 keeps existing messages; **verify** against a fake chat.db: unknown -> sent, "Not Delivered" -> failed, delivery confirmed once, no evidence -> left alone, groups matched by chat id and never to a person, two sends claim different chat.db rows; service detection picks the most recent. CLI shows errors and explains `unknown`. |
+| CLI help | `test_cli_help.py` | 57 | `crm help` lists every command; bare `crm` shows help; every command and sub-action has a description and examples (new commands fail this test until documented). |
+
+### What they can't cover
+
+These depend on the real Mac and are covered by the manual tests below:
+
+- Messages and AppleScript actually sending (iMessage and SMS)
+- The real `chat.db` layout matching what the code expects
+- The Keychain (real key creation and lookup)
+- Full Disk Access, Text Message Forwarding, launchd scheduling
+- How the commands and wording feel to use
+
+---
+
+## 2. Manual tests
+
+| Suite | What | Sends for real? |
+|---|---|---|
+| M1 | Setup and encryption | No |
+| M2 | Contacts and occasions | No |
+| M3 | Drafting and approval | No |
+| M4 | Local API | No |
+| M5 | Sending safety and reliability | **Yes, to you** |
+| M6 | Daily automation (launchd) | Digest to you |
+| M7 | Backup, restore and key loss | No |
+| M8 | v1 holidays, tags and message pools | No |
+| M9 | Bulk approval | No |
+
+### M1. Setup and encryption
+
+| # | Step | Expected |
+|---|---|---|
+| 1.1 | `crm init` | `encrypted database at ~/.personal-crm/crm.db, schema v2` |
+| 1.2 | `head -c 16 ~/.personal-crm/crm.db \| xxd` | Random bytes, not `SQLite format 3` |
+| 1.3 | Keychain Access -> search `personal-crm` | `db-key` (and `api-token` after M4) present |
+| 1.4 | `ls -la ~/.personal-crm` | Folder `drwx------`, files `-rw-------` |
+| 1.5 | `crm help` from another folder (e.g. `cd /tmp`) | Help shows; `crm init` there still reports the encrypted database |
+
+### M2. Contacts and occasions (dry run)
+
+| # | Step | Expected |
+|---|---|---|
+| 2.1 | `crm contact add "Test Person" +12065550199 --notes "test"` | `Added #N` with a next-step hint |
+| 2.2 | `crm occasion add N birthday 1990-06-02`, then `... holiday Christmas` | `Added occasion #…` each time |
+| 2.3 | `crm occasion add N birthday 06-03` | `Error: This contact already has a birthday …` |
+| 2.4 | `crm occasion add N birthday 04-31` | `Error: Bad date …` |
+| 2.5 | `crm contact edit N --handle +12065550198`, then `crm contact list` | Same id, new handle, occasions still counted |
+| 2.6 | `crm contact remove N` and answer `n`, then again with `y` | Cancelled the first time; removed with counts the second |
+
+### M3. Drafting and approval (dry run)
+
+| # | Step | Expected |
+|---|---|---|
+| 3.1 | `crm --today 2026-12-22 plan` | Christmas drafts listed with ids |
+| 3.2 | Run 3.1 again | `No new drafts.` |
+| 3.3 | `crm edit <id> "Merry Christmas!!"`, `crm approve <id>` | Updated, then approved |
+| 3.4 | Approve a draft, then `crm occasion edit <occ> --date <new date>` for its occasion (non-holiday) | `1 pending message(s) skipped`; outbox shows it `skipped` with `! occasion date changed` |
+| 3.5 | `crm --today 2026-12-25 run-daily` | Digest printed; `[dry-run]` lines; `(dry run)` in the summary |
+
+### M4. Local API
+
+| # | Step | Expected |
+|---|---|---|
+| 4.1 | `crm serve`, open http://127.0.0.1:8765/docs | Docs page loads |
+| 4.2 | Try `GET /outbox` without a token | 401 |
+| 4.3 | Click **Authorize** (top right), paste the `crm api-token` output, then run `GET /outbox` again | 200 with your messages |
+| 4.4 | `curl -H "X-CRM-Token: $(crm api-token)" -H "Host: evil.example:8765" http://127.0.0.1:8765/outbox` | 403 |
+| 4.5 | In `/docs`, click **Authorize**, paste the token, then `GET /holidays` → Try it out → Execute | Your holidays with `when`, `next`, `tags`, `contacts` |
+| 4.6 | `GET /holidays/Christmas` | Who gets it (direct / tag), tags, exclusions |
+| 4.7 | `GET /holidays/Festivus` | 404 with `No holiday 'Festivus' …` |
+| 4.8 | `POST /outbox/bulk` with `{"action": "approve", "holiday": "Christmas", "preview": true}` | Lists matching drafts and flagged ones; `changed: 0`; `crm outbox` shows nothing approved |
+| 4.9 | `GET /tags` and `GET /messages` | Your tags (with holidays) and written messages |
+
+### M5. Sending safety and reliability
+
+**Tests the change in commit `1badacc`.** About 20 minutes. Every real message goes
+to you.
+
+**Before you start**
+
+- [ ] Full Disk Access for the app you run `crm` in: System Settings -> Privacy &
+      Security -> Full Disk Access -> add Terminal (or Visual Studio Code). Restart it.
+- [ ] `CRM_MY_HANDLE=+1…` (your own number) in `.env`. Leave `CRM_DRY_RUN=1`.
+- [ ] For the SMS steps: iPhone -> Settings -> Messages -> Text Message Forwarding ->
+      turn on this Mac.
+- [ ] `crm outbox --status approved` shows **nothing due today or earlier**, so real
+      sends below can only reach you. Skip anything that is.
+
+**Set up a test contact that is you** (note the ids it prints):
+
+```bash
+crm contact add "Me (test)" <your number>                     # -> #ME
+crm occasion add ME custom $(date +%m-%d) --label "Test one" --lead-days 0
+crm occasion add ME custom $(date +%m-%d) --label "Test two" --lead-days 0
+crm plan                                                      # -> two drafts: #A and #B
+crm approve A B
+```
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| **Database and help** | | | |
+| 5.1 | `crm init`; `ls ~/.personal-crm` | `schema v2`; `crm.db.backup-v1` exists | |
+| 5.2 | `crm help` | New group "When sending goes wrong": verify, resolve, retry, send-test; `unskip` under Messages | |
+| **Messages history access (also checks the real chat.db layout)** | | | |
+| 5.3 | `crm sync-stats` | `Updated stats for N contacts`, no error. An error mentioning a missing column means the chat.db layout differs: report it. | |
+| 5.4 | `crm contact list` | Service column shows `auto:imessage` for iPhone friends, `auto:sms` for Android friends you've texted | |
+| **Send test** | | | |
+| 5.5 | `crm send-test` | `Handed to Messages`; a blue test message arrives on your phone | |
+| 5.6 | `crm send-test --service sms` | A green test message arrives. If it fails: the error mentions Text Message Forwarding | |
+| 5.7 | `CRM_MY_HANDLE= crm send-test` (blanks your handle for this one command) | `Error: set CRM_MY_HANDLE in .env or pass --to`; nothing sent | |
+| **Pause and cap (dry run, nothing sends)** | | | |
+| 5.8 | `CRM_PAUSE=1 crm send-due` | `Paused (CRM_PAUSE=1): 2 due message(s) not sent` | |
+| 5.9 | `CRM_MAX_SENDS=1 crm send-due` | `Sent 1, failed 0, waiting 1 (over CRM_MAX_SENDS, next run) (dry run)` and one `[dry-run]` line | |
+| **First real send** | | | |
+| 5.10 | `CRM_DRY_RUN=0 CRM_MAX_SENDS=1 crm send-due` | `Sent 1, failed 0, waiting 1`; "Test one" arrives on your phone | |
+| 5.11 | `crm outbox` | #A `sent`, #B still `approved` | |
+| 5.12 | Wait 30 seconds, `crm verify` | `… delivery verified 1, still unknown 0` | |
+| 5.13 | `crm verify` again | `delivery verified 0` (each message is checked once) | |
+| **Wrong-state protection** | | | |
+| 5.14 | `crm retry A` | `#A: unchanged (it's sent; retry doesn't apply)` | |
+| 5.15 | `crm skip B`, `crm unskip B`, `crm outbox` | #B `skipped`, then `draft` | |
+| **Not Delivered -> failed -> retry (optional; behavior depends on Messages)** | | | |
+| 5.16 | `crm approve B`. Turn the Mac's Wi-Fi **off**. `CRM_DRY_RUN=0 crm send-due` | `Sent 1` (Messages accepted it) | |
+| 5.17 | Wait until Messages shows red "Not Delivered" on "Test two" (a few minutes), then `crm verify` | `marked failed 1`; `crm outbox` shows `! Not Delivered (Messages error …)` | |
+| 5.18 | Wi-Fi back **on**. `crm retry B`, then `CRM_DRY_RUN=0 crm send-due` | `#B: approved`, then `Sent 1`; "Test two" arrives | |
+| **Contact settings** | | | |
+| 5.19 | `crm contact edit ME --service sms`, `crm contact list`, then `--service auto` | `sms`, then back to `auto:…` | |
+| 5.20 | `crm contact edit ME --timezone Asia/Tokyo`, then `--timezone Mars/Olympus` | Updated; then `Error: Unknown time zone …` | |
+| **Clean up** | | | |
+| 5.21 | `crm contact remove ME` -> `y` | Removed, with its occasions and messages | |
+| 5.22 | `grep CRM_DRY_RUN .env` | Still `CRM_DRY_RUN=1` | |
+
+**Not practical by hand:** forcing a timeout so a message becomes `unknown`, and then
+`crm resolve`. Covered by `test_timeout_marks_unknown_and_is_never_resent`,
+`test_crash_mid_send_leaves_unknown` and `test_resolve_unknown`. If a real `unknown`
+ever happens, check Messages and run `crm resolve <id> sent` or `failed`.
+
+### M6. Daily automation (launchd)
+
+| # | Step | Expected |
+|---|---|---|
+| 6.1 | Edit paths in `ops/com.personal-crm.daily.plist`, copy to `~/Library/LaunchAgents/`, `launchctl load` it | Loads without error |
+| 6.2 | `launchctl start com.personal-crm.daily` | `~/.personal-crm/daily.log` gets a run (sync, verify, plan, summary) |
+| 6.3 | With `CRM_MY_HANDLE` set and a draft due for planning | The digest arrives as a text |
+| 6.4 | Let it run at 9:05 with the Mac asleep, then wake it | Runs on wake |
+
+### M7. Backup, restore and key loss
+
+About 15 minutes. Nothing is sent. **Never delete the `personal-crm` / `db-key` Keychain
+item to test key loss:** there is one key for every `CRM_HOME`, so that would lock you
+out of your real database.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 7.1 | Save the key in your password manager (README > Backups and key loss, step 1) | A password-manager entry holding a 64-character hex key | |
+| 7.2 | `sqlite3 ~/.personal-crm/crm.db .tables` (plain SQLite, no key) | `Error: file is not a database`: unreadable without the key | |
+| 7.3 | `crm export` | `Exported to ~/.personal-crm/exports/<date-time>:` with five files and row counts, then the NOT encrypted warning | |
+| 7.4 | `ls -la ~/.personal-crm/exports/<date-time>` | Folder `drwx------`, files `-rw-------` | |
+| 7.5 | Open `contacts.csv` and `holidays.csv` in Numbers or VS Code | Readable: your contacts, nicknames, tags; holidays with rules and tags | |
+| 7.6 | `crm export ~/.personal-crm/exports/<same date-time>` | `Error: … isn't empty …`; nothing changed | |
+| 7.7 | Restore test into a throwaway home: `CRM_HOME=/tmp/crm-restore crm import ~/.personal-crm/exports/<date-time>/contacts.csv`, then `CRM_HOME=/tmp/crm-restore crm contact list` and `… occasion list` | Same contacts, nicknames, birthdays, anniversaries and tags as your real data (tag-given holidays come back once holidays are assigned to tags again) | |
+| 7.8 | `rm -rf /tmp/crm-restore` | Throwaway copy gone | |
+| 7.9 | Copy `crm.db` somewhere, add a test contact, copy the saved file back | The test contact is gone; everything else works | |
+
+### M8. v1 holidays, tags and message pools
+
+**M8a. Holidays.** About 10 minutes, dry run. The first
+command upgrades your database to schema v3; a backup `crm.db.backup-v2` is made first.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 8.1 | `crm init` | `encrypted database at …, schema v3` | |
+| 8.2 | `crm holiday list`, then `crm holiday list --sort name` | Soonest first (Christmas Eve at the top in late November), then alphabetical. 12 holidays, including Thanksgiving (`4th Thursday of November`), Mother's Day, Easter (`listed for 2026-2035`); your existing Christmas / New Year contacts counted | |
+| 8.3 | `crm occasion list` | Existing holiday occasions show `next <date>` instead of MM-DD | |
+| 8.4 | `crm holiday add "Labor Day" --rule "1st mon sep"` | `… 1st Monday of September, next 2027-09-06` | |
+| 8.5 | `crm holiday add Diwali --listed 2026-11-08` | `… listed for 2026, no upcoming date yet` | |
+| 8.6 | Add Diwali to a test contact (`crm occasion add N holiday diwali`), then `crm plan` | `! Diwali has no date listed …` warning | |
+| 8.7 | `crm holiday edit Diwali --add-date 2027-10-29`, then `crm plan` | No warning | |
+| 8.8 | `crm --today 2027-10-27 plan`, then `crm outbox --status draft` | A Diwali draft dated 2027-10-29: `Happy Diwali, …` | |
+| 8.9 | Approve it, then `crm holiday edit Diwali --remove-year 2027` | `1 pending message(s) skipped` | |
+| 8.10 | `crm holiday remove Diwali` | Refused: `1 contact(s) have Diwali. Add --force …` | |
+| 8.11 | `crm holiday remove Diwali --force` and `crm holiday remove "Labor Day"` | Removed; Diwali also from the contact | |
+| 8.12 | `crm holiday add X --rule "5th mon may"` | `Error: Can't read rule …` | |
+
+**M8b. Tags.** About 10 minutes, dry run. The first command upgrades your database to
+schema v4 (backup `crm.db.backup-v3` first). Uses two throwaway contacts; step 8.25
+removes them.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 8.13 | `crm init` | `…, schema v4` | |
+| 8.14 | `crm contact add "Tag Test A" +12065550181 --tag crmtest` and `crm contact add "Tag Test B" +12065550182` | `Added #A …`, `Added #B …` | |
+| 8.15 | `crm tag add crmtest B`, then `crm contact list --tag crmtest` | Both listed with `[crmtest]` | |
+| 8.16 | `crm holiday assign "Valentine's Day" --tag crmtest` | `Valentine's Day: given to 2 contact(s)` | |
+| 8.17 | `crm occasion list --sort date` | Both have Valentine's Day marked `(via tag)` | |
+| 8.18 | `crm holiday exclude "Valentine's Day" B`, then `crm holiday show "Valentine's Day"` | `… excluded for Valentine's Day: taken from 1`; show lists A `via tag` and B `excluded` | |
+| 8.19 | `crm holiday include "Valentine's Day" B` | `given to 1 contact(s)` | |
+| 8.20 | `crm holiday edit "Valentine's Day" --lead-days 5`, then `crm occasion list --contact A` | `lead 5d` | |
+| 8.21 | `crm --today 2027-02-10 plan` | Drafts for Valentine's Day for A and B (`Happy Valentine's Day, Tag!`) | |
+| 8.22 | `crm tag remove crmtest B` | `holidays taken from 1 (1 pending message(s) skipped)` | |
+| 8.23 | `crm tag list` | `crmtest  1 contact(s)  holidays: Valentine's Day` | |
+| 8.24 | `crm tag delete crmtest`, then `crm holiday show "Valentine's Day"` | No tags, nobody listed (unless real contacts have it) | |
+| 8.25 | `crm contact remove A --yes` and `crm contact remove B --yes` | Removed | |
+
+**M8c. Which message someone gets.** About 15 minutes, dry run. Upgrades your database
+to schema v6 (backup `crm.db.backup-v4` first). Uses three throwaway contacts on
+Valentine's Day, removed in 8.40.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 8.26 | `crm init` | `…, schema v6` | |
+| 8.27 | `crm contact add "Msg Test A" +12065550191 --tag crmfam`, `crm contact add "Msg Test B" +12065550192 --tag crmfam --tag crmpals`, `crm contact add "Msg Test C" +12065550193` | Three ids: A, B, C | |
+| 8.28 | `crm holiday assign "Valentine's Day" --tag crmfam`, then `crm occasion add C holiday "Valentine's Day"` | Given to 2; added | |
+| 8.29 | `crm message add "Valentine's Day" "Love you, {first}!" --contact A` | `Added message #…` | |
+| 8.30 | `crm message add "Valentine's Day" "Happy V-Day from the fam, {first}" --tag crmfam` and the same with `"Pals forever, {first}"` `--tag crmpals` | Added twice | |
+| 8.31 | `crm message add "Valentine's Day" "Happy Valentine's, {first}!" --pool` | Added | |
+| 8.32 | `crm message add "Valentine's Day" "Hi {frist}" --pool` | `Error: Unknown placeholder {frist} …` | |
+| 8.33 | `crm contact edit C --wants-personal` | Updated; `crm contact list` shows `wants personal` | |
+| 8.34 | `crm --today 2027-02-11 plan` | A `[personal]` "Love you, Msg!"; B `[tag]` "Happy V-Day from the fam, Msg" with `* several tags have a message (crmfam, crmpals) …`; C `[pool]` with `* wants a personal message …` | |
+| 8.35 | `crm message choose <B's draft id> crmpals` | `Pals forever, Msg` | |
+| 8.36 | `crm message add "Valentine's Day" "Just for you, C" --contact C` | Added, then `… To update them: crm redraft <C's draft id>` | |
+| 8.37 | `crm redraft <C's draft id>`, then `crm outbox --status draft` | C now `(personal)`, no `*` note; B `(tag)` with no note | |
+| 8.38 | `crm message list --holiday "Valentine's Day"` | Personal ones first, then tags, then pool | |
+| 8.39 | `crm --today 2028-02-11 plan` | B gets "Pals forever" again with no note (choice remembered) | |
+| 8.40 | `crm skip` the test drafts, `crm tag delete crmfam`, `crm tag delete crmpals`, `crm contact remove A --yes` (and B, C), `crm message list` | Test messages gone with their contacts and tags; pool message left: `crm message remove <id>` | |
+| 8.41 | `crm contact add "Nick Test" +12065550194 --nickname Nicky`, give them `crm occasion add <id> birthday <today's MM-DD>`, `crm plan` | List shows `Nick Test (Nicky)`; draft says `Happy birthday, Nicky!`. Then `crm skip` it and remove the contact | |
+
+**M8d. Smarter pools.** About 10 minutes, dry run. No schema change. Uses Halloween,
+three throwaway contacts and the tag `crmpool`.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 8.42 | Make `~/halloween.txt` with these 4 lines (the first is a comment): `# test pool` / `Happy Halloween, {first}! 🎃` / `Spooky greetings, {first}!` / `Have a hauntingly good night, {first}` | File saved | |
+| 8.43 | `crm message import Halloween ~/halloween.txt` | `Added 3 pool message(s) to Halloween:` and each one listed with its id | |
+| 8.44 | Run 8.43 again | `Added 0 pool message(s) to Halloween (3 already in the pool)` | |
+| 8.45 | `crm message import Halloween -`, paste `Boo, {frist}!`, Ctrl+D | `Error: Line 1: Unknown placeholder {frist} …`; nothing added | |
+| 8.46 | Three contacts tagged `crmpool` (`crm contact add "Pool Test A" +12065550171 --tag crmpool`, B `…172`, C `…173`), then `crm holiday assign Halloween --tag crmpool` | `given to 3 contact(s)` | |
+| 8.47 | `crm --today 2027-10-29 plan` | Three `[pool]` drafts, **each a different message** | |
+| 8.48 | `crm reroll <A's draft id>` | A gets a different message from before | |
+| 8.49 | `crm reroll <id>` on a draft that isn't from the pool (skip if you have none) | `Error: … isn't from the pool …` | |
+| 8.50 | `crm --today 2028-10-29 plan` | Each person's 2028 message is different from their 2027 one (unsent drafts count as received; skipped ones don't) | |
+| 8.51 | Clean up: `crm skip` the test drafts, `crm tag delete crmpool`, `crm contact remove <A/B/C> --yes`, `crm message list --holiday Halloween --pool`, `crm message remove <id>` for each | Test data gone | |
+
+### M9. Bulk approval
+
+About 5 minutes, dry run. No schema change. Uses New Year's Eve and three throwaway
+contacts.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 9.1 | `crm contact add "Bulk Test A" +12065550161 --tag crmbulk`, B `…162` also `--tag crmbulk`, C `…163` with `--tag crmother` | Three ids | |
+| 9.2 | `crm holiday assign "New Year's Eve" --tag crmbulk --tag crmother`, `crm message add "New Year's Eve" "Cheers, {first}!" --pool`, `crm contact edit <B> --wants-personal` | Given to 3; added; updated | |
+| 9.3 | `crm --today 2027-12-29 plan` | Three `[pool]` drafts; B's has a `*` wants-personal note | |
+| 9.4 | `crm approve --holiday "New Year's Eve"` and answer `n` | Lists A and C, says B was left out as flagged, then `Cancelled`; nothing approved | |
+| 9.5 | Same, answer `y` | `Approved 2 message(s)` | |
+| 9.6 | `crm approve --holiday "New Year's Eve" --include-flagged` and `y` | Lists only B; `Approved 1 message(s)` | |
+| 9.7 | `crm skip --tag crmbulk` and `y` | Lists A and B (approved); `Skipped 2 message(s)` | |
+| 9.8 | `crm approve 1 --holiday "New Year's Eve"` | `Error: Give message ids or filters …, not both` | |
+| 9.9 | Clean up: `crm skip --holiday "New Year's Eve" --tag crmother --yes`, delete both tags, remove the three contacts, remove the pool message | Test data gone | |
+
+---
+
+## 3. When to run what
+
+| Situation | Automated | Manual |
+|---|---|---|
+| Every change | `pytest` locally; CI runs it again on push | — |
+| A new migration | `pytest` | M1.1 on your real database (check the backup appears) |
+| Changes to sending, verify or chat.db code | `pytest` | M5 |
+| Before merging a branch into `main` | `pytest` | Smoke test: M1.1, M3.1, M5.5, M5.10–5.12 |
+| New Mac, macOS update, or Messages behaving differently | `pytest` | M1, M5 |
+| Before relying on it for a holiday | `pytest` | M5 and M6 within the week before |

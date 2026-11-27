@@ -5,26 +5,39 @@ from __future__ import annotations
 import csv
 from datetime import date
 from pathlib import Path
+from typing import NamedTuple
 
-from . import drafts, occasions, sender
+import random
+
+from . import holidays, messages, occasions, sender, tags
+from .errors import UserError
 from .config import Settings
 
 
 # ---------- import ----------
 
 def import_csv(conn, path: Path) -> int:
-    """CSV columns: name,kind,handle,birthday,anniversary,holidays,notes
-    birthday/anniversary: YYYY-MM-DD or MM-DD. holidays: ';'-separated names from FIXED_HOLIDAYS.
+    """CSV columns: name,nickname,kind,handle,birthday,anniversary,holidays,tags,notes
+    nickname: optional; a blank cell clears it, a missing column leaves it alone.
+    birthday/anniversary: YYYY-MM-DD or MM-DD. holidays: ';'-separated holiday names
+    (any case; see `crm holiday list`). tags: ';'-separated, made if new. Re-importing
+    adds tags and holidays but never removes them.
     """
+    all_holidays = holidays.load(conn)
     count = 0
     with open(path, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             kind = (row.get("kind") or "person").strip()
             cur = conn.execute(
-                """INSERT INTO contacts (name, kind, handle, notes) VALUES (?, ?, ?, ?)
-                   ON CONFLICT(kind, handle) DO UPDATE SET name = excluded.name, notes = excluded.notes
+                """INSERT INTO contacts (name, kind, handle, notes, nickname) VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(kind, handle) DO UPDATE SET name = excluded.name,
+                     notes = excluded.notes,
+                     nickname = CASE WHEN ? THEN excluded.nickname ELSE nickname END
                    RETURNING id""",
-                (row["name"].strip(), kind, row["handle"].strip(), (row.get("notes") or "").strip() or None),
+                (row["name"].strip(), kind, row["handle"].strip(),
+                 (row.get("notes") or "").strip() or None,
+                 " ".join((row.get("nickname") or "").split()) or None,
+                 "nickname" in row),
             )
             contact_id = cur.fetchone()[0]
 
@@ -33,51 +46,64 @@ def import_csv(conn, path: Path) -> int:
                     m, d, y = occasions.parse_month_day(row[kind_name])
                     _upsert_occasion(conn, contact_id, kind_name, label, m, d, y)
 
-            for holiday in filter(None, (h.strip() for h in (row.get("holidays") or "").split(";"))):
-                if holiday not in occasions.FIXED_HOLIDAYS:
-                    raise ValueError(f"Unknown holiday {holiday!r} for {row['name']}")
-                m, d = occasions.FIXED_HOLIDAYS[holiday]
-                _upsert_occasion(conn, contact_id, "holiday", holiday, m, d, None)
+            for name in filter(None, (h.strip() for h in (row.get("holidays") or "").split(";"))):
+                try:
+                    holiday = holidays.find(all_holidays, name)
+                except UserError:
+                    raise UserError(f"Unknown holiday {name!r} for {row['name']}: see "
+                                    "`crm holiday list`, or add it with `crm holiday add`") from None
+                m, d = holiday.placeholder()
+                _upsert_occasion(conn, contact_id, "holiday", holiday.name, m, d, None, holiday.id)
+
+            names = [t.strip() for t in (row.get("tags") or "").split(";") if t.strip()]
+            for name in names:
+                tags.tag_contacts(conn, name, [contact_id], commit=False)
             count += 1
     conn.commit()
     return count
 
 
-def _upsert_occasion(conn, contact_id, kind, label, month, day, year) -> None:
+def _upsert_occasion(conn, contact_id, kind, label, month, day, year, holiday_id=None) -> None:
     conn.execute(
-        """INSERT INTO occasions (contact_id, kind, label, month, day, year)
-           VALUES (?, ?, ?, ?, ?, ?)
+        """INSERT INTO occasions (contact_id, kind, label, month, day, year, holiday_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(contact_id, kind, label) DO UPDATE SET
-             month = excluded.month, day = excluded.day, year = excluded.year""",
-        (contact_id, kind, label, month, day, year),
+             month = excluded.month, day = excluded.day, year = excluded.year,
+             holiday_id = excluded.holiday_id, source = 'direct'""",
+        (contact_id, kind, label, month, day, year, holiday_id),
     )
 
 
 # ---------- plan ----------
 
-def plan_drafts(conn, settings: Settings, today: date) -> list[int]:
-    """Create a draft for every occasion inside its lead window. Idempotent."""
+def plan_drafts(conn, settings: Settings, today: date, rng=random) -> list[int]:
+    """Create a draft for every occasion inside its lead window. Idempotent.
+    Which text each holiday draft gets: see messages.py."""
+    tags.sync(conn)  # holidays given by tags reach contacts added since the last change
     created: list[int] = []
-    rows = conn.execute(
-        """SELECT o.*, c.name, c.kind AS contact_kind, c.notes
-           FROM occasions o JOIN contacts c ON c.id = o.contact_id"""
-    ).fetchall()
+    by_id = {h.id: h for h in holidays.load(conn)}
+    rows = conn.execute(messages.OCCASION_SQL).fetchall()
     for row in rows:
-        when = occasions.is_due_for_draft(row["month"], row["day"], row["lead_days"], today)
-        if when is None:
-            continue
+        if row["holiday_id"] is not None:
+            when = by_id[row["holiday_id"]].next_on(today)  # None: no date listed (warned)
+            if when is None or (when - today).days > row["lead_days"]:
+                continue
+        else:
+            when = occasions.is_due_for_draft(row["month"], row["day"], row["lead_days"], today)
+            if when is None:
+                continue
         exists = conn.execute(
             "SELECT 1 FROM outbox WHERE occasion_id = ? AND send_on = ?",
             (row["id"], when.isoformat()),
         ).fetchone()
         if exists:
             continue
-        contact = {"name": row["name"], "kind": row["contact_kind"], "notes": row["notes"]}
-        body = drafts.render(contact, row, when)
-        body = drafts.polish_with_llm(body, contact, row, settings)
+        choice, body = messages.compose(conn, row, when, settings, rng)
         cur = conn.execute(
-            "INSERT INTO outbox (contact_id, occasion_id, send_on, body) VALUES (?, ?, ?, ?)",
-            (row["contact_id"], row["id"], when.isoformat(), body),
+            """INSERT INTO outbox (contact_id, occasion_id, send_on, body, source, message_id, note)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (row["contact_id"], row["id"], when.isoformat(), body, choice.source,
+             choice.message_id, choice.note),
         )
         created.append(cur.lastrowid)
     conn.commit()
@@ -87,7 +113,8 @@ def plan_drafts(conn, settings: Settings, today: date) -> list[int]:
 # ---------- review ----------
 
 def list_outbox(conn, status: str | None = None):
-    sql = """SELECT x.id, x.send_on, x.status, x.body, c.name, c.kind, o.label
+    sql = """SELECT x.id, x.send_on, x.status, x.body, x.error, x.attempted_at, x.sent_at,
+                    x.source, x.note, c.name, c.kind, o.label
              FROM outbox x
              JOIN contacts c ON c.id = x.contact_id
              LEFT JOIN occasions o ON o.id = x.occasion_id"""
@@ -98,13 +125,91 @@ def list_outbox(conn, status: str | None = None):
     return conn.execute(sql + " ORDER BY x.send_on, x.id", params).fetchall()
 
 
+# Which states each manual action may move a message from. 'unknown' (a send that may
+# have gone out) is deliberately absent: only `resolve` or `crm verify` can change it.
+_ALLOWED_FROM = {
+    "approved": ("draft", "failed"),            # approve, retry
+    "skipped": ("draft", "approved", "failed"),  # skip
+    "draft": ("skipped",),                       # unskip
+}
+
+
 def set_status(conn, outbox_id: int, status: str) -> bool:
-    allowed_from = {"approved": ("draft", "failed"), "skipped": ("draft", "approved", "failed")}
+    allowed = _ALLOWED_FROM[status]
     cur = conn.execute(
-        f"""UPDATE outbox SET status = ?, updated_at = datetime('now')
-            WHERE id = ? AND status IN ({",".join("?" * len(allowed_from[status]))})""",
-        (status, outbox_id, *allowed_from[status]),
+        f"""UPDATE outbox SET status = ?, error = NULL, updated_at = datetime('now')
+            WHERE id = ? AND status IN ({",".join("?" * len(allowed))})""",
+        (status, outbox_id, *allowed),
     )
+    conn.commit()
+    return cur.rowcount == 1
+
+
+def select_messages(conn, statuses, *, holiday_id: int | None = None,
+                    tag_id: int | None = None, source: str | None = None):
+    """Outbox messages in these statuses, narrowed by holiday, by tag (messages to
+    anyone with it) and by source (personal / tag / pool / default). Oldest first."""
+    sql = f"""SELECT x.id, x.send_on, x.status, x.body, x.source, x.note, c.name, o.label
+              FROM outbox x JOIN contacts c ON c.id = x.contact_id
+              LEFT JOIN occasions o ON o.id = x.occasion_id
+              WHERE x.status IN ({",".join("?" * len(statuses))})"""
+    params: list = list(statuses)
+    if holiday_id is not None:
+        sql += " AND o.holiday_id = ?"
+        params.append(holiday_id)
+    if tag_id is not None:
+        sql += " AND x.contact_id IN (SELECT contact_id FROM contact_tags WHERE tag_id = ?)"
+        params.append(tag_id)
+    if source is not None:
+        sql += " AND x.source = ?"
+        params.append(source)
+    return conn.execute(sql + " ORDER BY x.send_on, x.id", params).fetchall()
+
+
+BULK_STATUSES = {"approve": ("draft",), "skip": ("draft", "approved", "failed")}
+
+
+def bulk_targets(conn, action: str, *, holiday=None, tag=None, source=None,
+                 include_flagged: bool = False):
+    """What bulk approve/skip would change: (rows, flagged_left_out). Approve takes drafts
+    only and leaves out flagged ones (a * note) unless include_flagged."""
+    from . import manage, tags as tags_mod
+    if not (holiday or tag or source):
+        raise UserError("Say which messages: a holiday, a tag or a source")
+    rows = select_messages(
+        conn, BULK_STATUSES[action],
+        holiday_id=manage.get_holiday(conn, holiday).id if holiday else None,
+        tag_id=tags_mod.get(conn, tag)["id"] if tag else None,
+        source=source,
+    )
+    if action != "approve" or include_flagged:
+        return rows, []
+    return [r for r in rows if not r["note"]], [r for r in rows if r["note"]]
+
+
+def get_message(conn, outbox_id: int):
+    return conn.execute("SELECT * FROM outbox WHERE id = ?", (outbox_id,)).fetchone()
+
+
+def resolve_unknown(conn, outbox_id: int, outcome: str) -> bool:
+    """You checked Messages yourself: mark an 'unknown' message as sent or failed.
+    'failed' makes it retryable with `crm retry`."""
+    if outcome == "sent":
+        cur = conn.execute(
+            """UPDATE outbox SET status = 'sent', error = NULL,
+                 sent_at = COALESCE(attempted_at, datetime('now')), updated_at = datetime('now')
+               WHERE id = ? AND status = 'unknown'""",
+            (outbox_id,),
+        )
+    elif outcome == "failed":
+        cur = conn.execute(
+            """UPDATE outbox SET status = 'failed', error = 'marked not sent by you',
+                 updated_at = datetime('now')
+               WHERE id = ? AND status = 'unknown'""",
+            (outbox_id,),
+        )
+    else:
+        raise ValueError(outcome)
     conn.commit()
     return cur.rowcount == 1
 
@@ -112,7 +217,7 @@ def set_status(conn, outbox_id: int, status: str) -> bool:
 def edit_body(conn, outbox_id: int, body: str) -> bool:
     """Editing an approved message sends it back to draft so you re-approve what's actually sent."""
     cur = conn.execute(
-        """UPDATE outbox SET body = ?, status = 'draft', updated_at = datetime('now')
+        """UPDATE outbox SET body = ?, status = 'draft', error = NULL, updated_at = datetime('now')
            WHERE id = ? AND status IN ('draft', 'approved', 'failed')""",
         (body, outbox_id),
     )
@@ -125,14 +230,22 @@ def digest(conn, ids: list[int]) -> str:
         return ""
     marks = ",".join("?" * len(ids))
     rows = conn.execute(
-        f"""SELECT x.id, x.send_on, x.body, c.name FROM outbox x
+        f"""SELECT x.id, x.send_on, x.body, x.source, x.note, c.name FROM outbox x
             JOIN contacts c ON c.id = x.contact_id WHERE x.id IN ({marks})""",
         ids,
     ).fetchall()
     lines = ["New drafts to review:"]
-    lines += [f"#{r['id']} {r['name']} ({r['send_on']}): {r['body']}" for r in rows]
+    for r in rows:
+        source = f" [{r['source']}]" if r["source"] else ""
+        lines.append(f"#{r['id']} {r['name']} ({r['send_on']}){source}: {r['body']}")
+        if r["note"]:
+            lines.append(f"  * {show_note(r['note'], r['id'])}")
     lines.append("Approve with: crm approve <id>")
     return "\n".join(lines)
+
+
+def show_note(note: str, outbox_id: int) -> str:
+    return note.replace(messages.ID_HINT, str(outbox_id))
 
 
 def stale_contacts(conn, days: int):
@@ -154,18 +267,52 @@ def stale_contacts(conn, days: int):
 SEND_GRACE_DAYS = 1
 
 
-def send_due(conn, settings: Settings, today: date) -> tuple[int, int]:
-    """Send approved messages whose date has arrived. Returns (sent, failed).
+class SendReport(NamedTuple):
+    sent: int = 0
+    failed: int = 0
+    unknown: int = 0    # timed out or interrupted; may have gone out, never auto-retried
+    deferred: int = 0   # over the per-run cap; they go out on the next run
+    paused: bool = False
 
-    Messages past their grace window are marked failed instead of sent late.
+    def summary(self, dry_run: bool) -> str:
+        if self.paused:
+            return f"Paused (CRM_PAUSE=1): {self.deferred} due message(s) not sent"
+        parts = [f"Sent {self.sent}", f"failed {self.failed}"]
+        if self.unknown:
+            parts.append(f"unknown {self.unknown} (check Messages, then crm resolve)")
+        if self.deferred:
+            parts.append(f"waiting {self.deferred} (over CRM_MAX_SENDS, next run)")
+        return ", ".join(parts) + (" (dry run)" if dry_run else "")
+
+
+def _service_for(row) -> str:
+    """Hand-set service, else what sync-stats detected, else iMessage."""
+    return row["service"] or row["detected_service"] or "imessage"
+
+
+def send_due(conn, settings: Settings, today: date) -> SendReport:
+    """Send approved messages whose date has arrived, oldest first.
+
+    - Messages more than SEND_GRACE_DAYS late are marked failed instead of sent late.
+    - At most settings.max_sends are attempted per run; the rest wait.
+    - settings.paused sends nothing.
+    - A real send is marked 'unknown' before AppleScript runs and updated afterwards, so
+      a timeout or crash mid-send can never lead to an automatic second send.
     """
     rows = conn.execute(
-        """SELECT x.id, x.body, x.send_on, c.kind, c.handle FROM outbox x
+        """SELECT x.id, x.body, x.send_on, c.kind, c.handle, c.service,
+                  s.service AS detected_service
+           FROM outbox x
            JOIN contacts c ON c.id = x.contact_id
-           WHERE x.status = 'approved' AND x.send_on <= ?""",
+           LEFT JOIN contact_stats s ON s.contact_id = c.id
+           WHERE x.status = 'approved' AND x.send_on <= ?
+           ORDER BY x.send_on, x.id""",
         (today.isoformat(),),
     ).fetchall()
-    sent = failed = 0
+    if settings.paused:
+        return SendReport(deferred=len(rows), paused=True)
+
+    sent = failed = unknown = deferred = attempts = 0
     for row in rows:
         late_by = (today - date.fromisoformat(row["send_on"])).days
         if late_by > SEND_GRACE_DAYS:
@@ -176,8 +323,27 @@ def send_due(conn, settings: Settings, today: date) -> tuple[int, int]:
             conn.commit()
             failed += 1
             continue
+        if attempts >= settings.max_sends:
+            deferred += 1
+            continue
+        attempts += 1
+
+        if not settings.dry_run:
+            conn.execute(
+                """UPDATE outbox SET status = 'unknown', error = 'send in progress',
+                     attempted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?""",
+                (row["id"],),
+            )
+            conn.commit()
         try:
-            sender.send(row["kind"], row["handle"], row["body"], dry_run=settings.dry_run)
+            sender.send(row["kind"], row["handle"], row["body"],
+                        dry_run=settings.dry_run, service=_service_for(row))
+        except sender.SendTimeout as exc:
+            conn.execute(
+                "UPDATE outbox SET error = ?, updated_at = datetime('now') WHERE id = ?",
+                (str(exc), row["id"]),
+            )
+            unknown += 1
         except Exception as exc:  # keep going; record the error for review
             conn.execute(
                 "UPDATE outbox SET status = 'failed', error = ?, updated_at = datetime('now') WHERE id = ?",
@@ -187,10 +353,10 @@ def send_due(conn, settings: Settings, today: date) -> tuple[int, int]:
         else:
             if not settings.dry_run:
                 conn.execute(
-                    """UPDATE outbox SET status = 'sent', sent_at = datetime('now'),
+                    """UPDATE outbox SET status = 'sent', error = NULL, sent_at = datetime('now'),
                        updated_at = datetime('now') WHERE id = ?""",
                     (row["id"],),
                 )
             sent += 1
         conn.commit()
-    return sent, failed
+    return SendReport(sent, failed, unknown, deferred)
