@@ -1,0 +1,204 @@
+# personal-crm test plan
+
+How personal-crm is tested: what the automated suite covers, what has to be checked by
+hand on a real Mac, and when to run each.
+
+**Ground rules for every test**
+
+- Automated tests never touch your real data, Keychain, Messages, or network. They use
+  temporary databases, dry-run sending, fake keys and a fake `chat.db`.
+- Manual tests that really send only text **you**, or a friend who knows they're helping.
+- Prefer one-off overrides on the command line (`CRM_DRY_RUN=0 crm send-due`) to editing
+  `.env`, so nothing is left in "really send" mode by accident.
+- Phone numbers in examples are fictional (`555-01xx`).
+
+---
+
+## 1. Automated tests
+
+### Running them
+
+```bash
+cd ~/Dev\ Projects/Full-Stack\ Projects/personal-crm
+source .venv/bin/activate
+pytest                 # everything, ~1 second
+pytest tests/test_reliability.py -v    # one area, with test names
+```
+
+`test_encrypted_database` needs the sqlcipher3 module (see README > Setup) and is
+skipped where it isn't installed, e.g. on a future Linux CI runner.
+
+### What they cover (111 tests)
+
+| Area | File | Tests | What's checked |
+|---|---|---|---|
+| Date logic | `test_occasions.py` | 13 | Next occurrence this year / next year / today; Feb 29 in non-leap years; the lead-day window; parsing `YYYY-MM-DD` and `MM-DD`; impossible dates (`04-31`, month 13, Feb 29 in a non-leap year) rejected. |
+| End-to-end flow | `test_flow.py` | 5 | CSV import -> plan -> approve -> send (dry run); planning twice creates no duplicates; nothing sends without approval; editing an approved message requires re-approval; birthday template uses the first name; a greeting more than a day late is not sent, one day late still is. |
+| Database | `test_db.py` | 7 | New database gets the latest schema; reconnecting applies nothing; a pre-migration database is adopted and backed up (owner-only); a failing migration rolls back completely; a database newer than the code is refused; migration numbering has no gaps; **encrypted database** has no readable text and refuses a wrong key. |
+| Contacts and occasions | `test_manage.py` | 22 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive. |
+| Local API | `test_api.py` | 8 | Token required (missing / wrong -> 401); right token works; approve through the API; **DNS-rebinding Host rejected**; **cross-origin request rejected before it changes anything**; same-origin allowed; token from `CRM_API_TOKEN` or else the Keychain. |
+| Sending safety and reliability | `test_reliability.py` | 25 | Send cap defers the rest to the next run; pause sends and changes nothing; settings read from env; **timeout -> `unknown`, never re-sent, approve/retry refused**; crash mid-send leaves `unknown`; resolve; errors recorded, retry clears them; unskip; send times recorded; service choice (manual > detected > iMessage); groups take no service; time zone validation; SMS uses the SMS account and passes text as an argument (no injection); timeout and RCS errors; migration 0002 keeps existing messages; **verify** against a fake chat.db: unknown -> sent, "Not Delivered" -> failed, delivery confirmed once, no evidence -> left alone, groups matched by chat id and never to a person, two sends claim different chat.db rows; service detection picks the most recent. CLI shows errors and explains `unknown`. |
+| CLI help | `test_cli_help.py` | 31 | `crm help` lists every command; bare `crm` shows help; every command and sub-action has a description and examples (new commands fail this test until documented). |
+
+### What they can't cover
+
+These depend on the real Mac and are covered by the manual tests below:
+
+- Messages and AppleScript actually sending (iMessage and SMS)
+- The real `chat.db` layout matching what the code expects
+- The Keychain (real key creation and lookup)
+- Full Disk Access, Text Message Forwarding, launchd scheduling
+- How the commands and wording feel to use
+
+---
+
+## 2. Manual tests
+
+| Suite | What | Sends for real? |
+|---|---|---|
+| M1 | Setup and encryption | No |
+| M2 | Contacts and occasions | No |
+| M3 | Drafting and approval | No |
+| M4 | Local API | No |
+| M5 | Sending safety and reliability | **Yes, to you** |
+| M6 | Daily automation (launchd) | Digest to you |
+| M7 | Backup, restore and key loss | No |
+| M8 | v1 holidays, tags and message pools | Optional |
+
+### M1. Setup and encryption
+
+| # | Step | Expected |
+|---|---|---|
+| 1.1 | `crm init` | `encrypted database at ~/.personal-crm/crm.db, schema v2` |
+| 1.2 | `head -c 16 ~/.personal-crm/crm.db \| xxd` | Random bytes, not `SQLite format 3` |
+| 1.3 | Keychain Access -> search `personal-crm` | `db-key` (and `api-token` after M4) present |
+| 1.4 | `ls -la ~/.personal-crm` | Folder `drwx------`, files `-rw-------` |
+| 1.5 | `crm help` from another folder (e.g. `cd /tmp`) | Help shows; `crm init` there still reports the encrypted database |
+
+### M2. Contacts and occasions (dry run)
+
+| # | Step | Expected |
+|---|---|---|
+| 2.1 | `crm contact add "Test Person" +12065550199 --notes "test"` | `Added #N` with a next-step hint |
+| 2.2 | `crm occasion add N birthday 1990-06-02`, then `... holiday Christmas` | `Added occasion #…` each time |
+| 2.3 | `crm occasion add N birthday 06-03` | `Error: This contact already has a birthday …` |
+| 2.4 | `crm occasion add N birthday 04-31` | `Error: Bad date …` |
+| 2.5 | `crm contact edit N --handle +12065550198`, then `crm contact list` | Same id, new handle, occasions still counted |
+| 2.6 | `crm contact remove N` and answer `n`, then again with `y` | Cancelled the first time; removed with counts the second |
+
+### M3. Drafting and approval (dry run)
+
+| # | Step | Expected |
+|---|---|---|
+| 3.1 | `crm --today 2026-12-22 plan` | Christmas drafts listed with ids |
+| 3.2 | Run 3.1 again | `No new drafts.` |
+| 3.3 | `crm edit <id> "Merry Christmas!!"`, `crm approve <id>` | Updated, then approved |
+| 3.4 | Approve a draft, then `crm occasion edit <occ> --date <new date>` for its occasion (non-holiday) | `1 pending message(s) skipped`; outbox shows it `skipped` with `! occasion date changed` |
+| 3.5 | `crm --today 2026-12-25 run-daily` | Digest printed; `[dry-run]` lines; `(dry run)` in the summary |
+
+### M4. Local API
+
+| # | Step | Expected |
+|---|---|---|
+| 4.1 | `crm serve`, open http://127.0.0.1:8765/docs | Docs page loads |
+| 4.2 | Try `GET /outbox` without a token | 401 |
+| 4.3 | Paste `crm api-token` output into `x-crm-token`, try again | 200 with your messages |
+| 4.4 | `curl -H "X-CRM-Token: $(crm api-token)" -H "Host: evil.example:8765" http://127.0.0.1:8765/outbox` | 403 |
+
+### M5. Sending safety and reliability
+
+**Tests the change in commit `1badacc`.** About 20 minutes. Every real message goes
+to you.
+
+**Before you start**
+
+- [ ] Full Disk Access for the app you run `crm` in: System Settings -> Privacy &
+      Security -> Full Disk Access -> add Terminal (or Visual Studio Code). Restart it.
+- [ ] `CRM_MY_HANDLE=+1…` (your own number) in `.env`. Leave `CRM_DRY_RUN=1`.
+- [ ] For the SMS steps: iPhone -> Settings -> Messages -> Text Message Forwarding ->
+      turn on this Mac.
+- [ ] `crm outbox --status approved` shows **nothing due today or earlier**, so real
+      sends below can only reach you. Skip anything that is.
+
+**Set up a test contact that is you** (note the ids it prints):
+
+```bash
+crm contact add "Me (test)" <your number>                     # -> #ME
+crm occasion add ME custom $(date +%m-%d) --label "Test one" --lead-days 0
+crm occasion add ME custom $(date +%m-%d) --label "Test two" --lead-days 0
+crm plan                                                      # -> two drafts: #A and #B
+crm approve A B
+```
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| **Database and help** | | | |
+| 5.1 | `crm init`; `ls ~/.personal-crm` | `schema v2`; `crm.db.backup-v1` exists | |
+| 5.2 | `crm help` | New group "When sending goes wrong": verify, resolve, retry, send-test; `unskip` under Messages | |
+| **Messages history access (also checks the real chat.db layout)** | | | |
+| 5.3 | `crm sync-stats` | `Updated stats for N contacts`, no error. An error mentioning a missing column means the chat.db layout differs: report it. | |
+| 5.4 | `crm contact list` | Service column shows `auto:imessage` for iPhone friends, `auto:sms` for Android friends you've texted | |
+| **Send test** | | | |
+| 5.5 | `crm send-test` | `Handed to Messages`; a blue test message arrives on your phone | |
+| 5.6 | `crm send-test --service sms` | A green test message arrives. If it fails: the error mentions Text Message Forwarding | |
+| 5.7 | `CRM_MY_HANDLE= crm send-test` (blanks your handle for this one command) | `Error: set CRM_MY_HANDLE in .env or pass --to`; nothing sent | |
+| **Pause and cap (dry run, nothing sends)** | | | |
+| 5.8 | `CRM_PAUSE=1 crm send-due` | `Paused (CRM_PAUSE=1): 2 due message(s) not sent` | |
+| 5.9 | `CRM_MAX_SENDS=1 crm send-due` | `Sent 1, failed 0, waiting 1 (over CRM_MAX_SENDS, next run) (dry run)` and one `[dry-run]` line | |
+| **First real send** | | | |
+| 5.10 | `CRM_DRY_RUN=0 CRM_MAX_SENDS=1 crm send-due` | `Sent 1, failed 0, waiting 1`; "Test one" arrives on your phone | |
+| 5.11 | `crm outbox` | #A `sent`, #B still `approved` | |
+| 5.12 | Wait 30 seconds, `crm verify` | `… delivery verified 1, still unknown 0` | |
+| 5.13 | `crm verify` again | `delivery verified 0` (each message is checked once) | |
+| **Wrong-state protection** | | | |
+| 5.14 | `crm retry A` | `#A: unchanged (it's sent; retry doesn't apply)` | |
+| 5.15 | `crm skip B`, `crm unskip B`, `crm outbox` | #B `skipped`, then `draft` | |
+| **Not Delivered -> failed -> retry (optional; behavior depends on Messages)** | | | |
+| 5.16 | `crm approve B`. Turn the Mac's Wi-Fi **off**. `CRM_DRY_RUN=0 crm send-due` | `Sent 1` (Messages accepted it) | |
+| 5.17 | Wait until Messages shows red "Not Delivered" on "Test two" (a few minutes), then `crm verify` | `marked failed 1`; `crm outbox` shows `! Not Delivered (Messages error …)` | |
+| 5.18 | Wi-Fi back **on**. `crm retry B`, then `CRM_DRY_RUN=0 crm send-due` | `#B: approved`, then `Sent 1`; "Test two" arrives | |
+| **Contact settings** | | | |
+| 5.19 | `crm contact edit ME --service sms`, `crm contact list`, then `--service auto` | `sms`, then back to `auto:…` | |
+| 5.20 | `crm contact edit ME --timezone Asia/Tokyo`, then `--timezone Mars/Olympus` | Updated; then `Error: Unknown time zone …` | |
+| **Clean up** | | | |
+| 5.21 | `crm contact remove ME` -> `y` | Removed, with its occasions and messages | |
+| 5.22 | `grep CRM_DRY_RUN .env` | Still `CRM_DRY_RUN=1` | |
+
+**Not practical by hand:** forcing a timeout so a message becomes `unknown`, and then
+`crm resolve`. Covered by `test_timeout_marks_unknown_and_is_never_resent`,
+`test_crash_mid_send_leaves_unknown` and `test_resolve_unknown`. If a real `unknown`
+ever happens, check Messages and run `crm resolve <id> sent` or `failed`.
+
+### M6. Daily automation (launchd)
+
+| # | Step | Expected |
+|---|---|---|
+| 6.1 | Edit paths in `ops/com.personal-crm.daily.plist`, copy to `~/Library/LaunchAgents/`, `launchctl load` it | Loads without error |
+| 6.2 | `launchctl start com.personal-crm.daily` | `~/.personal-crm/daily.log` gets a run (sync, verify, plan, summary) |
+| 6.3 | With `CRM_MY_HANDLE` set and a draft due for planning | The digest arrives as a text |
+| 6.4 | Let it run at 9:05 with the Mac asleep, then wake it | Runs on wake |
+
+### M7. Backup, restore and key loss
+
+| # | Step | Expected |
+|---|---|---|
+| 7.1 | Copy `crm.db` somewhere, add a contact, copy the backup back | The added contact is gone; everything else works |
+| 7.2 | Keychain Access: confirm `db-key` is in iCloud Keychain, or export it | You know where the key backup is |
+| 7.3 | (Throwaway `CRM_HOME` only) delete a test key and open that database | Clear error; data unreadable without the key |
+
+### M8. v1 holidays, tags and message pools
+
+Written when those features are built.
+
+---
+
+## 3. When to run what
+
+| Situation | Automated | Manual |
+|---|---|---|
+| Every change | `pytest` | — |
+| A new migration | `pytest` | M1.1 on your real database (check the backup appears) |
+| Changes to sending, verify or chat.db code | `pytest` | M5 |
+| Before merging a branch into `main` | `pytest` | Smoke test: M1.1, M3.1, M5.5, M5.10–5.12 |
+| New Mac, macOS update, or Messages behaving differently | `pytest` | M1, M5 |
+| Before relying on it for a holiday | `pytest` | M5 and M6 within the week before |

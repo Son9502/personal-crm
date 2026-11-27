@@ -130,3 +130,6 @@ digest of new drafts gets texted to you. To run it every morning, edit the paths
 ```bash
 pytest           # uses a temp, unencrypted DB and dry-run sending
 ```
+
+What the automated tests cover, and the manual tests to run on a real Mac:
+[docs/TEST_PLAN.md](docs/TEST_PLAN.md).
