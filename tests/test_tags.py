@@ -268,3 +268,19 @@ def test_cli_tag_round_trip(env, capsys):
     assert "holidays taken from 1" in capsys.readouterr().out
     assert cli.main(["tag", "remove", "nope", "1"]) == 1
     assert "No tag 'nope'" in capsys.readouterr().err
+
+
+def test_cli_contact_list_sorting(env, capsys):
+    _, conn = env
+    a, b, c = _people(conn, "Casey", "Alex", "Blair")
+    conn.execute("INSERT INTO contact_stats (contact_id, last_sent_at) VALUES (?, '2026-11-01 10:00:00')", (a,))
+    conn.execute("INSERT INTO contact_stats (contact_id, last_received_at) VALUES (?, '2026-11-20 10:00:00')", (c,))
+    conn.commit()
+
+    def names(*args):
+        assert cli.main(["contact", "list", *args]) == 0
+        return [line.split()[1] for line in capsys.readouterr().out.splitlines()]
+
+    assert names() == ["Alex", "Blair", "Casey"]
+    assert names("--sort", "id") == ["Casey", "Alex", "Blair"]
+    assert names("--sort", "recent") == ["Blair", "Casey", "Alex"]  # never-synced last

@@ -28,7 +28,8 @@ def _is_integrity_error(exc: Exception) -> bool:
 def list_contacts(conn):
     return conn.execute(
         """SELECT c.id, c.name, c.kind, c.handle, c.notes, c.service, c.timezone,
-                  s.service AS detected_service, COUNT(o.id) AS occasions
+                  s.service AS detected_service, COUNT(o.id) AS occasions,
+                  MAX(COALESCE(s.last_sent_at, ''), COALESCE(s.last_received_at, '')) AS last_contact
            FROM contacts c
            LEFT JOIN occasions o ON o.contact_id = c.id
            LEFT JOIN contact_stats s ON s.contact_id = c.id

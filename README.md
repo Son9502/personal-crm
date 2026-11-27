@@ -68,7 +68,7 @@ crm tag add family 1 4 7                    # tags are made the first time you u
 crm holiday assign Christmas --tag family
 crm holiday exclude Christmas 7             # everyone in family except #7
 crm holiday show Christmas                  # who gets it, directly or via a tag
-crm contact list --tag family
+crm contact list --tag family              # --sort name (default), id, or recent
 
 # holidays: same day every year, nth weekday of a month, or a date listed per year
 crm holiday list                            # soonest first; --sort name or --sort id

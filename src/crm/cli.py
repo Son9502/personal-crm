@@ -88,8 +88,12 @@ def build_parser() -> argparse.ArgumentParser:
                    "crm contact edit 4 --handle +12065550100", "crm contact remove 4"])
     csub = contact.add_subparsers(dest="action", metavar="<action>", required=True)
     cl = _command(csub, "list", "show all contacts with their ids and tags",
-                  examples=["crm contact list", "crm contact list --tag family"])
+                  examples=["crm contact list", "crm contact list --tag family",
+                            "crm contact list --sort recent"])
     cl.add_argument("--tag", help="only contacts with this tag")
+    cl.add_argument("--sort", choices=["name", "id", "recent"], default="name",
+                    help="name (default), id, or recent = last in touch first (from "
+                         "crm sync-stats; never-synced last)")
     ca = _command(csub, "add", "add a person or a group chat",
                   "Prints the new contact's id; use it to add occasions.",
                   ['crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"',
@@ -476,7 +480,12 @@ def _contact(args, conn) -> int:
     if args.action == "list":
         by_contact = tags.tags_by_contact(conn)
         only = {c["id"] for c in tags.members(conn, args.tag)} if args.tag else None
-        for r in manage.list_contacts(conn):
+        rows = manage.list_contacts(conn)  # by name
+        if args.sort == "id":
+            rows.sort(key=lambda r: r["id"])
+        elif args.sort == "recent":  # stable sort: ties stay alphabetical
+            rows.sort(key=lambda r: r["last_contact"] or "", reverse=True)
+        for r in rows:
             if only is not None and r["id"] not in only:
                 continue
             tag_text = f"  [{', '.join(by_contact[r['id']])}]" if r["id"] in by_contact else ""
@@ -486,6 +495,8 @@ def _contact(args, conn) -> int:
             else:
                 via = r["service"] or f"auto:{r['detected_service'] or 'imessage'}"
             tz = f"  {r['timezone']}" if r["timezone"] else ""
+            if args.sort == "recent":
+                tz += f"  last {r['last_contact'][:10] if r['last_contact'] else 'never'}"
             print(f"#{r['id']:<4} {r['name']:<24} {r['kind']:<6} {r['handle']:<28} {via:<14} "
                   f"{r['occasions']} occasion(s){tag_text}{tz}{notes}")
     elif args.action == "add":
