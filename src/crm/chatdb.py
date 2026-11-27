@@ -1,7 +1,13 @@
-"""Read-only, metadata-only sync from the Messages database (~/Library/Messages/chat.db).
+"""Read-only, metadata-only access to the Messages database (~/Library/Messages/chat.db).
 
 Needs Full Disk Access for the process running it (Terminal / VS Code / python).
-Only timestamps are read. The `text` / `attributedBody` columns are never selected.
+Only timestamps, status flags and chat ids are read. The `text` / `attributedBody`
+columns are never selected.
+
+- sync_stats: last-sent / last-received dates per contact, and which service
+  (iMessage / SMS / RCS) each conversation uses.
+- verify_outbox: after sending, find the outgoing message in chat.db to settle
+  'unknown' sends and catch "Not Delivered" errors.
 """
 
 from __future__ import annotations
@@ -14,13 +20,30 @@ from .config import Settings
 
 APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=timezone.utc)
 
-_LAST_CONTACT_SQL = """
-SELECT h.id AS handle,
+# A message counts as "ours" if Messages recorded it within this window after the send.
+MATCH_WINDOW = timedelta(minutes=2)
+# Sent messages are checked for delivery errors for this long, then left alone.
+VERIFY_FOR = timedelta(days=7)
+
+_STATS_SQL = """
+SELECT h.id AS handle, h.service AS service,
        MAX(CASE WHEN m.is_from_me = 1 THEN m.date END) AS last_sent,
-       MAX(CASE WHEN m.is_from_me = 0 THEN m.date END) AS last_received
+       MAX(CASE WHEN m.is_from_me = 0 THEN m.date END) AS last_received,
+       MAX(m.date) AS last_any
 FROM message m
 JOIN handle h ON h.ROWID = m.handle_id
-GROUP BY h.id
+GROUP BY h.id, h.service
+"""
+
+_OUTGOING_SQL = """
+SELECT m.ROWID AS rowid, m.date AS date, m.error AS error,
+       m.is_sent AS is_sent, m.is_delivered AS is_delivered,
+       c.guid AS guid, c.chat_identifier AS chat_identifier
+FROM message m
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+WHERE m.is_from_me = 1 AND m.date >= ?
+ORDER BY m.date
 """
 
 
@@ -32,6 +55,20 @@ def apple_time_to_iso(value: int | None) -> str | None:
     return (APPLE_EPOCH + timedelta(seconds=seconds)).strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _parse_iso(value: str) -> datetime:
+    return datetime.strptime(value, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+
+
+def _to_apple(when: datetime, nanoseconds: bool) -> int:
+    seconds = (when - APPLE_EPOCH).total_seconds()
+    return int(seconds * 1e9) if nanoseconds else int(seconds)
+
+
+def _from_apple(value: int) -> datetime:
+    seconds = value / 1e9 if value > 1e12 else value
+    return APPLE_EPOCH + timedelta(seconds=seconds)
+
+
 def normalize_handle(handle: str) -> str:
     handle = handle.strip().lower()
     if "@" in handle:
@@ -40,31 +77,143 @@ def normalize_handle(handle: str) -> str:
     return digits[-10:]  # compare US numbers on last 10 digits; adjust if international
 
 
-def sync_stats(conn, settings: Settings) -> int:
+def _service_name(value: str | None) -> str | None:
+    return {"imessage": "imessage", "sms": "sms", "rcs": "rcs"}.get((value or "").lower())
+
+
+def _open(settings: Settings) -> sqlite3.Connection:
     if not settings.chat_db.exists():
         raise FileNotFoundError(f"{settings.chat_db} not found (macOS only)")
+    return sqlite3.connect(f"file:{settings.chat_db}?mode=ro", uri=True)
 
-    src = sqlite3.connect(f"file:{settings.chat_db}?mode=ro", uri=True)
+
+# ---------- last contacted + service ----------
+
+def sync_stats(conn, settings: Settings) -> int:
+    src = _open(settings)
     try:
-        rows = src.execute(_LAST_CONTACT_SQL).fetchall()
+        rows = src.execute(_STATS_SQL).fetchall()
     finally:
         src.close()
 
-    by_handle = {normalize_handle(h): (s, r) for h, s, r in rows}
+    # One chat.db handle can appear once per service; merge them per normalized handle.
+    merged: dict[str, dict] = {}
+    for handle, service, last_sent, last_received, last_any in rows:
+        entry = merged.setdefault(
+            normalize_handle(handle),
+            {"sent": None, "received": None, "service": None, "service_at": -1},
+        )
+        entry["sent"] = max(filter(None, (entry["sent"], last_sent)), default=None)
+        entry["received"] = max(filter(None, (entry["received"], last_received)), default=None)
+        if (last_any or 0) > entry["service_at"]:  # the most recently used service wins
+            entry["service"], entry["service_at"] = _service_name(service), last_any or 0
+
     updated = 0
     for contact in conn.execute("SELECT id, handle FROM contacts WHERE kind = 'person'"):
-        hit = by_handle.get(normalize_handle(contact["handle"]))
+        hit = merged.get(normalize_handle(contact["handle"]))
         if not hit:
             continue
         conn.execute(
-            """INSERT INTO contact_stats (contact_id, last_sent_at, last_received_at, synced_at)
-               VALUES (?, ?, ?, datetime('now'))
+            """INSERT INTO contact_stats (contact_id, last_sent_at, last_received_at, service, synced_at)
+               VALUES (?, ?, ?, ?, datetime('now'))
                ON CONFLICT(contact_id) DO UPDATE SET
                  last_sent_at = excluded.last_sent_at,
                  last_received_at = excluded.last_received_at,
+                 service = excluded.service,
                  synced_at = excluded.synced_at""",
-            (contact["id"], apple_time_to_iso(hit[0]), apple_time_to_iso(hit[1])),
+            (contact["id"], apple_time_to_iso(hit["sent"]), apple_time_to_iso(hit["received"]),
+             hit["service"]),
         )
         updated += 1
     conn.commit()
     return updated
+
+
+# ---------- verify sends ----------
+
+def _matches(kind: str, handle: str, guid: str, chat_identifier: str) -> bool:
+    if kind == "group":
+        return guid == handle
+    # Group chats' identifiers look like "chat1234...": never match them to a person.
+    if not chat_identifier or chat_identifier.startswith("chat"):
+        return False
+    return normalize_handle(chat_identifier) == normalize_handle(handle)
+
+
+def verify_outbox(conn, settings: Settings, now: datetime | None = None) -> dict:
+    """Settle 'unknown' sends and check recent 'sent' ones for delivery errors.
+
+    Only positive evidence changes anything: a matching outgoing message in chat.db.
+    - unknown + found without error -> sent; found with an error -> failed
+    - sent + found with an error ("Not Delivered") -> failed; without error -> verified
+    Nothing found leaves the message as it is, since a missing match could mean the
+    message didn't send *or* that it couldn't be matched; never guess and resend.
+    """
+    now = now or datetime.now(timezone.utc)
+    candidates = conn.execute(
+        """SELECT x.id, x.status, COALESCE(x.attempted_at, x.sent_at) AS anchor,
+                  c.kind, c.handle
+           FROM outbox x JOIN contacts c ON c.id = x.contact_id
+           WHERE COALESCE(x.attempted_at, x.sent_at) IS NOT NULL
+             AND (x.status = 'unknown'
+                  OR (x.status = 'sent' AND x.verified_at IS NULL
+                      AND COALESCE(x.attempted_at, x.sent_at) >= ?))
+           ORDER BY anchor, x.id""",
+        ((now - VERIFY_FOR).strftime("%Y-%m-%d %H:%M:%S"),),
+    ).fetchall()
+    counts = {"sent": 0, "failed": 0, "verified": 0, "still_unknown": 0}
+    if not candidates:
+        return counts
+
+    src = _open(settings)
+    try:
+        newest = src.execute("SELECT MAX(date) FROM message").fetchone()[0] or 0
+        nanoseconds = newest > 1e12
+        earliest = min(_parse_iso(r["anchor"]) for r in candidates) - timedelta(seconds=5)
+        src.row_factory = sqlite3.Row
+        outgoing = src.execute(_OUTGOING_SQL, (_to_apple(earliest, nanoseconds),)).fetchall()
+    finally:
+        src.close()
+
+    claimed: set[int] = set()
+    for row in candidates:
+        start = _parse_iso(row["anchor"]) - timedelta(seconds=5)
+        end = start + MATCH_WINDOW
+        match = next(
+            (
+                m for m in outgoing
+                if m["rowid"] not in claimed
+                and start <= _from_apple(m["date"]) <= end
+                and _matches(row["kind"], row["handle"], m["guid"], m["chat_identifier"])
+            ),
+            None,
+        )
+        if match is None:
+            if row["status"] == "unknown":
+                counts["still_unknown"] += 1
+            continue
+        claimed.add(match["rowid"])
+        error_code, is_sent, is_delivered = match["error"], match["is_sent"], match["is_delivered"]
+        seen_at = _from_apple(match["date"]).strftime("%Y-%m-%d %H:%M:%S")
+
+        if error_code:
+            conn.execute(
+                """UPDATE outbox SET status = 'failed', verified_at = datetime('now'),
+                     error = ?, updated_at = datetime('now') WHERE id = ?""",
+                (f"Not Delivered (Messages error {error_code}); crm retry to send again", row["id"]),
+            )
+            counts["failed"] += 1
+        elif row["status"] == "unknown":
+            conn.execute(
+                """UPDATE outbox SET status = 'sent', sent_at = ?, error = NULL,
+                     verified_at = datetime('now'), updated_at = datetime('now') WHERE id = ?""",
+                (seen_at, row["id"]),
+            )
+            counts["sent"] += 1
+        elif is_sent or is_delivered:
+            conn.execute(
+                "UPDATE outbox SET verified_at = datetime('now') WHERE id = ?", (row["id"],)
+            )
+            counts["verified"] += 1
+    conn.commit()
+    return counts

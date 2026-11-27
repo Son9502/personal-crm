@@ -6,7 +6,10 @@ message meant to be printed as-is.
 
 from __future__ import annotations
 
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from . import occasions
+from .sender import SERVICES
 
 DEFAULT_LABELS = {"birthday": "Birthday", "anniversary": "Anniversary"}
 OCCASION_KINDS = ("birthday", "anniversary", "holiday", "custom")
@@ -26,8 +29,11 @@ def _is_integrity_error(exc: Exception) -> bool:
 
 def list_contacts(conn):
     return conn.execute(
-        """SELECT c.id, c.name, c.kind, c.handle, c.notes, COUNT(o.id) AS occasions
-           FROM contacts c LEFT JOIN occasions o ON o.contact_id = c.id
+        """SELECT c.id, c.name, c.kind, c.handle, c.notes, c.service, c.timezone,
+                  s.service AS detected_service, COUNT(o.id) AS occasions
+           FROM contacts c
+           LEFT JOIN occasions o ON o.contact_id = c.id
+           LEFT JOIN contact_stats s ON s.contact_id = c.id
            GROUP BY c.id ORDER BY c.name"""
     ).fetchall()
 
@@ -48,26 +54,52 @@ def _check_handle_free(conn, kind: str, handle: str, except_id: int | None = Non
         raise UserError(f"{handle} already belongs to {row['name']} (#{row['id']})")
 
 
-def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str | None = None) -> int:
+def _check_service(service: str | None) -> str | None:
+    """'imessage' / 'sms' as given; 'auto' or None -> None (use what sync-stats detects)."""
+    if service in (None, "auto"):
+        return None
+    if service not in SERVICES:
+        raise UserError(f"Service must be one of {', '.join(SERVICES)} or auto")
+    return service
+
+
+def _check_timezone(name: str) -> str | None:
+    name = name.strip()
+    if not name:
+        return None
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise UserError(f"Unknown time zone {name!r}: use a name like America/New_York") from None
+    return name
+
+
+def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str | None = None,
+                service: str | None = None) -> int:
     name, handle = name.strip(), handle.strip()
     if not name or not handle:
         raise UserError("Name and handle can't be empty")
     if kind not in ("person", "group"):
         raise UserError("Kind must be person or group")
+    service = _check_service(service)
+    if service and kind == "group":
+        raise UserError("Group chats don't take a service: the chat id already includes it")
     _check_handle_free(conn, kind, handle)
     cur = conn.execute(
-        "INSERT INTO contacts (name, kind, handle, notes) VALUES (?, ?, ?, ?)",
-        (name, kind, handle, (notes or "").strip() or None),
+        "INSERT INTO contacts (name, kind, handle, notes, service) VALUES (?, ?, ?, ?, ?)",
+        (name, kind, handle, (notes or "").strip() or None, service),
     )
     conn.commit()
     return cur.lastrowid
 
 
-def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None) -> None:
+def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
+                 service=None, timezone=None) -> None:
     """Change fields in place. Changing the handle keeps the same contact (and history).
 
-    Pass notes="" to clear the notes. Pending messages pick up a new handle automatically,
-    since the handle is looked up at send time.
+    Pass notes="" to clear the notes, service="auto" to go back to the detected service,
+    timezone="" to clear the time zone. Pending messages pick up a new handle or service
+    automatically, since both are looked up at send time.
     """
     contact = get_contact(conn, contact_id)
     updates = {}
@@ -82,6 +114,12 @@ def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None) -
         updates["handle"] = handle.strip()
     if notes is not None:
         updates["notes"] = notes.strip() or None
+    if service is not None:
+        if contact["kind"] == "group" and service != "auto":
+            raise UserError("Group chats don't take a service: the chat id already includes it")
+        updates["service"] = _check_service(service)
+    if timezone is not None:
+        updates["timezone"] = _check_timezone(timezone)
     if not updates:
         raise UserError("Nothing to change")
     sets = ", ".join(f"{col} = ?" for col in updates)

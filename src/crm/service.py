@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 from datetime import date
 from pathlib import Path
+from typing import NamedTuple
 
 from . import drafts, occasions, sender
 from .config import Settings
@@ -87,7 +88,8 @@ def plan_drafts(conn, settings: Settings, today: date) -> list[int]:
 # ---------- review ----------
 
 def list_outbox(conn, status: str | None = None):
-    sql = """SELECT x.id, x.send_on, x.status, x.body, c.name, c.kind, o.label
+    sql = """SELECT x.id, x.send_on, x.status, x.body, x.error, x.attempted_at, x.sent_at,
+                    c.name, c.kind, o.label
              FROM outbox x
              JOIN contacts c ON c.id = x.contact_id
              LEFT JOIN occasions o ON o.id = x.occasion_id"""
@@ -98,13 +100,49 @@ def list_outbox(conn, status: str | None = None):
     return conn.execute(sql + " ORDER BY x.send_on, x.id", params).fetchall()
 
 
+# Which states each manual action may move a message from. 'unknown' (a send that may
+# have gone out) is deliberately absent: only `resolve` or `crm verify` can change it.
+_ALLOWED_FROM = {
+    "approved": ("draft", "failed"),            # approve, retry
+    "skipped": ("draft", "approved", "failed"),  # skip
+    "draft": ("skipped",),                       # unskip
+}
+
+
 def set_status(conn, outbox_id: int, status: str) -> bool:
-    allowed_from = {"approved": ("draft", "failed"), "skipped": ("draft", "approved", "failed")}
+    allowed = _ALLOWED_FROM[status]
     cur = conn.execute(
-        f"""UPDATE outbox SET status = ?, updated_at = datetime('now')
-            WHERE id = ? AND status IN ({",".join("?" * len(allowed_from[status]))})""",
-        (status, outbox_id, *allowed_from[status]),
+        f"""UPDATE outbox SET status = ?, error = NULL, updated_at = datetime('now')
+            WHERE id = ? AND status IN ({",".join("?" * len(allowed))})""",
+        (status, outbox_id, *allowed),
     )
+    conn.commit()
+    return cur.rowcount == 1
+
+
+def get_message(conn, outbox_id: int):
+    return conn.execute("SELECT * FROM outbox WHERE id = ?", (outbox_id,)).fetchone()
+
+
+def resolve_unknown(conn, outbox_id: int, outcome: str) -> bool:
+    """You checked Messages yourself: mark an 'unknown' message as sent or failed.
+    'failed' makes it retryable with `crm retry`."""
+    if outcome == "sent":
+        cur = conn.execute(
+            """UPDATE outbox SET status = 'sent', error = NULL,
+                 sent_at = COALESCE(attempted_at, datetime('now')), updated_at = datetime('now')
+               WHERE id = ? AND status = 'unknown'""",
+            (outbox_id,),
+        )
+    elif outcome == "failed":
+        cur = conn.execute(
+            """UPDATE outbox SET status = 'failed', error = 'marked not sent by you',
+                 updated_at = datetime('now')
+               WHERE id = ? AND status = 'unknown'""",
+            (outbox_id,),
+        )
+    else:
+        raise ValueError(outcome)
     conn.commit()
     return cur.rowcount == 1
 
@@ -112,7 +150,7 @@ def set_status(conn, outbox_id: int, status: str) -> bool:
 def edit_body(conn, outbox_id: int, body: str) -> bool:
     """Editing an approved message sends it back to draft so you re-approve what's actually sent."""
     cur = conn.execute(
-        """UPDATE outbox SET body = ?, status = 'draft', updated_at = datetime('now')
+        """UPDATE outbox SET body = ?, status = 'draft', error = NULL, updated_at = datetime('now')
            WHERE id = ? AND status IN ('draft', 'approved', 'failed')""",
         (body, outbox_id),
     )
@@ -154,18 +192,52 @@ def stale_contacts(conn, days: int):
 SEND_GRACE_DAYS = 1
 
 
-def send_due(conn, settings: Settings, today: date) -> tuple[int, int]:
-    """Send approved messages whose date has arrived. Returns (sent, failed).
+class SendReport(NamedTuple):
+    sent: int = 0
+    failed: int = 0
+    unknown: int = 0    # timed out or interrupted; may have gone out, never auto-retried
+    deferred: int = 0   # over the per-run cap; they go out on the next run
+    paused: bool = False
 
-    Messages past their grace window are marked failed instead of sent late.
+    def summary(self, dry_run: bool) -> str:
+        if self.paused:
+            return f"Paused (CRM_PAUSE=1): {self.deferred} due message(s) not sent"
+        parts = [f"Sent {self.sent}", f"failed {self.failed}"]
+        if self.unknown:
+            parts.append(f"unknown {self.unknown} (check Messages, then crm resolve)")
+        if self.deferred:
+            parts.append(f"waiting {self.deferred} (over CRM_MAX_SENDS, next run)")
+        return ", ".join(parts) + (" (dry run)" if dry_run else "")
+
+
+def _service_for(row) -> str:
+    """Hand-set service, else what sync-stats detected, else iMessage."""
+    return row["service"] or row["detected_service"] or "imessage"
+
+
+def send_due(conn, settings: Settings, today: date) -> SendReport:
+    """Send approved messages whose date has arrived, oldest first.
+
+    - Messages more than SEND_GRACE_DAYS late are marked failed instead of sent late.
+    - At most settings.max_sends are attempted per run; the rest wait.
+    - settings.paused sends nothing.
+    - A real send is marked 'unknown' before AppleScript runs and updated afterwards, so
+      a timeout or crash mid-send can never lead to an automatic second send.
     """
     rows = conn.execute(
-        """SELECT x.id, x.body, x.send_on, c.kind, c.handle FROM outbox x
+        """SELECT x.id, x.body, x.send_on, c.kind, c.handle, c.service,
+                  s.service AS detected_service
+           FROM outbox x
            JOIN contacts c ON c.id = x.contact_id
-           WHERE x.status = 'approved' AND x.send_on <= ?""",
+           LEFT JOIN contact_stats s ON s.contact_id = c.id
+           WHERE x.status = 'approved' AND x.send_on <= ?
+           ORDER BY x.send_on, x.id""",
         (today.isoformat(),),
     ).fetchall()
-    sent = failed = 0
+    if settings.paused:
+        return SendReport(deferred=len(rows), paused=True)
+
+    sent = failed = unknown = deferred = attempts = 0
     for row in rows:
         late_by = (today - date.fromisoformat(row["send_on"])).days
         if late_by > SEND_GRACE_DAYS:
@@ -176,8 +248,27 @@ def send_due(conn, settings: Settings, today: date) -> tuple[int, int]:
             conn.commit()
             failed += 1
             continue
+        if attempts >= settings.max_sends:
+            deferred += 1
+            continue
+        attempts += 1
+
+        if not settings.dry_run:
+            conn.execute(
+                """UPDATE outbox SET status = 'unknown', error = 'send in progress',
+                     attempted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?""",
+                (row["id"],),
+            )
+            conn.commit()
         try:
-            sender.send(row["kind"], row["handle"], row["body"], dry_run=settings.dry_run)
+            sender.send(row["kind"], row["handle"], row["body"],
+                        dry_run=settings.dry_run, service=_service_for(row))
+        except sender.SendTimeout as exc:
+            conn.execute(
+                "UPDATE outbox SET error = ?, updated_at = datetime('now') WHERE id = ?",
+                (str(exc), row["id"]),
+            )
+            unknown += 1
         except Exception as exc:  # keep going; record the error for review
             conn.execute(
                 "UPDATE outbox SET status = 'failed', error = ?, updated_at = datetime('now') WHERE id = ?",
@@ -187,10 +278,10 @@ def send_due(conn, settings: Settings, today: date) -> tuple[int, int]:
         else:
             if not settings.dry_run:
                 conn.execute(
-                    """UPDATE outbox SET status = 'sent', sent_at = datetime('now'),
+                    """UPDATE outbox SET status = 'sent', error = NULL, sent_at = datetime('now'),
                        updated_at = datetime('now') WHERE id = ?""",
                     (row["id"],),
                 )
             sent += 1
         conn.commit()
-    return sent, failed
+    return SendReport(sent, failed, unknown, deferred)

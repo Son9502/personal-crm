@@ -21,11 +21,26 @@ def _flag(name: str, default: bool) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _int(name: str, default: int) -> int:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return default
+    try:
+        number = int(value)
+    except ValueError:
+        raise SystemExit(f"{name} must be a whole number, got {value!r}") from None
+    if number < 0:
+        raise SystemExit(f"{name} can't be negative")
+    return number
+
+
 @dataclass(frozen=True)
 class Settings:
     home: Path
     db_path: Path
     dry_run: bool          # default ON: prints instead of sending until you turn it off
+    paused: bool           # kill switch: plan drafts as usual but send nothing
+    max_sends: int         # cap on messages sent per run; the rest wait for the next run
     insecure_dev: bool     # plain SQLite (no encryption) for local experiments only
     my_handle: str | None  # your own phone/email, for daily digest texts to yourself
     ollama_model: str | None
@@ -43,6 +58,8 @@ def load() -> Settings:
         home=home,
         db_path=home / ("crm-dev.db" if insecure else "crm.db"),
         dry_run=_flag("CRM_DRY_RUN", True),
+        paused=_flag("CRM_PAUSE", False),
+        max_sends=_int("CRM_MAX_SENDS", 25),
         insecure_dev=insecure,
         my_handle=os.environ.get("CRM_MY_HANDLE") or None,
         ollama_model=os.environ.get("CRM_OLLAMA_MODEL") or None,

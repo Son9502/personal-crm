@@ -148,7 +148,7 @@ def test_changing_date_skips_approved_message_and_redrafts(env):
 
     assert manage.edit_occasion(conn, oid, when="06-03") == 1
     assert (_outbox(conn, old)["status"], _outbox(conn, old)["error"]) == ("skipped", "occasion date changed")
-    assert service.send_due(conn, settings, date(2027, 6, 2)) == (0, 0)
+    assert service.send_due(conn, settings, date(2027, 6, 2))[:2] == (0, 0)
 
     [new] = service.plan_drafts(conn, settings, date(2027, 5, 31))
     assert _outbox(conn, new)["send_on"] == "2027-06-03"

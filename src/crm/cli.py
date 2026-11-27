@@ -18,7 +18,8 @@ _RAW = argparse.RawDescriptionHelpFormatter
 _GROUPS = [
     ("Setup", ["init", "import", "chats"]),
     ("People and dates", ["contact", "occasion", "stale", "sync-stats"]),
-    ("Messages", ["plan", "outbox", "edit", "approve", "skip", "send-due"]),
+    ("Messages", ["plan", "outbox", "edit", "approve", "skip", "unskip", "send-due"]),
+    ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
     ("Automation and API", ["run-daily", "serve", "api-token"]),
 ]
 
@@ -95,14 +96,21 @@ def build_parser() -> argparse.ArgumentParser:
     ca.add_argument("handle", help="phone number, email, or group chat id (see crm chats)")
     ca.add_argument("--group", action="store_true", help="the handle is a group chat")
     ca.add_argument("--notes", help="private notes (encrypted)")
+    ca.add_argument("--service", choices=["imessage", "sms"],
+                    help="how to text this person (default: detected by sync-stats, else iMessage)")
     ce = _command(csub, "edit", "change a contact's name, handle or notes",
                   "Same contact afterwards: occasions and message history are kept. "
                   "Pending messages go to the new handle.",
-                  ["crm contact edit 4 --handle +12065550100", 'crm contact edit 4 --notes ""'])
+                  ["crm contact edit 4 --handle +12065550100", 'crm contact edit 4 --notes ""',
+                   "crm contact edit 4 --service sms", "crm contact edit 4 --timezone Asia/Tokyo"])
     ce.add_argument("id", type=int, help="contact id (from crm contact list)")
     ce.add_argument("--name")
     ce.add_argument("--handle")
     ce.add_argument("--notes", help='new notes; "" clears them')
+    ce.add_argument("--service", choices=["imessage", "sms", "auto"],
+                    help="sms for Android; auto = use what sync-stats detected")
+    ce.add_argument("--timezone", metavar="ZONE",
+                    help='e.g. Europe/London; "" clears it (stored only, not used for sending yet)')
     cr = _command(csub, "remove", "delete a contact",
                   "Also deletes their occasions and all their messages, including sent "
                   "history. Asks for confirmation unless --yes is given.",
@@ -165,9 +173,12 @@ def build_parser() -> argparse.ArgumentParser:
         "Safe to run repeatedly: an occasion is drafted only once per date. Nothing is sent.",
         ["crm plan", "crm --today 2026-12-22 plan"])
     ls = top("outbox", "list drafts and messages with their ids and status",
-             "Statuses: draft -> approved -> sent, or skipped / failed.",
+             "Statuses: draft -> approved -> sent, or skipped / failed. 'unknown' means a send "
+             "timed out and may have gone out: see crm verify and crm resolve. Errors are shown "
+             "under each message.",
              ["crm outbox", "crm outbox --status draft"])
-    ls.add_argument("--status", choices=["draft", "approved", "sent", "skipped", "failed"])
+    ls.add_argument("--status",
+                    choices=["draft", "approved", "sent", "skipped", "failed", "unknown"])
     ed = top("edit", "replace a message's text",
              "An approved message goes back to draft, so you always approve the final text.",
              ['crm edit 4 "Merry Christmas, Alex! Miss you"'])
@@ -183,13 +194,46 @@ def build_parser() -> argparse.ArgumentParser:
         sp = top(name, summary, details, [f"crm {name} 4", f"crm {name} 4 5 6"])
         sp.add_argument("id", type=int, help="message id (from crm outbox)")
         sp.add_argument("more_ids", type=int, nargs="*", metavar="id", help="more ids")
+    us = top("unskip", "bring skipped messages back as drafts",
+             "Approve them again to send.", ["crm unskip 4", "crm unskip 4 5"])
+    us.add_argument("id", type=int, help="message id (from crm outbox)")
+    us.add_argument("more_ids", type=int, nargs="*", metavar="id", help="more ids")
     top("send-due", "send approved messages whose date is today (or yesterday)",
-        "Messages more than a day late are marked failed instead of sent. While "
-        "CRM_DRY_RUN=1 (the default), messages are only printed.",
-        ["crm send-due"])
+        "Messages more than a day late are marked failed instead of sent. At most "
+        "CRM_MAX_SENDS (default 25) go out per run; the rest wait for the next run. "
+        "CRM_PAUSE=1 sends nothing. While CRM_DRY_RUN=1 (the default), messages are only "
+        "printed.",
+        ["crm send-due", "CRM_PAUSE=1 crm send-due"])
+
+    # ----- when sending goes wrong -----
+    top("verify", "check Messages for what really happened to recent sends",
+        "Finds each sent message in your Messages history (timestamps and status only, never "
+        "text). 'unknown' messages become sent or failed, and sent messages that show "
+        "\"Not Delivered\" become failed. Messages it can't find are left alone. Runs as part "
+        "of run-daily; needs Full Disk Access.",
+        ["crm verify"])
+    rs = top("resolve", "settle an 'unknown' message yourself after checking Messages",
+             "Use when crm verify can't tell. 'failed' makes it retryable; 'sent' closes it.",
+             ["crm resolve 4 sent", "crm resolve 4 failed"])
+    rs.add_argument("id", type=int, help="message id (from crm outbox --status unknown)")
+    rs.add_argument("outcome", choices=["sent", "failed"], help="what Messages shows")
+    rt = top("retry", "approve failed messages again so the next send tries them",
+             "Still limited to one day after the message's date.",
+             ["crm retry 4", "crm retry 4 5"])
+    rt.add_argument("id", type=int, help="message id (from crm outbox --status failed)")
+    rt.add_argument("more_ids", type=int, nargs="*", metavar="id", help="more ids")
+    stt = top("send-test", "really send a test message, to check Messages works",
+              "Always sends for real, even with CRM_DRY_RUN=1 or CRM_PAUSE=1. Goes to "
+              "CRM_MY_HANDLE unless --to is given. Use --service sms to check Text Message "
+              "Forwarding (needed for Android contacts).",
+              ["crm send-test", "crm send-test --service sms", "crm send-test --to +12065550100"])
+    stt.add_argument("--to", metavar="HANDLE", help="phone or email (default CRM_MY_HANDLE)")
+    stt.add_argument("--service", choices=["imessage", "sms"], default="imessage")
+    stt.add_argument("--message", default="personal-crm test message ✅",
+                     help="text to send")
 
     # ----- automation and API -----
-    top("run-daily", "sync-stats, plan, send-due, then print (and text you) a digest",
+    top("run-daily", "sync-stats, verify, plan, send-due, then print (and text you) a digest",
         "What the daily launchd job runs (see ops/com.personal-crm.daily.plist). Texts the "
         "digest to CRM_MY_HANDLE if set.",
         ["crm run-daily"])
@@ -223,6 +267,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "chats":
         print(sender.list_chats())
         return 0
+    if args.cmd == "send-test":
+        return _send_test(args, settings)
     if args.cmd == "api-token":
         from .api import api_token
 
@@ -256,18 +302,28 @@ def _dispatch(args, conn, settings, today) -> int:
         print(service.digest(conn, ids) or "No new drafts.")
     elif args.cmd == "outbox":
         for r in service.list_outbox(conn, args.status):
-            print(f"#{r['id']:<4} {r['send_on']}  {r['status']:<8} {r['name']} [{r['label']}]\n      {r['body']}")
-    elif args.cmd in ("approve", "skip"):
-        status = "approved" if args.cmd == "approve" else "skipped"
+            print(f"#{r['id']:<4} {r['send_on']}  {r['status']:<8} {r['name']} [{r['label']}]\n"
+                  f"      {r['body']}")
+            if r["error"] and r["status"] in ("failed", "unknown", "skipped"):
+                print(f"      ! {r['error']}")
+    elif args.cmd in ("approve", "skip", "unskip", "retry"):
+        status = {"approve": "approved", "skip": "skipped", "unskip": "draft",
+                  "retry": "approved"}[args.cmd]
         for i in (args.id, *args.more_ids):
             ok = service.set_status(conn, i, status)
-            print(f"#{i}: {status if ok else 'unchanged (wrong state or not found)'}")
+            print(f"#{i}: {status if ok else _why_unchanged(conn, i, args.cmd)}")
+    elif args.cmd == "resolve":
+        ok = service.resolve_unknown(conn, args.id, args.outcome)
+        print(f"#{args.id}: {args.outcome}" if ok else f"#{args.id}: unchanged (not 'unknown')")
+    elif args.cmd == "verify":
+        c = chatdb.verify_outbox(conn, settings)
+        print(f"Confirmed sent {c['sent']}, marked failed {c['failed']}, delivery verified "
+              f"{c['verified']}, still unknown {c['still_unknown']}")
     elif args.cmd == "edit":
         ok = service.edit_body(conn, args.id, args.body)
         print(f"#{args.id}: {'updated, re-approve to send' if ok else 'not editable'}")
     elif args.cmd == "send-due":
-        sent, failed = service.send_due(conn, settings, today)
-        print(f"Sent {sent}, failed {failed}" + (" (dry run)" if settings.dry_run else ""))
+        print(service.send_due(conn, settings, today).summary(settings.dry_run))
     elif args.cmd == "sync-stats":
         print(f"Updated stats for {chatdb.sync_stats(conn, settings)} contacts")
     elif args.cmd == "stale":
@@ -286,14 +342,20 @@ def _contact(args, conn) -> int:
     if args.action == "list":
         for r in manage.list_contacts(conn):
             notes = f"  ({r['notes']})" if r["notes"] else ""
-            print(f"#{r['id']:<4} {r['name']:<24} {r['kind']:<6} {r['handle']:<28} "
-                  f"{r['occasions']} occasion(s){notes}")
+            if r["kind"] == "group":
+                via = "-"
+            else:
+                via = r["service"] or f"auto:{r['detected_service'] or 'imessage'}"
+            tz = f"  {r['timezone']}" if r["timezone"] else ""
+            print(f"#{r['id']:<4} {r['name']:<24} {r['kind']:<6} {r['handle']:<28} {via:<14} "
+                  f"{r['occasions']} occasion(s){tz}{notes}")
     elif args.action == "add":
         kind = "group" if args.group else "person"
-        new_id = manage.add_contact(conn, args.name, args.handle, kind, args.notes)
+        new_id = manage.add_contact(conn, args.name, args.handle, kind, args.notes, args.service)
         print(f"Added #{new_id} {args.name}. Next: crm occasion add {new_id} birthday MM-DD")
     elif args.action == "edit":
-        manage.edit_contact(conn, args.id, name=args.name, handle=args.handle, notes=args.notes)
+        manage.edit_contact(conn, args.id, name=args.name, handle=args.handle, notes=args.notes,
+                            service=args.service, timezone=args.timezone)
         print(f"#{args.id}: updated")
     elif args.action == "remove":
         c = manage.get_contact(conn, args.id)
@@ -338,25 +400,68 @@ def _occasion(args, conn) -> int:
     return 0
 
 
+def _why_unchanged(conn, outbox_id: int, cmd: str) -> str:
+    msg = service.get_message(conn, outbox_id)
+    if msg is None:
+        return "unchanged (not found)"
+    if msg["status"] == "unknown":
+        return "unchanged: it may already have been sent; check Messages, then crm resolve"
+    return f"unchanged (it's {msg['status']}; {cmd} doesn't apply)"
+
+
+def _send_test(args, settings) -> int:
+    to = args.to or settings.my_handle
+    if not to:
+        print("Error: set CRM_MY_HANDLE in .env or pass --to", file=sys.stderr)
+        return 1
+    print(f"Sending a real test message to {to} via {args.service}...")
+    try:
+        sender.send("person", to, args.message, dry_run=False, service=args.service)
+    except sender.SendTimeout as exc:
+        print(f"Unclear: {exc}. Check Messages on your phone.", file=sys.stderr)
+        return 1
+    except sender.SendError as exc:
+        print(f"Failed: {exc}", file=sys.stderr)
+        if args.service == "sms":
+            print("For SMS, turn on iPhone > Settings > Messages > Text Message Forwarding "
+                  "for this Mac.", file=sys.stderr)
+        return 1
+    print("Handed to Messages. Check that it arrived; `crm verify` can't track test messages.")
+    return 0
+
+
 def _run_daily(conn, settings, today) -> int:
     try:
         chatdb.sync_stats(conn, settings)
+        checked = chatdb.verify_outbox(conn, settings)
     except Exception as exc:  # non-fatal: no Full Disk Access, not on a Mac, etc.
-        print(f"stats sync skipped: {exc}", file=sys.stderr)
+        print(f"chat.db sync/verify skipped: {exc}", file=sys.stderr)
+        checked = None
     new_ids = service.plan_drafts(conn, settings, today)
-    sent, failed = service.send_due(conn, settings, today)
-    message = service.digest(conn, new_ids)
-    if failed:
-        message += f"\n{failed} message(s) failed to send: run `crm outbox --status failed`."
+    report = service.send_due(conn, settings, today)
+
+    notes = []
+    if report.failed or (checked and checked["failed"]):
+        notes.append("Some messages failed: run `crm outbox --status failed`.")
+    unknown = conn.execute("SELECT COUNT(*) FROM outbox WHERE status = 'unknown'").fetchone()[0]
+    if unknown:
+        notes.append(f"{unknown} message(s) may or may not have sent: check Messages, then "
+                     "`crm resolve <id> sent|failed` (see `crm outbox --status unknown`).")
+    if report.paused:
+        notes.append(f"Sending is paused (CRM_PAUSE=1): {report.deferred} due message(s) waiting.")
+    elif report.deferred:
+        notes.append(f"{report.deferred} message(s) over the send cap will go out next run.")
+
+    message = "\n".join(filter(None, [service.digest(conn, new_ids), *notes]))
     if message.strip():
         print(message)
-        if settings.my_handle:  # remind yourself by text
+        if settings.my_handle and not settings.paused:  # remind yourself by text
             try:
                 sender.send("person", settings.my_handle, message, dry_run=settings.dry_run)
             except Exception as exc:
                 print(f"digest text failed: {exc}", file=sys.stderr)
-    print(f"Sent {sent}, failed {failed}" + (" (dry run)" if settings.dry_run else ""))
-    return 1 if failed else 0
+    print(report.summary(settings.dry_run))
+    return 1 if (report.failed or report.unknown) else 0
 
 
 if __name__ == "__main__":

@@ -68,6 +68,15 @@ crm outbox --status draft    # review
 crm edit 4 "Merry Christmas, Alex! Miss you"
 crm approve 4 5 6            # nothing sends until approved
 crm send-due                 # sends approved messages whose date has arrived
+crm send-test                # really texts you (CRM_MY_HANDLE) to check Messages works
+
+# when sending goes wrong
+crm outbox --status failed   # errors are shown under each message
+crm retry 4                  # try a failed message again
+crm unskip 4                 # bring back a skipped message as a draft
+crm verify                   # check Messages for what really happened (needs Full Disk Access)
+crm resolve 4 sent           # settle an 'unknown' message yourself
+crm contact edit 4 --service sms   # Android contact: send as SMS via your iPhone
 
 crm sync-stats               # last-contacted dates from chat.db (needs Full Disk Access)
 crm stale --days 90          # who you haven't talked to in a while
@@ -102,6 +111,11 @@ digest of new drafts gets texted to you. To run it every morning, edit the paths
 - **No late greetings:** an approved message more than a day past its date is marked
   `failed` ("missed") instead of being sent.
 - **Dry run by default:** `CRM_DRY_RUN=1` until you deliberately turn it off.
+- **Never sends twice:** a real send is marked `unknown` before Messages is asked to send
+  it. If Messages times out or the app crashes, the message stays `unknown` and is never
+  retried automatically; `crm verify` (or you, with `crm resolve`) settles it.
+- **Limits:** at most `CRM_MAX_SENDS` (default 25) messages per run, and `CRM_PAUSE=1`
+  stops all sending.
 - **No injection into AppleScript:** message text is passed as an argument, never
   spliced into the script.
 - **API is localhost-only and always needs `X-CRM-Token`** (random, kept in the Keychain;
