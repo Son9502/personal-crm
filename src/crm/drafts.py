@@ -16,14 +16,6 @@ DEFAULT_TEMPLATES = {
 }
 
 
-GREETINGS = {
-    "Christmas": "Merry Christmas",
-    "Christmas Eve": "Merry Christmas Eve",
-    "New Year": "Happy New Year",
-    "New Year's Eve": "Happy New Year's Eve",
-}
-
-
 class _SafeDict(dict):
     def __missing__(self, key: str) -> str:  # unknown {placeholders} stay as-is
         return "{" + key + "}"
@@ -34,12 +26,14 @@ def render(contact, occasion, occ_date: date) -> str:
     first = "everyone" if contact["kind"] == "group" else name.split()[0]
     years = occ_date.year - occasion["year"] if occasion["year"] else ""
     template = occasion["template"] or DEFAULT_TEMPLATES[occasion["kind"]]
+    # A holiday's own greeting ("Merry Christmas"), else "Happy <label>"
+    greeting = occasion["greeting"] if "greeting" in occasion.keys() else None
     return template.format_map(
         _SafeDict(
             first=first,
             name=name,
             label=occasion["label"],
-            greeting=GREETINGS.get(occasion["label"], f"Happy {occasion['label']}"),
+            greeting=greeting or f"Happy {occasion['label']}",
             years=years,
         )
     )

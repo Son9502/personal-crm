@@ -4,20 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
-# Fixed-date holidays the CSV importer understands. Floating ones (Thanksgiving,
-# Mother's Day, Lunar New Year...) are a TODO: add a rule type to `occasions`.
-FIXED_HOLIDAYS: dict[str, tuple[int, int]] = {
-    "New Year": (1, 1),
-    "Valentine's Day": (2, 14),
-    "Independence Day": (7, 4),
-    "Halloween": (10, 31),
-    "Christmas Eve": (12, 24),
-    "Christmas": (12, 25),
-    "New Year's Eve": (12, 31),
-}
 
-
-def _safe_date(year: int, month: int, day: int) -> date:
+def safe_date(year: int, month: int, day: int) -> date:
     if (month, day) == (2, 29):
         try:
             return date(year, 2, 29)
@@ -28,8 +16,8 @@ def _safe_date(year: int, month: int, day: int) -> date:
 
 def next_occurrence(month: int, day: int, today: date) -> date:
     """The next date (today or later) this month/day falls on."""
-    this_year = _safe_date(today.year, month, day)
-    return this_year if this_year >= today else _safe_date(today.year + 1, month, day)
+    this_year = safe_date(today.year, month, day)
+    return this_year if this_year >= today else safe_date(today.year + 1, month, day)
 
 
 def is_due_for_draft(month: int, day: int, lead_days: int, today: date) -> date | None:

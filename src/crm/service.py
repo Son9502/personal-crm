@@ -7,7 +7,8 @@ from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
-from . import drafts, occasions, sender
+from . import drafts, holidays, occasions, sender
+from .errors import UserError
 from .config import Settings
 
 
@@ -15,8 +16,10 @@ from .config import Settings
 
 def import_csv(conn, path: Path) -> int:
     """CSV columns: name,kind,handle,birthday,anniversary,holidays,notes
-    birthday/anniversary: YYYY-MM-DD or MM-DD. holidays: ';'-separated names from FIXED_HOLIDAYS.
+    birthday/anniversary: YYYY-MM-DD or MM-DD. holidays: ';'-separated holiday names
+    (any case; see `crm holiday list`).
     """
+    all_holidays = holidays.load(conn)
     count = 0
     with open(path, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
@@ -34,23 +37,27 @@ def import_csv(conn, path: Path) -> int:
                     m, d, y = occasions.parse_month_day(row[kind_name])
                     _upsert_occasion(conn, contact_id, kind_name, label, m, d, y)
 
-            for holiday in filter(None, (h.strip() for h in (row.get("holidays") or "").split(";"))):
-                if holiday not in occasions.FIXED_HOLIDAYS:
-                    raise ValueError(f"Unknown holiday {holiday!r} for {row['name']}")
-                m, d = occasions.FIXED_HOLIDAYS[holiday]
-                _upsert_occasion(conn, contact_id, "holiday", holiday, m, d, None)
+            for name in filter(None, (h.strip() for h in (row.get("holidays") or "").split(";"))):
+                try:
+                    holiday = holidays.find(all_holidays, name)
+                except UserError:
+                    raise UserError(f"Unknown holiday {name!r} for {row['name']}: see "
+                                    "`crm holiday list`, or add it with `crm holiday add`") from None
+                m, d = holiday.placeholder()
+                _upsert_occasion(conn, contact_id, "holiday", holiday.name, m, d, None, holiday.id)
             count += 1
     conn.commit()
     return count
 
 
-def _upsert_occasion(conn, contact_id, kind, label, month, day, year) -> None:
+def _upsert_occasion(conn, contact_id, kind, label, month, day, year, holiday_id=None) -> None:
     conn.execute(
-        """INSERT INTO occasions (contact_id, kind, label, month, day, year)
-           VALUES (?, ?, ?, ?, ?, ?)
+        """INSERT INTO occasions (contact_id, kind, label, month, day, year, holiday_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(contact_id, kind, label) DO UPDATE SET
-             month = excluded.month, day = excluded.day, year = excluded.year""",
-        (contact_id, kind, label, month, day, year),
+             month = excluded.month, day = excluded.day, year = excluded.year,
+             holiday_id = excluded.holiday_id""",
+        (contact_id, kind, label, month, day, year, holiday_id),
     )
 
 
@@ -59,14 +66,21 @@ def _upsert_occasion(conn, contact_id, kind, label, month, day, year) -> None:
 def plan_drafts(conn, settings: Settings, today: date) -> list[int]:
     """Create a draft for every occasion inside its lead window. Idempotent."""
     created: list[int] = []
+    by_id = {h.id: h for h in holidays.load(conn)}
     rows = conn.execute(
-        """SELECT o.*, c.name, c.kind AS contact_kind, c.notes
-           FROM occasions o JOIN contacts c ON c.id = o.contact_id"""
+        """SELECT o.*, c.name, c.kind AS contact_kind, c.notes, h.greeting
+           FROM occasions o JOIN contacts c ON c.id = o.contact_id
+           LEFT JOIN holidays h ON h.id = o.holiday_id"""
     ).fetchall()
     for row in rows:
-        when = occasions.is_due_for_draft(row["month"], row["day"], row["lead_days"], today)
-        if when is None:
-            continue
+        if row["holiday_id"] is not None:
+            when = by_id[row["holiday_id"]].next_on(today)  # None: no date listed (warned)
+            if when is None or (when - today).days > row["lead_days"]:
+                continue
+        else:
+            when = occasions.is_due_for_draft(row["month"], row["day"], row["lead_days"], today)
+            if when is None:
+                continue
         exists = conn.execute(
             "SELECT 1 FROM outbox WHERE occasion_id = ? AND send_on = ?",
             (row["id"], when.isoformat()),

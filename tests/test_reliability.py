@@ -233,7 +233,7 @@ def test_sender_timeout_and_rcs(monkeypatch):
 def test_migration_0002_keeps_existing_messages(settings_v1):
     settings, path = settings_v1
     conn = db.connect(settings)
-    assert db.schema_version(conn) == 2
+    assert db.schema_version(conn) == len(db.migrations())
     row = conn.execute("SELECT * FROM outbox").fetchone()
     assert (row["status"], row["body"], row["attempted_at"]) == ("sent", "Old message", None)
     conn.execute("UPDATE outbox SET status = 'unknown'")  # newly allowed

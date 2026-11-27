@@ -56,12 +56,19 @@ crm import data/contacts.csv
 # or manage people directly (no CSV needed)
 crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"
 crm occasion add 1 birthday 1990-06-02     # or MM-DD; add --lead-days 7 for more notice
-crm occasion add 1 holiday Christmas
+crm occasion add 1 holiday Christmas       # any name from crm holiday list
 crm occasion add 1 custom 06-01 --label Graduation --template "Congrats, {first}!"
 crm contact list / crm occasion list --contact 1
 crm contact edit 1 --handle +12065550100   # same contact, history kept
 crm occasion edit 2 --date 06-03           # pending messages for the old date are skipped
 crm contact remove 1                        # asks first; deletes their messages too
+
+# holidays: same day every year, nth weekday of a month, or a date listed per year
+crm holiday list                            # rule, next date, how many contacts have it
+crm holiday add "Labor Day" --rule "1st mon sep"
+crm holiday add Diwali --listed 2026-11-08 2027-10-29
+crm holiday edit Easter --add-date 2036-04-13   # crm plan warns when dates run out
+crm holiday edit Christmas --greeting "Happy holidays"
 
 crm plan                     # draft anything coming up within each occasion's lead_days
 crm outbox --status draft    # review
@@ -96,7 +103,7 @@ digest of new drafts gets texted to you. To run it every morning, edit the paths
 | handle | +12065550101, email, or chat id | groups use the id from `crm chats` |
 | birthday | 1995-03-14 or 03-14 | year enables `{years}` in templates |
 | anniversary | 2021-09-18 | |
-| holidays | Christmas;New Year | names from `FIXED_HOLIDAYS` in `occasions.py` |
+| holidays | Christmas;New Year | any names from `crm holiday list` (case doesn't matter) |
 | notes | College roommate | private, encrypted, sent to the LLM only if enabled |
 
 ## Security model

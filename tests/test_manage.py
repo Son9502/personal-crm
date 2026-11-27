@@ -101,7 +101,7 @@ def test_add_holiday_by_name(env):
 @pytest.mark.parametrize(
     "kind,when,label,error",
     [
-        ("holiday", "Festivus", None, "Unknown holiday"),
+        ("holiday", "Festivus", None, "No holiday"),
         ("birthday", None, None, "needs a date"),
         ("birthday", "04-31", None, "Bad date"),
         ("custom", "06-01", None, "needs a --label"),
@@ -167,7 +167,7 @@ def test_holiday_date_and_label_are_fixed(env):
     _, conn = env
     cid = manage.add_contact(conn, "A", "+1001")
     oid = manage.add_occasion(conn, cid, "holiday", "Christmas")
-    with pytest.raises(UserError, match="holiday list"):
+    with pytest.raises(UserError, match="crm holiday edit"):
         manage.edit_occasion(conn, oid, when="12-26")
     with pytest.raises(UserError, match="Remove and re-add"):
         manage.edit_occasion(conn, oid, label="New Year")

@@ -6,18 +6,16 @@ message meant to be printed as-is.
 
 from __future__ import annotations
 
+from datetime import date
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import occasions
+from . import holidays, occasions
+from .errors import UserError
 from .sender import SERVICES
 
 DEFAULT_LABELS = {"birthday": "Birthday", "anniversary": "Anniversary"}
 OCCASION_KINDS = ("birthday", "anniversary", "holiday", "custom")
 PENDING = ("draft", "approved", "failed")  # outbox states that could still be sent
-
-
-class UserError(ValueError):
-    pass
 
 
 def _is_integrity_error(exc: Exception) -> bool:
@@ -185,18 +183,20 @@ def add_occasion(
     lead_days: int = 3,
     template: str | None = None,
 ) -> int:
-    """Holidays take their date from the holiday list: `add_occasion(conn, 4, "holiday",
+    """Holidays take their date from the holiday: `add_occasion(conn, 4, "holiday",
     label="Christmas")`. Everything else needs a date (YYYY-MM-DD or MM-DD)."""
     get_contact(conn, contact_id)
     if kind not in OCCASION_KINDS:
         raise UserError(f"Kind must be one of {', '.join(OCCASION_KINDS)}")
     _check_lead_days(lead_days)
 
+    holiday_id = None
     if kind == "holiday":
-        label = label or when  # allow `occasion add 4 holiday Christmas`
-        if label not in occasions.FIXED_HOLIDAYS:
-            raise UserError(f"Unknown holiday {label!r}. Known: {', '.join(occasions.FIXED_HOLIDAYS)}")
-        (month, day), year = occasions.FIXED_HOLIDAYS[label], None
+        if not (label or when):
+            raise UserError("Which holiday? e.g. crm occasion add 4 holiday Christmas")
+        holiday = holidays.find(holidays.load(conn), label or when)  # `occasion add 4 holiday X`
+        label, holiday_id = holiday.name, holiday.id
+        (month, day), year = holiday.placeholder(), None
     else:
         if not when:
             raise UserError(f"A {kind} needs a date (YYYY-MM-DD or MM-DD)")
@@ -207,9 +207,10 @@ def add_occasion(
 
     try:
         cur = conn.execute(
-            """INSERT INTO occasions (contact_id, kind, label, month, day, year, lead_days, template)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            (contact_id, kind, label, month, day, year, lead_days, template or None),
+            """INSERT INTO occasions (contact_id, kind, label, month, day, year, lead_days,
+                                     template, holiday_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (contact_id, kind, label, month, day, year, lead_days, template or None, holiday_id),
         )
     except Exception as exc:
         if _is_integrity_error(exc):
@@ -231,6 +232,16 @@ def _retire_pending(conn, occasion_id: int, reason: str) -> int:
     return cur.rowcount
 
 
+def _skip_messages(conn, ids: list[int], reason: str) -> int:
+    for outbox_id in ids:
+        conn.execute(
+            """UPDATE outbox SET status = 'skipped', error = ?, updated_at = datetime('now')
+               WHERE id = ?""",
+            (reason, outbox_id),
+        )
+    return len(ids)
+
+
 def edit_occasion(
     conn,
     occasion_id: int,
@@ -249,7 +260,8 @@ def edit_occasion(
     updates: dict = {}
     if when is not None:
         if occ["kind"] == "holiday":
-            raise UserError("A holiday's date comes from the holiday list and can't be changed here")
+            raise UserError("A holiday's date comes from the holiday: change it for everyone "
+                            "with crm holiday edit")
         updates["month"], updates["day"], updates["year"] = _parse_date(when)
     if label is not None:
         if occ["kind"] == "holiday":
@@ -289,3 +301,177 @@ def remove_occasion(conn, occasion_id: int) -> int:
     conn.execute("DELETE FROM occasions WHERE id = ?", (occasion_id,))
     conn.commit()
     return retired
+
+
+# ---------- holidays ----------
+
+def list_holidays(conn) -> list[tuple[holidays.Holiday, int]]:
+    """Every holiday with how many contacts have it."""
+    counts = dict(conn.execute(
+        "SELECT holiday_id, COUNT(*) FROM occasions WHERE holiday_id IS NOT NULL GROUP BY holiday_id"
+    ).fetchall())
+    return [(h, counts.get(h.id, 0)) for h in holidays.load(conn)]
+
+
+def get_holiday(conn, key: str) -> holidays.Holiday:
+    return holidays.find(holidays.load(conn), key)
+
+
+def _check_holiday_name(conn, name: str, except_id: int | None = None) -> str:
+    name = " ".join(name.split())
+    if not name:
+        raise UserError("Holiday name can't be empty")
+    if name.isdigit():
+        raise UserError("A holiday name can't be just a number (numbers are holiday ids)")
+    for h in holidays.load(conn):
+        if h.id != except_id and holidays.normalize(h.name) == holidays.normalize(name):
+            raise UserError(f"There's already a holiday called {h.name!r} (#{h.id})")
+    return name
+
+
+def _rule_columns(date_value=None, rule=None, listed=False) -> dict:
+    """The holidays columns for one of: a fixed MM-DD, a weekday rule, or listed."""
+    if (date_value is not None) + (rule is not None) + bool(listed) > 1:
+        raise UserError("Give only one of --date, --rule or --listed")
+    if date_value is not None:
+        month, day, year = _parse_date(date_value)
+        if year is not None:
+            raise UserError("A fixed holiday takes MM-DD (it repeats every year). For a date "
+                            "that changes each year, use --listed YYYY-MM-DD ...")
+        return {"rule": "fixed", "month": month, "day": day, "weekday": None, "nth": None}
+    if rule is not None:
+        nth, weekday, month = holidays.parse_rule(rule)
+        return {"rule": "weekday", "month": month, "day": None, "weekday": weekday, "nth": nth}
+    if listed:
+        return {"rule": "listed", "month": None, "day": None, "weekday": None, "nth": None}
+    return {}
+
+
+def _parse_listed(values) -> dict[int, date]:
+    by_year: dict[int, date] = {}
+    for value in values:
+        when = holidays.parse_listed_date(value)
+        if when.year in by_year:
+            raise UserError(f"Two dates for {when.year}: a holiday has one date per year")
+        by_year[when.year] = when
+    return by_year
+
+
+def _store_dates(conn, holiday_id: int, by_year: dict[int, date]) -> None:
+    for when in by_year.values():
+        conn.execute(
+            """INSERT INTO holiday_dates (holiday_id, year, month, day) VALUES (?, ?, ?, ?)
+               ON CONFLICT(holiday_id, year) DO UPDATE SET month = excluded.month,
+                 day = excluded.day""",
+            (holiday_id, when.year, when.month, when.day),
+        )
+
+
+def add_holiday(conn, name: str, *, date_value: str | None = None, rule: str | None = None,
+                listed: list[str] | None = None, greeting: str | None = None) -> int:
+    """Exactly one of: date_value="03-14" (fixed), rule="4th thu nov" (weekday), or
+    listed=["2026-11-08", ...] (dates per year; [] to add them later)."""
+    name = _check_holiday_name(conn, name)
+    columns = _rule_columns(date_value, rule, listed is not None)
+    if not columns:
+        raise UserError("Give the holiday's date: --date MM-DD, --rule \"4th thu nov\" or "
+                        "--listed YYYY-MM-DD ...")
+    by_year = _parse_listed(listed or [])
+    cur = conn.execute(
+        """INSERT INTO holidays (name, rule, month, day, weekday, nth, greeting)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (name, columns["rule"], columns["month"], columns["day"], columns["weekday"],
+         columns["nth"], (greeting or "").strip() or None),
+    )
+    _store_dates(conn, cur.lastrowid, by_year)
+    conn.commit()
+    return cur.lastrowid
+
+
+def edit_holiday(conn, key: str, *, name: str | None = None, greeting: str | None = None,
+                 date_value: str | None = None, rule: str | None = None, listed: bool = False,
+                 add_dates=(), remove_years=()) -> int:
+    """Change a holiday for everyone who has it. Pass greeting="" for the default greeting.
+
+    Returns how many pending messages were skipped because they're no longer on one of
+    the holiday's dates; `crm plan` drafts them again for the new date.
+    """
+    holiday = get_holiday(conn, key)
+    columns = _rule_columns(date_value, rule, listed)
+    new_rule = columns.get("rule", holiday.rule)
+    if (add_dates or remove_years) and new_rule != "listed":
+        raise UserError(f"{holiday.name} isn't a listed holiday: --add-date and --remove-year "
+                        "only apply to holidays with a date per year")
+    by_year = _parse_listed(add_dates)
+    if not (name is not None or greeting is not None or columns or by_year or remove_years):
+        raise UserError("Nothing to change")
+
+    if name is not None:
+        name = _check_holiday_name(conn, name, except_id=holiday.id)
+        conn.execute("UPDATE holidays SET name = ? WHERE id = ?", (name, holiday.id))
+        conn.execute("UPDATE occasions SET label = ? WHERE holiday_id = ?", (name, holiday.id))
+    if greeting is not None:
+        conn.execute("UPDATE holidays SET greeting = ? WHERE id = ?",
+                     (greeting.strip() or None, holiday.id))
+    if columns:
+        sets = ", ".join(f"{col} = ?" for col in columns)
+        conn.execute(f"UPDATE holidays SET {sets} WHERE id = ?", (*columns.values(), holiday.id))
+    _store_dates(conn, holiday.id, by_year)
+    for year in remove_years:
+        conn.execute("DELETE FROM holiday_dates WHERE holiday_id = ? AND year = ?",
+                     (holiday.id, year))
+
+    updated = get_holiday(conn, str(holiday.id))
+    month, day = updated.placeholder()
+    conn.execute("UPDATE occasions SET month = ?, day = ? WHERE holiday_id = ?",
+                 (month, day, holiday.id))
+    retired = _skip_messages(conn, _off_date_messages(conn, updated), "holiday date changed")
+    conn.commit()
+    return retired
+
+
+def _off_date_messages(conn, holiday: holidays.Holiday) -> list[int]:
+    """Pending messages for this holiday whose date isn't the holiday's date that year."""
+    marks = ",".join("?" * len(PENDING))
+    rows = conn.execute(
+        f"""SELECT x.id, x.send_on FROM outbox x JOIN occasions o ON o.id = x.occasion_id
+            WHERE o.holiday_id = ? AND x.status IN ({marks})""",
+        (holiday.id, *PENDING),
+    ).fetchall()
+    stale = []
+    for row in rows:
+        send_on = date.fromisoformat(row["send_on"])
+        if holiday.on(send_on.year) != send_on:
+            stale.append(row["id"])
+    return stale
+
+
+def remove_holiday(conn, key: str, *, force: bool = False) -> dict:
+    """Delete a holiday. If contacts have it, needs force=True, which also removes it from
+    them (their unsent messages for it are skipped; sent history is kept)."""
+    holiday = get_holiday(conn, key)
+    occasion_ids = [r[0] for r in conn.execute(
+        "SELECT id FROM occasions WHERE holiday_id = ?", (holiday.id,)
+    )]
+    if occasion_ids and not force:
+        raise UserError(f"{len(occasion_ids)} contact(s) have {holiday.name}. Add --force to "
+                        "remove it from them too (unsent messages are skipped, sent history "
+                        "is kept)")
+    retired = sum(_retire_pending(conn, oid, "holiday removed") for oid in occasion_ids)
+    conn.execute("DELETE FROM occasions WHERE holiday_id = ?", (holiday.id,))
+    conn.execute("DELETE FROM holidays WHERE id = ?", (holiday.id,))
+    conn.commit()
+    return {"name": holiday.name, "occasions": len(occasion_ids), "retired": retired}
+
+
+def holiday_warnings(conn, today: date) -> list[str]:
+    """Holidays that contacts have but that have no upcoming date listed."""
+    used = {r[0] for r in conn.execute(
+        "SELECT DISTINCT holiday_id FROM occasions WHERE holiday_id IS NOT NULL"
+    )}
+    return [
+        f'{h.name} has no date listed after {today}: add one with '
+        f'crm holiday edit "{h.name}" --add-date YYYY-MM-DD'
+        for h in holidays.load(conn)
+        if h.id in used and h.next_on(today) is None
+    ]

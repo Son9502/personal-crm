@@ -9,7 +9,7 @@ import textwrap
 from datetime import date
 from pathlib import Path
 
-from . import chatdb, config, db, manage, sender, service
+from . import chatdb, config, db, holidays, manage, sender, service
 
 
 _RAW = argparse.RawDescriptionHelpFormatter
@@ -17,7 +17,7 @@ _RAW = argparse.RawDescriptionHelpFormatter
 # Top-level help, grouped by task. Each command's own --help has details and examples.
 _GROUPS = [
     ("Setup", ["init", "import", "chats"]),
-    ("People and dates", ["contact", "occasion", "stale", "sync-stats"]),
+    ("People and dates", ["contact", "occasion", "holiday", "stale", "sync-stats"]),
     ("Messages", ["plan", "outbox", "edit", "approve", "skip", "unskip", "send-due"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
     ("Automation and API", ["run-daily", "serve", "api-token"]),
@@ -128,13 +128,14 @@ def build_parser() -> argparse.ArgumentParser:
     ol.add_argument("--contact", type=int, metavar="ID", help="only this contact")
     oa = _command(
         osub, "add", "give a contact a birthday, anniversary, holiday or custom occasion",
-        "A birth or wedding year enables {years} in templates. Holidays take their date "
-        "from the built-in list: New Year, Valentine's Day, Independence Day, Halloween, "
-        "Christmas Eve, Christmas, New Year's Eve.\n\n"
+        "A birth or wedding year enables {years} in templates. A holiday takes its date "
+        "from the holiday itself: see crm holiday list, or add your own with crm holiday "
+        "add.\n\n"
         "Template placeholders: {first} {name} {label} {greeting} {years}",
         ["crm occasion add 4 birthday 1995-03-14",
          "crm occasion add 4 anniversary 09-18 --lead-days 7",
          "crm occasion add 4 holiday Christmas",
+         'crm occasion add 4 holiday "Mother\'s Day"',
          'crm occasion add 4 custom 06-01 --label Graduation --template "Congrats, {first}!"'],
     )
     oa.add_argument("contact_id", type=int, help="contact id (from crm contact list)")
@@ -147,7 +148,8 @@ def build_parser() -> argparse.ArgumentParser:
     oa.add_argument("--template", help="custom message instead of the default")
     oe = _command(osub, "edit", "change an occasion's date, label, lead days or template",
                   "Changing the date skips messages already drafted or approved for the old "
-                  "date; run crm plan to draft for the new one. Holidays can't change date.",
+                  "date; run crm plan to draft for the new one. A holiday's date is changed "
+                  "for everyone with crm holiday edit.",
                   ["crm occasion edit 7 --date 06-03", "crm occasion edit 7 --lead-days 7",
                    'crm occasion edit 7 --template ""'])
     oe.add_argument("id", type=int, help="occasion id (from crm occasion list)")
@@ -159,6 +161,63 @@ def build_parser() -> argparse.ArgumentParser:
                    "Unsent messages for it are skipped; sent history is kept.",
                    ["crm occasion remove 7"])
     orm.add_argument("id", type=int, help="occasion id (from crm occasion list)")
+
+    hol = top("holiday", "list, add, edit or remove holidays",
+              "A holiday's date is one of: the same day every year (--date 12-25), a weekday "
+              "rule (--rule \"4th thu nov\"), or a date listed for each year (--listed "
+              "2027-03-28 ...) for holidays like Easter or Diwali. Give a contact a holiday "
+              "with crm occasion add <id> holiday <name>.",
+              ["crm holiday list", 'crm holiday add "Labor Day" --rule "1st mon sep"',
+               'crm holiday edit Easter --add-date 2036-04-13', "crm holiday remove Halloween"])
+    hsub = hol.add_subparsers(dest="action", metavar="<action>", required=True)
+    _command(hsub, "list", "show holidays with their rule, next date and how many contacts have them",
+             examples=["crm holiday list"])
+    ha = _command(
+        hsub, "add", "add a holiday",
+        "Give exactly one of --date, --rule or --listed. Rules are the 1st-4th or last "
+        "weekday of a month. Listed holidays need a date for each year; when they run out, "
+        "crm plan warns you.",
+        ['crm holiday add "Pi Day" --date 03-14',
+         'crm holiday add "Labor Day" --rule "1st mon sep"',
+         'crm holiday add "Memorial Day" --rule "last monday of may"',
+         "crm holiday add Diwali --listed 2026-11-08 2027-10-29",
+         'crm holiday add Hanukkah --listed 2026-12-04 --greeting "Happy Hanukkah"'],
+    )
+    ha.add_argument("name", help="holiday name, in quotes if it has spaces")
+    hwhen = ha.add_mutually_exclusive_group(required=True)
+    hwhen.add_argument("--date", metavar="MM-DD", help="same date every year")
+    hwhen.add_argument("--rule", metavar='"4th thu nov"', help="nth weekday of a month")
+    hwhen.add_argument("--listed", nargs="*", metavar="YYYY-MM-DD",
+                       help="a date for each year (more can be added later)")
+    ha.add_argument("--greeting",
+                    help='how holiday messages open, e.g. "Merry Christmas" (default "Happy <name>")')
+    he = _command(
+        hsub, "edit", "change a holiday's name, greeting or dates for everyone who has it",
+        "Messages already drafted or approved for a date that's no longer the holiday's "
+        "are skipped; run crm plan to draft for the new date.",
+        ['crm holiday edit Thanksgiving --greeting "Happy Turkey Day"',
+         "crm holiday edit Easter --add-date 2036-04-13 2037-04-05",
+         "crm holiday edit Diwali --remove-year 2027",
+         'crm holiday edit "Pi Day" --name "Pi(e) Day"',
+         'crm holiday edit "Pi Day" --rule "2nd sat mar"'],
+    )
+    he.add_argument("holiday", help="holiday name or id (from crm holiday list)")
+    he.add_argument("--name", help="new name; contacts who have it keep it")
+    he.add_argument("--greeting", help='new greeting; "" goes back to "Happy <name>"')
+    hwhen = he.add_mutually_exclusive_group()
+    hwhen.add_argument("--date", metavar="MM-DD", help="switch to the same date every year")
+    hwhen.add_argument("--rule", metavar='"4th thu nov"', help="switch to a weekday rule")
+    hwhen.add_argument("--listed", action="store_true", help="switch to a date per year")
+    he.add_argument("--add-date", nargs="+", default=[], metavar="YYYY-MM-DD",
+                    help="add (or replace) the date for those years")
+    he.add_argument("--remove-year", nargs="+", default=[], type=int, metavar="YYYY",
+                    help="remove the listed date for those years")
+    hr = _command(hsub, "remove", "delete a holiday",
+                  "Refused if contacts have it, unless --force, which removes it from them "
+                  "too: their unsent messages for it are skipped and sent history is kept.",
+                  ["crm holiday remove Halloween", "crm holiday remove Halloween --force"])
+    hr.add_argument("holiday", help="holiday name or id (from crm holiday list)")
+    hr.add_argument("--force", action="store_true", help="also remove it from contacts")
 
     st = top("stale", "list people you haven't messaged or heard from in N days",
              "Uses the dates from crm sync-stats.", ["crm stale", "crm stale --days 30"])
@@ -300,6 +359,8 @@ def _dispatch(args, conn, settings, today) -> int:
     elif args.cmd == "plan":
         ids = service.plan_drafts(conn, settings, today)
         print(service.digest(conn, ids) or "No new drafts.")
+        for warning in manage.holiday_warnings(conn, today):
+            print(f"! {warning}")
     elif args.cmd == "outbox":
         for r in service.list_outbox(conn, args.status):
             print(f"#{r['id']:<4} {r['send_on']}  {r['status']:<8} {r['name']} [{r['label']}]\n"
@@ -334,7 +395,9 @@ def _dispatch(args, conn, settings, today) -> int:
     elif args.cmd == "contact":
         return _contact(args, conn)
     elif args.cmd == "occasion":
-        return _occasion(args, conn)
+        return _occasion(args, conn, today)
+    elif args.cmd == "holiday":
+        return _holiday(args, conn, today)
     return 0
 
 
@@ -373,13 +436,18 @@ def _contact(args, conn) -> int:
     return 0
 
 
-def _occasion(args, conn) -> int:
+def _occasion(args, conn, today) -> int:
     if args.action == "list":
+        by_id = {h.id: h for h in holidays.load(conn)}
         for r in manage.list_occasions(conn, args.contact):
-            year = f" ({r['year']})" if r["year"] else ""
+            if r["holiday_id"] is not None:
+                when = by_id[r["holiday_id"]].next_on(today)
+                when = f"next {when}" if when else "no date listed"
+            else:
+                when = f"{r['month']:02d}-{r['day']:02d}" + (f" ({r['year']})" if r["year"] else "")
             template = "  custom template" if r["template"] else ""
             print(f"#{r['id']:<4} {r['name']:<24} {r['kind']:<11} {r['label']:<18} "
-                  f"{r['month']:02d}-{r['day']:02d}{year}  lead {r['lead_days']}d{template}")
+                  f"{when}  lead {r['lead_days']}d{template}")
     elif args.action == "add":
         new_id = manage.add_occasion(
             conn, args.contact_id, args.kind, args.date,
@@ -397,6 +465,41 @@ def _occasion(args, conn) -> int:
         retired = manage.remove_occasion(conn, args.id)
         extra = f"; {retired} pending message(s) skipped" if retired else ""
         print(f"Occasion #{args.id}: removed{extra}")
+    return 0
+
+
+def _holiday(args, conn, today) -> int:
+    if args.action == "list":
+        for h, count in manage.list_holidays(conn):
+            when = h.next_on(today)
+            when = f"next {when}" if when else "no upcoming date listed"
+            greeting = f'  "{h.greeting}"' if h.greeting else ""
+            print(f"#{h.id:<4} {h.name:<20} {h.describe():<28} {when:<24} "
+                  f"{count} contact(s){greeting}")
+        for warning in manage.holiday_warnings(conn, today):
+            print(f"! {warning}")
+    elif args.action == "add":
+        new_id = manage.add_holiday(conn, args.name, date_value=args.date, rule=args.rule,
+                                    listed=args.listed, greeting=args.greeting)
+        h = manage.get_holiday(conn, str(new_id))
+        when = h.next_on(today)
+        print(f"Added holiday #{new_id} {h.name}: {h.describe()}"
+              + (f", next {when}" if when else ", no upcoming date yet")
+              + f'. Next: crm occasion add <contact id> holiday "{h.name}"')
+    elif args.action == "edit":
+        retired = manage.edit_holiday(
+            conn, args.holiday, name=args.name, greeting=args.greeting, date_value=args.date,
+            rule=args.rule, listed=args.listed, add_dates=args.add_date,
+            remove_years=args.remove_year,
+        )
+        h = manage.get_holiday(conn, args.name or args.holiday)
+        extra = f"; {retired} pending message(s) skipped, run `crm plan` to redraft" if retired else ""
+        print(f"{h.name}: updated ({h.describe()}){extra}")
+    elif args.action == "remove":
+        result = manage.remove_holiday(conn, args.holiday, force=args.force)
+        extra = (f"; removed from {result['occasions']} contact(s), "
+                 f"{result['retired']} pending message(s) skipped") if result["occasions"] else ""
+        print(f"Removed {result['name']}{extra}")
     return 0
 
 
@@ -440,7 +543,7 @@ def _run_daily(conn, settings, today) -> int:
     new_ids = service.plan_drafts(conn, settings, today)
     report = service.send_due(conn, settings, today)
 
-    notes = []
+    notes = list(manage.holiday_warnings(conn, today))
     if report.failed or (checked and checked["failed"]):
         notes.append("Some messages failed: run `crm outbox --status failed`.")
     unknown = conn.execute("SELECT COUNT(*) FROM outbox WHERE status = 'unknown'").fetchone()[0]
