@@ -168,21 +168,18 @@ Keychain item all mean the database can't be opened.
 
 Do both of these, once now and again after big changes:
 
-1. **Save the key in your password manager.** Copy it to the clipboard (macOS asks you to
-   allow access), paste it into a new password-manager entry, then clear the clipboard:
-   ```bash
-   security find-generic-password -s personal-crm -a db-key -w | pbcopy
-   # paste into your password manager, then:
-   pbcopy < /dev/null
-   ```
+1. **Save the key in your password manager.** One command at a time:
+   - Copy it to the clipboard (macOS asks you to allow access):
+     `security find-generic-password -s personal-crm -a db-key -w | pbcopy`
+   - Paste it into a new password-manager entry and save it (64 characters, 0-9 and a-f).
+   - Clear the clipboard: `pbcopy < /dev/null`
 2. **Keep a readable export** with `crm export`: plain CSV files that need no key (see
    below). They're unencrypted, so store them like any private document.
 
 **Restoring on a new Mac:** copy `~/.personal-crm/crm.db` over (Time Machine, or by
 hand), set up the project, put the key back in the Keychain, then run `crm init`:
 ```bash
-security add-generic-password -s personal-crm -a db-key -U -w
-# it asks for the "password": paste the key from your password manager
+security add-generic-password -s personal-crm -a db-key -U -w   # paste the key when asked
 crm init
 ```
 Run that before any other `crm` command. Otherwise `crm` makes a new key, and the
