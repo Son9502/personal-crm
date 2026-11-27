@@ -203,12 +203,12 @@ their date. Do it at the Mac, since macOS asks for permission the first time.
 | 6.1 | `ops/install-daily.sh` (from the repo folder) | `Installed: crm run-daily runs every day at 9:05 …` and a Python path | |
 | 6.2 | System Settings > Privacy & Security > Full Disk Access > **+**, press Cmd+Shift+G, paste the Python path from 6.1, Open, make sure it's switched on | Python listed and on | |
 | 6.3 | `launchctl kickstart gui/$(id -u)/com.personal-crm.daily`, wait 10 seconds, `tail -20 ~/.personal-crm/daily.log` | `=== run-daily <today> <time> (dry run) ===`, **no** `chat.db sync/verify skipped` line, then the summary | |
-| 6.4 | `launchctl print gui/$(id -u)/com.personal-crm.daily \| grep "last exit"` | `last exit code = 0` | |
+| 6.4 | `launchctl print gui/$(id -u)/com.personal-crm.daily` | Near the bottom: `last exit code = 0` | |
 | 6.5 | Add a throwaway draft due today: `crm contact add "Digest Test" +12065550140`, then `crm occasion add <id> custom $(date +%m-%d) --label "Digest test" --lead-days 0` | `Added occasion …` | |
 | 6.6 | Set `CRM_DRY_RUN=0` in `.env` (going live) | Saved | |
 | 6.7 | Kickstart again (6.3). If macOS asks whether **python3.12** may control **Messages**, click **OK** | A text on your phone: `New drafts to review: #… Digest Test …`. The log header says `(live)`. The draft itself is **not** sent (not approved) | |
 | 6.8 | Clean up: `crm skip <draft id>`, `crm contact remove <id> --yes` | Gone | |
-| 6.9 | Next morning after 9:05 (leave the Mac asleep overnight, then wake it): `grep "=== run-daily" ~/.personal-crm/daily.log \| tail -3` | A run dated that morning, at 9:05 or when the Mac woke | |
+| 6.9 | Next morning after 9:05 (leave the Mac asleep overnight, then wake it): `grep "=== run-daily" ~/.personal-crm/daily.log` | The last line is a run dated that morning, at 9:05 or when the Mac woke | |
 
 To stop the job: `ops/install-daily.sh --uninstall`. To stop sending but keep planning
 and digests: `CRM_PAUSE=1` in `.env`.
