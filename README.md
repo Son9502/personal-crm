@@ -91,7 +91,9 @@ digest of new drafts gets texted to you. To run it every morning, edit the paths
 - **Dry run by default:** `CRM_DRY_RUN=1` until you deliberately turn it off.
 - **No injection into AppleScript:** message text is passed as an argument, never
   spliced into the script.
-- **API is localhost-only,** with an optional `X-CRM-Token`.
+- **API is localhost-only and always needs `X-CRM-Token`** (random, kept in the Keychain;
+  `crm api-token` prints it). Requests from other websites (`Origin`) or via DNS rebinding
+  (`Host`) are rejected.
 - **LLM is opt-in and local** (Ollama). Only first name, occasion and notes are sent.
 - **Backups:** copy `~/.personal-crm/crm.db`. It's useless without the Keychain key, so
   back that up too (iCloud Keychain does this for you). Turn on FileVault.

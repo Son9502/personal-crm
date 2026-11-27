@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("run-daily", help="sync + plan + send + digest (for launchd)")
     sub.add_parser("chats", help="list Messages chat ids (to find group ids)")
     sub.add_parser("serve", help="run the local API on 127.0.0.1:8765")
+    sub.add_parser("api-token", help="print the token the local API requires")
 
     args = p.parse_args(argv)
     settings = config.load()
@@ -42,6 +43,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "chats":
         print(sender.list_chats())
+        return 0
+    if args.cmd == "api-token":
+        from .api import api_token
+
+        print(api_token(settings))
         return 0
     if args.cmd == "serve":
         from .api import serve

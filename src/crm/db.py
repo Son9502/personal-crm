@@ -14,25 +14,34 @@ from .config import Settings
 
 KEYRING_SERVICE = "personal-crm"
 KEYRING_USER = "db-key"
+KEYRING_API_TOKEN = "api-token"
+
+
+def get_or_create_secret(name: str) -> str:
+    """32 random bytes (hex), generated once and stored in the Keychain (never on disk)."""
+    import keyring
+
+    value = keyring.get_password(KEYRING_SERVICE, name)
+    if value is None:
+        value = secrets.token_hex(32)
+        keyring.set_password(KEYRING_SERVICE, name, value)
+    return value
 
 
 def _get_or_create_key() -> str:
-    """32-byte random key, generated once and stored in the Keychain (never on disk)."""
-    import keyring
-
-    key = keyring.get_password(KEYRING_SERVICE, KEYRING_USER)
-    if key is None:
-        key = secrets.token_hex(32)
-        keyring.set_password(KEYRING_SERVICE, KEYRING_USER, key)
-    return key
+    return get_or_create_secret(KEYRING_USER)
 
 
 def connect(settings: Settings, *, migrate_schema: bool = True):
-    """Open the database and bring its schema up to date (see `migrate`)."""
+    """Open the database and bring its schema up to date (see `migrate`).
+
+    check_same_thread=False: the API opens a connection in one worker thread and may use
+    it in another within the same request. Connections are never shared between requests.
+    """
     is_new = not settings.db_path.exists()
 
     if settings.insecure_dev:
-        conn = sqlite3.connect(settings.db_path)
+        conn = sqlite3.connect(settings.db_path, check_same_thread=False)
         conn.row_factory = sqlite3.Row
     else:
         try:
@@ -42,7 +51,7 @@ def connect(settings: Settings, *, migrate_schema: bool = True):
                 "sqlcipher3 is not installed. See README > Setup, "
                 "or set CRM_INSECURE_DEV=1 to experiment with an unencrypted dev DB."
             ) from exc
-        conn = sqlcipher.connect(str(settings.db_path))
+        conn = sqlcipher.connect(str(settings.db_path), check_same_thread=False)
         conn.row_factory = sqlcipher.Row
         # Raw hex key: skips SQLCipher's passphrase KDF since the key is already random.
         conn.execute(f"PRAGMA key = \"x'{_get_or_create_key()}'\"")
