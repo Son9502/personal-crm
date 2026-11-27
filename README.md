@@ -178,11 +178,13 @@ Do both of these, once now and again after big changes:
 
 **Restoring on a new Mac:** copy `~/.personal-crm/crm.db` over (Time Machine, or by
 hand), set up the project, put the key back in the Keychain, then run `crm init`:
+Run these one at a time. The first asks for a "password": paste the key from your
+password manager.
 ```bash
-security add-generic-password -s personal-crm -a db-key -U -w   # paste the key when asked
+security add-generic-password -s personal-crm -a db-key -U -w
 crm init
 ```
-Run that before any other `crm` command. Otherwise `crm` makes a new key, and the
+Do this before any other `crm` command. Otherwise `crm` makes a new key, and the
 database fails with "file is not a database". If that happens, run the same
 `security add-generic-password ... -U -w` with the old key; `-U` replaces the new one.
 
