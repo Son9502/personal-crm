@@ -18,8 +18,8 @@ _RAW = argparse.RawDescriptionHelpFormatter
 _GROUPS = [
     ("Setup", ["init", "import", "chats"]),
     ("People and dates", ["contact", "tag", "occasion", "holiday", "stale", "sync-stats"]),
-    ("Messages", ["message", "plan", "outbox", "edit", "redraft", "approve", "skip", "unskip",
-                  "send-due"]),
+    ("Messages", ["message", "plan", "outbox", "edit", "redraft", "reroll", "approve", "skip",
+                  "unskip", "send-due"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
     ("Automation and API", ["run-daily", "serve", "api-token"]),
 ]
@@ -310,8 +310,10 @@ def build_parser() -> argparse.ArgumentParser:
     # ----- messages -----
     msg = top("message", "write holiday messages: personal, for a tag, or a pool to pick from",
               "Which text a holiday draft gets, first match wins: a personal message for "
-              "that contact, then a message for one of their tags, then a random pick from "
-              "the holiday's pool, then the default template. A message is reused every "
+              "that contact, then a message for one of their tags, then a pick from the "
+              "holiday's pool, then the default template. Pool picks go to the message the "
+              "person has gone longest without, and people sharing a tag get different ones "
+              "where the pool is big enough. A message is reused every "
               "year unless given --year. Placeholders: {first} {name} {label} {greeting} "
               "{years}",
               ['crm message add Christmas "Merry Christmas Mom, love you!" --contact 4',
@@ -354,6 +356,16 @@ def build_parser() -> argparse.ArgumentParser:
                    "Existing drafts keep their text; the command lists any that would change.",
                    ["crm message remove 3"])
     mrm.add_argument("id", type=int, help="message id (from crm message list)")
+    mimp = _command(
+        msub, "import", "add pool messages from a text file, one per line",
+        "Blank lines and lines starting with # are skipped, as are messages already in the "
+        "pool. Every line is checked first, so one bad line adds nothing. Use - to type or "
+        "paste them instead (end with Ctrl+D); no shell quoting needed.",
+        ["crm message import Christmas christmas.txt",
+         "crm message import \"New Year\" - < new-year.txt"],
+    )
+    mimp.add_argument("holiday", help="holiday name or id")
+    mimp.add_argument("file", help="text file, or - to read what you type or paste")
     mch = _command(
         msub, "choose", "pick which tag's message a draft uses",
         "For someone with several tags that each have a message for the holiday. The "
@@ -379,6 +391,12 @@ def build_parser() -> argparse.ArgumentParser:
              ["crm redraft 12", "crm redraft 12 13 14"])
     rd.add_argument("id", type=int, help="message id (from crm outbox)")
     rd.add_argument("more_ids", type=int, nargs="*", metavar="id", help="more ids")
+    rr = top("reroll", "swap a pool draft for a different pool message",
+             "Picks the next-best pool message (one they've gone longest without, then one "
+             "their tagmates aren't getting). Only for drafts from the pool.",
+             ["crm reroll 12", "crm reroll 12 13"])
+    rr.add_argument("id", type=int, help="message id (from crm outbox)")
+    rr.add_argument("more_ids", type=int, nargs="*", metavar="id", help="more ids")
     ed = top("edit", "replace a message's text",
              "An approved message goes back to draft, so you always approve the final text.",
              ['crm edit 4 "Merry Christmas, Alex! Miss you"'])
@@ -546,9 +564,10 @@ def _dispatch(args, conn, settings, today) -> int:
         return _tag(args, conn)
     elif args.cmd == "message":
         return _message(args, conn, settings)
-    elif args.cmd == "redraft":
+    elif args.cmd in ("redraft", "reroll"):
         for i in (args.id, *args.more_ids):
-            print(f"#{i}: {messages.redraft(conn, i, settings)}")
+            text = messages.redraft(conn, i, settings, reroll=args.cmd == "reroll")
+            print(f"#{i}: {text}")
     return 0
 
 
@@ -766,6 +785,20 @@ def _message(args, conn, settings) -> int:
         row = messages.remove(conn, args.id)
         print(f"Message #{args.id}: removed")
         _stale_hint(conn, row["holiday_id"])
+    elif args.action == "import":
+        if args.file == "-":
+            if sys.stdin.isatty():
+                print("Type or paste one message per line, then press Ctrl+D:", file=sys.stderr)
+            text = sys.stdin.read()
+        else:
+            try:
+                text = Path(args.file).read_text(encoding="utf-8")
+            except OSError as exc:
+                raise manage.UserError(f"Can't read {args.file}: {exc.strerror}") from None
+        result = messages.import_pool(conn, args.holiday, text)
+        skipped = f" ({result['skipped']} already in the pool)" if result["skipped"] else ""
+        print(f"Added {result['added']} pool message(s) to {result['holiday']}{skipped}")
+        _stale_hint(conn, result["holiday_id"])
     elif args.action == "choose":
         print(f"#{args.outbox_id}: {messages.choose(conn, args.outbox_id, args.tag, settings)}")
     return 0

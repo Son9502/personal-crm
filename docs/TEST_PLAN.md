@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (233 tests)
+### What they cover (247 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -42,10 +42,11 @@ skipped where it isn't installed, such as in CI.
 | Holidays | `test_holidays.py` | 47 | Weekday rules (Thanksgiving, Mother's Day, last Monday of May, months starting or ending mid-week); rule parsing and bad rules; listed holidays have no date in unlisted years; next date wraps into next year; **seeded Easter dates match the Easter algorithm**; migration 0003 links existing holiday occasions and turns unknown names into fixed holidays; add fixed / rule / listed holidays and every validation error; lookup by name ignores case and curly apostrophes; weekday holiday drafted on its date; **a listed holiday with no date isn't drafted and `plan` warns**; greetings; **changing a holiday's date skips pending messages for the old date and redrafts**, edits that keep the date leave them alone; rename carries to contacts; remove needs `--force` when in use and keeps sent history; CSV import by any holiday name; CLI commands, `--sort` on `holiday list` and `occasion list`, and `plan` warnings. |
 | Tags | `test_tags.py` | 19 | Tag and untag (names case-insensitive, no duplicates); name validation; unknown contact creates nothing; rename and delete; **a holiday given to a tag reaches everyone with it, including people tagged later**, drafted with the holiday's greeting; someone in two tags gets it once; **untagging takes it back and skips pending messages, sent history kept**; direct holidays never touched by tags; adding a tag-given holiday directly keeps it after the tag goes; **exclusions** hold even when another tag gives the holiday, and `include` undoes them; removing a tag-given occasion excludes instead of coming back; holiday default lead days, per-person overrides survive a default change; CSV `tags` column, re-import removes nothing; CLI round trip; `contact list --sort` by name, id or most recently in touch. |
 | Holiday messages | `test_messages.py` | 29 | Default when nothing is written; **priority personal > tag > pool**; an occasion's own template counts as personal; a year-specific message wins that year only, other years' messages ignored; messages reused every year and edits apply to new drafts only; pool picks stay within the holiday; **only default drafts are reworded by the LLM**; birthdays unchanged; **tag tie uses the alphabetical first and flags it; `choose` switches the draft and is remembered next year**, with its validation; **wants-personal flag** until a personal message is written, then redraft clears it; redraft rules; stale-draft detection (pool picks still in the pool aren't stale); write validation (who it's for, empty, unknown placeholder, stray brace, unknown tag/contact, year); one personal/tag message per holiday and year; literal braces; deleting a tag or contact removes its messages; CLI round trip. |
+| Smarter pools | `test_pools.py` | 12 | **No repeats until the pool runs out, then the oldest comes back**; skipped and failed messages don't count as received; new pool messages go first; **people sharing a tag get different messages** whatever the random tie-break, and share evenly when the tag outnumbers the pool; only shared tags, this holiday and this year count; **reroll** swaps for a different pool message (back to draft) and refuses non-pool drafts or a pool of one; import skips comments, blanks and duplicates, and is all-or-nothing on a bad line; CLI import from a file and from pasted text, reroll. |
 | Contacts and occasions | `test_manage.py` | 26 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive; **nicknames** fill `{first}` (two-word nicknames, groups too), clear with `""`, CSV column (blank clears, missing keeps). |
 | Local API | `test_api.py` | 9 | Token required (missing / wrong -> 401); right token works; approve through the API; **DNS-rebinding Host rejected**; **cross-origin request rejected before it changes anything**; same-origin allowed; token from `CRM_API_TOKEN` or else the Keychain. |
 | Sending safety and reliability | `test_reliability.py` | 24 | Send cap defers the rest to the next run; pause sends and changes nothing; settings read from env; **timeout -> `unknown`, never re-sent, approve/retry refused**; crash mid-send leaves `unknown`; resolve; errors recorded, retry clears them; unskip; send times recorded; service choice (manual > detected > iMessage); groups take no service; time zone validation; SMS uses the SMS account and passes text as an argument (no injection); timeout and RCS errors; migration 0002 keeps existing messages; **verify** against a fake chat.db: unknown -> sent, "Not Delivered" -> failed, delivery confirmed once, no evidence -> left alone, groups matched by chat id and never to a person, two sends claim different chat.db rows; service detection picks the most recent. CLI shows errors and explains `unknown`. |
-| CLI help | `test_cli_help.py` | 54 | `crm help` lists every command; bare `crm` shows help; every command and sub-action has a description and examples (new commands fail this test until documented). |
+| CLI help | `test_cli_help.py` | 56 | `crm help` lists every command; bare `crm` shows help; every command and sub-action has a description and examples (new commands fail this test until documented). |
 
 ### What they can't cover
 
@@ -256,7 +257,21 @@ Valentine's Day, removed in 8.40.
 | 8.40 | `crm skip` the test drafts, `crm tag delete crmfam`, `crm tag delete crmpals`, `crm contact remove A --yes` (and B, C), `crm message list` | Test messages gone with their contacts and tags; pool message left: `crm message remove <id>` | |
 | 8.41 | `crm contact add "Nick Test" +12065550194 --nickname Nicky`, give them `crm occasion add <id> birthday <today's MM-DD>`, `crm plan` | List shows `Nick Test (Nicky)`; draft says `Happy birthday, Nicky!`. Then `crm skip` it and remove the contact | |
 
-**M8d. Smarter pools** (least-recently-used picks, spread across tags, `reroll`, import from a file). Written when that feature is built.
+**M8d. Smarter pools.** About 10 minutes, dry run. No schema change. Uses Halloween,
+three throwaway contacts and the tag `crmpool`.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 8.42 | Make `~/halloween.txt` with these 4 lines (the first is a comment): `# test pool` / `Happy Halloween, {first}! 🎃` / `Spooky greetings, {first}!` / `Have a hauntingly good night, {first}` | File saved | |
+| 8.43 | `crm message import Halloween ~/halloween.txt` | `Added 3 pool message(s) to Halloween` | |
+| 8.44 | Run 8.43 again | `Added 0 pool message(s) to Halloween (3 already in the pool)` | |
+| 8.45 | `crm message import Halloween -`, paste `Boo, {frist}!`, Ctrl+D | `Error: Line 1: Unknown placeholder {frist} …`; nothing added | |
+| 8.46 | Three contacts tagged `crmpool` (`crm contact add "Pool Test A" +12065550171 --tag crmpool`, B `…172`, C `…173`), then `crm holiday assign Halloween --tag crmpool` | `given to 3 contact(s)` | |
+| 8.47 | `crm --today 2027-10-29 plan` | Three `[pool]` drafts, **each a different message** | |
+| 8.48 | `crm reroll <A's draft id>` | A gets a different message from before | |
+| 8.49 | `crm reroll <id>` on a draft that isn't from the pool (skip if you have none) | `Error: … isn't from the pool …` | |
+| 8.50 | `crm --today 2028-10-29 plan` | Each person's 2028 message is different from their 2027 one (unsent drafts count as received; skipped ones don't) | |
+| 8.51 | Clean up: `crm skip` the test drafts, `crm tag delete crmpool`, `crm contact remove <A/B/C> --yes`, `crm message list --holiday Halloween --pool`, `crm message remove <id>` for each | Test data gone | |
 
 ---
 

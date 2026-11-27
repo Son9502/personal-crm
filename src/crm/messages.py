@@ -5,7 +5,9 @@ For a holiday, the first match wins:
 2. tag      - a message for one of their tags. If several of their tags have one: the
               tag picked with `crm message choose`, else the alphabetically first, and
               the draft is flagged so you can pick
-3. pool     - picked at random from the holiday's general messages
+3. pool     - one of the holiday's general messages: the one this person has gone
+              longest without (never-received first), then one their tagmates
+              aren't getting this year, then random (see pick_from_pool)
 4. default  - the built-in template (the only text the optional AI rewording touches)
 
 At each level a message for that specific year wins over an every-year one. Messages
@@ -46,9 +48,11 @@ def _join(*notes) -> str | None:
     return "; ".join(n for n in notes if n) or None
 
 
-def resolve(conn, occasion, year: int, rng=random) -> Choice:
+def resolve(conn, occasion, year: int, rng=random, *, outbox_id: int | None = None,
+            avoid=()) -> Choice:
     """Which text a holiday occasion gets in `year`. `occasion` needs contact_id,
-    holiday_id and template."""
+    holiday_id and template. When re-picking for an existing message, pass its
+    `outbox_id` (so it doesn't count as history) and pool message ids to `avoid`."""
     if occasion["holiday_id"] is None:  # birthdays etc.: own template, else default
         if occasion["template"]:
             return Choice("personal", occasion["template"])
@@ -99,16 +103,49 @@ def resolve(conn, occasion, year: int, rng=random) -> Choice:
         m = _best(by_tag[pick], year)
         return Choice("tag", m["body"], m["id"], _join(missing, tie))
 
-    pool = [r for r in rows if r["scope"] == "pool"]
+    pool = [r for r in rows if r["scope"] == "pool" and r["id"] not in avoid]
     if pool:
-        m = rng.choice(pool)
+        m = pick_from_pool(conn, pool, cid, hid, year, rng, outbox_id)
         return Choice("pool", m["body"], m["id"], missing)
     return Choice("default", drafts.DEFAULT_TEMPLATES["holiday"], None, missing)
 
 
-def compose(conn, occasion, when, settings: Settings, rng=random) -> tuple[Choice, str]:
+_COUNTS = "x.status NOT IN ('skipped', 'failed')"  # messages that went (or will go) out
+
+
+def pick_from_pool(conn, pool, contact_id: int, holiday_id: int, year: int, rng=random,
+                   outbox_id: int | None = None):
+    """The pool message this person has gone longest without (never-received first);
+    among equals, the one fewest people sharing a tag with them get this year; then
+    random. Skipped and failed messages don't count as received."""
+    ids = [m["id"] for m in pool]
+    marks = ",".join("?" * len(ids))
+    last_got = dict(conn.execute(
+        f"""SELECT x.message_id, MAX(x.send_on) FROM outbox x
+            WHERE x.contact_id = ? AND x.message_id IN ({marks}) AND {_COUNTS}
+              AND x.id IS NOT ?
+            GROUP BY x.message_id""",
+        (contact_id, *ids, outbox_id),
+    ).fetchall())
+    tagmates_got = dict(conn.execute(
+        f"""SELECT x.message_id, COUNT(*) FROM outbox x
+            JOIN occasions o ON o.id = x.occasion_id
+            WHERE o.holiday_id = ? AND substr(x.send_on, 1, 4) = ? AND {_COUNTS}
+              AND x.message_id IN ({marks}) AND x.id IS NOT ? AND x.contact_id != ?
+              AND x.contact_id IN (SELECT b.contact_id FROM contact_tags a
+                                   JOIN contact_tags b ON b.tag_id = a.tag_id
+                                   WHERE a.contact_id = ?)
+            GROUP BY x.message_id""",
+        (holiday_id, str(year), *ids, outbox_id, contact_id, contact_id),
+    ).fetchall())
+    return min(pool, key=lambda m: (last_got.get(m["id"], ""), tagmates_got.get(m["id"], 0),
+                                    rng.random()))
+
+
+def compose(conn, occasion, when, settings: Settings, rng=random, *,
+            outbox_id: int | None = None, avoid=()) -> tuple[Choice, str]:
     """The Choice and the finished text for an occasion on date `when`."""
-    choice = resolve(conn, occasion, when.year, rng)
+    choice = resolve(conn, occasion, when.year, rng, outbox_id=outbox_id, avoid=avoid)
     contact = {"name": occasion["name"], "kind": occasion["contact_kind"],
                "notes": occasion["notes"], "nickname": occasion["nickname"]}
     body = drafts.fill(choice.template, contact, occasion, when)
@@ -124,8 +161,9 @@ OCCASION_SQL = """SELECT o.*, c.name, c.nickname, c.kind AS contact_kind, c.note
 
 # ---------- redraft ----------
 
-def redraft(conn, outbox_id: int, settings: Settings, rng=random) -> str:
-    """Re-pick and re-write an unsent message (back to draft). Returns the new text."""
+def redraft(conn, outbox_id: int, settings: Settings, rng=random, *, reroll: bool = False) -> str:
+    """Re-pick and re-write an unsent message (back to draft). Returns the new text.
+    reroll=True: only for pool messages, and always a different one."""
     msg = conn.execute("SELECT * FROM outbox WHERE id = ?", (outbox_id,)).fetchone()
     if msg is None:
         raise UserError(f"No message #{outbox_id}")
@@ -134,7 +172,17 @@ def redraft(conn, outbox_id: int, settings: Settings, rng=random) -> str:
     occasion = conn.execute(OCCASION_SQL + " WHERE o.id = ?", (msg["occasion_id"],)).fetchone()
     if occasion is None:
         raise UserError(f"#{outbox_id}'s occasion was removed")
-    choice, body = compose(conn, occasion, date.fromisoformat(msg["send_on"]), settings, rng)
+    avoid = ()
+    if reroll:
+        if msg["source"] != "pool":
+            raise UserError(f"#{outbox_id} isn't from the pool (it's {msg['source'] or 'old'}); "
+                            "reroll only swaps pool messages. Use crm redraft or crm edit")
+        avoid = (msg["message_id"],)
+    choice, body = compose(conn, occasion, date.fromisoformat(msg["send_on"]), settings, rng,
+                           outbox_id=outbox_id, avoid=avoid)
+    if reroll and choice.source != "pool":
+        raise UserError(f"No other pool message for #{outbox_id}: add more with crm message "
+                        "add ... --pool or crm message import")
     conn.execute(
         """UPDATE outbox SET body = ?, source = ?, message_id = ?, note = ?, status = 'draft',
              error = NULL, updated_at = datetime('now') WHERE id = ?""",
@@ -298,3 +346,35 @@ def choose(conn, outbox_id: int, tag_name: str, settings: Settings) -> str:
         (msg["contact_id"], msg["holiday_id"], tag["id"]),
     )
     return redraft(conn, outbox_id, settings)
+
+
+def import_pool(conn, holiday_key: str, text: str) -> dict:
+    """Add pool messages from text: one per line; blank lines and lines starting with
+    # are ignored. All lines are checked first, so a bad line adds nothing. Messages
+    already in the pool are skipped."""
+    holiday = manage.get_holiday(conn, holiday_key)
+    bodies = []
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        try:
+            bodies.append(_check_body(line))
+        except UserError as exc:
+            raise UserError(f"Line {number}: {exc}") from None
+    if not bodies:
+        raise UserError("No messages found: write one per line")
+    have = {r[0] for r in conn.execute(
+        "SELECT body FROM messages WHERE scope = 'pool' AND holiday_id = ?", (holiday.id,))}
+    added = skipped = 0
+    for body in bodies:
+        if body in have:
+            skipped += 1
+            continue
+        conn.execute("INSERT INTO messages (holiday_id, scope, body) VALUES (?, 'pool', ?)",
+                     (holiday.id, body))
+        have.add(body)
+        added += 1
+    conn.commit()
+    return {"holiday": holiday.name, "holiday_id": holiday.id, "added": added,
+            "skipped": skipped}
