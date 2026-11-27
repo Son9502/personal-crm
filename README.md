@@ -115,9 +115,19 @@ crm stale --days 90          # who you haven't talked to in a while
 crm serve                    # local API at http://127.0.0.1:8765/docs
 ```
 
-`crm run-daily` does sync -> plan -> send -> digest. If `CRM_MY_HANDLE` is set, the
-digest of new drafts gets texted to you. To run it every morning, edit the paths in
-`ops/com.personal-crm.daily.plist` and load it with `launchctl` (instructions in the file).
+`crm run-daily` does sync -> verify -> plan -> send -> digest. If `CRM_MY_HANDLE` is set,
+the digest of new drafts gets texted to you. To run it every morning at 9:05:
+
+```bash
+ops/install-daily.sh                 # fills in your paths and loads the launchd job
+ops/install-daily.sh --uninstall     # stops and removes it
+```
+
+Then give the Python it prints **Full Disk Access** (the job runs Python directly, not
+through Terminal, so Terminal's access doesn't count). Each run is logged with a dated
+header in `~/.personal-crm/daily.log`. A Mac asleep at 9:05 runs the job when it wakes;
+one that's shut down skips that day (and messages more than a day late aren't sent).
+While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go live.
 
 ### CSV format
 

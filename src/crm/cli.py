@@ -6,7 +6,7 @@ import argparse
 import shutil
 import sys
 import textwrap
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from . import chatdb, config, db, holidays, manage, messages, occasions, sender, service, tags
@@ -938,6 +938,10 @@ def _send_test(args, settings) -> int:
 
 
 def _run_daily(conn, settings, today) -> int:
+    # Each run starts with a dated line so ~/.personal-crm/daily.log shows when it ran.
+    mode = "dry run" if settings.dry_run else "live"
+    paused = ", paused" if settings.paused else ""
+    print(f"=== run-daily {datetime.now():%Y-%m-%d %H:%M} ({mode}{paused}) ===", flush=True)
     try:
         chatdb.sync_stats(conn, settings)
         checked = chatdb.verify_outbox(conn, settings)

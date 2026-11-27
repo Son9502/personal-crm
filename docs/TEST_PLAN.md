@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (268 tests)
+### What they cover (272 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -46,6 +46,7 @@ skipped where it isn't installed, such as in CI.
 | Bulk approval | `test_bulk.py` | 8 | Holiday, tag and source filters combine; **bulk approve leaves flagged drafts out** unless `--include-flagged`; only drafts are bulk-approved (failed ones stay for `retry`); bulk skip also covers approved and failed; **confirmation required** (refused when not a terminal, `n` cancels, `y` applies); ids and filters can't be mixed, unknown tag, nothing matching; approve by id unchanged. |
 | Export | `test_export.py` | 5 | All five files written, **folder 700 and files 600**; contents (nicknames, dates with and without year, direct vs tag-given holidays, tags, notes with commas, templates, listed dates, holiday tags and exclusions, messages with quotes and commas, outbox); **exported contacts.csv imports into a fresh database** with occasions and tags; a non-empty folder is refused and left alone; CLI default folder and the unencrypted warning. |
 | API for v1 features | `test_api_v1.py` | 7 | Every new route needs the token; holidays list/add/edit (by name and id)/rename/delete; **CLI error messages come through, 404 for unknown names and ids, 400 for bad input**; tag, assign, exclude, include, show, rename, delete; contacts include tags; written messages add/edit/delete return the drafts to redraft; redraft, pool import, reroll, choose; **bulk preview changes nothing**, then applies and leaves flagged drafts out. |
+| Daily run | `test_run_daily.py` | 4 | Each run starts with a dated header (dry run / live, paused); **a missing or unreadable chat.db is skipped, not fatal** (e.g. no Full Disk Access); the digest is texted to `CRM_MY_HANDLE`; paused runs text nothing; no digest when there's nothing new. |
 | Contacts and occasions | `test_manage.py` | 26 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive; **nicknames** fill `{first}` (two-word nicknames, groups too), clear with `""`, CSV column (blank clears, missing keeps). |
 | Local API | `test_api.py` | 9 | Token required (missing / wrong -> 401); right token works; approve through the API; **DNS-rebinding Host rejected**; **cross-origin request rejected before it changes anything**; same-origin allowed; token from `CRM_API_TOKEN` or else the Keychain. |
 | Sending safety and reliability | `test_reliability.py` | 24 | Send cap defers the rest to the next run; pause sends and changes nothing; settings read from env; **timeout -> `unknown`, never re-sent, approve/retry refused**; crash mid-send leaves `unknown`; resolve; errors recorded, retry clears them; unskip; send times recorded; service choice (manual > detected > iMessage); groups take no service; time zone validation; SMS uses the SMS account and passes text as an argument (no injection); timeout and RCS errors; migration 0002 keeps existing messages; **verify** against a fake chat.db: unknown -> sent, "Not Delivered" -> failed, delivery confirmed once, no evidence -> left alone, groups matched by chat id and never to a person, two sends claim different chat.db rows; service detection picks the most recent. CLI shows errors and explains `unknown`. |
@@ -188,12 +189,29 @@ ever happens, check Messages and run `crm resolve <id> sent` or `failed`.
 
 ### M6. Daily automation (launchd)
 
-| # | Step | Expected |
-|---|---|---|
-| 6.1 | Edit paths in `ops/com.personal-crm.daily.plist`, copy to `~/Library/LaunchAgents/`, `launchctl load` it | Loads without error |
-| 6.2 | `launchctl start com.personal-crm.daily` | `~/.personal-crm/daily.log` gets a run (sync, verify, plan, summary) |
-| 6.3 | With `CRM_MY_HANDLE` set and a draft due for planning | The digest arrives as a text |
-| 6.4 | Let it run at 9:05 with the Mac asleep, then wake it | Runs on wake |
+About 15 minutes, plus a check the next morning. Step 6.6 turns on real sending
+(`CRM_DRY_RUN=0`): from then on the daily job really sends approved messages on
+their date. Do it at the Mac, since macOS asks for permission the first time.
+
+**Before you start**
+
+- [ ] `crm outbox --status approved` shows **nothing dated today or yesterday** (those
+      would really send in 6.7). Skip or leave them if any do.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 6.1 | `ops/install-daily.sh` (from the repo folder) | `Installed: crm run-daily runs every day at 9:05 …` and a Python path | |
+| 6.2 | System Settings > Privacy & Security > Full Disk Access > **+**, press Cmd+Shift+G, paste the Python path from 6.1, Open, make sure it's switched on | Python listed and on | |
+| 6.3 | `launchctl kickstart gui/$(id -u)/com.personal-crm.daily`, wait 10 seconds, `tail -20 ~/.personal-crm/daily.log` | `=== run-daily <today> <time> (dry run) ===`, **no** `chat.db sync/verify skipped` line, then the summary | |
+| 6.4 | `launchctl print gui/$(id -u)/com.personal-crm.daily \| grep "last exit"` | `last exit code = 0` | |
+| 6.5 | Add a throwaway draft due today: `crm contact add "Digest Test" +12065550140`, then `crm occasion add <id> custom $(date +%m-%d) --label "Digest test" --lead-days 0` | `Added occasion …` | |
+| 6.6 | Set `CRM_DRY_RUN=0` in `.env` (going live) | Saved | |
+| 6.7 | Kickstart again (6.3). If macOS asks whether **python3.12** may control **Messages**, click **OK** | A text on your phone: `New drafts to review: #… Digest Test …`. The log header says `(live)`. The draft itself is **not** sent (not approved) | |
+| 6.8 | Clean up: `crm skip <draft id>`, `crm contact remove <id> --yes` | Gone | |
+| 6.9 | Next morning after 9:05 (leave the Mac asleep overnight, then wake it): `grep "=== run-daily" ~/.personal-crm/daily.log \| tail -3` | A run dated that morning, at 9:05 or when the Mac woke | |
+
+To stop the job: `ops/install-daily.sh --uninstall`. To stop sending but keep planning
+and digests: `CRM_PAUSE=1` in `.env`.
 
 ### M7. Backup, restore and key loss
 
