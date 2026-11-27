@@ -16,7 +16,7 @@ _RAW = argparse.RawDescriptionHelpFormatter
 
 # Top-level help, grouped by task. Each command's own --help has details and examples.
 _GROUPS = [
-    ("Setup", ["init", "import", "chats"]),
+    ("Setup", ["init", "import", "export", "chats"]),
     ("People and dates", ["contact", "tag", "occasion", "holiday", "stale", "sync-stats"]),
     ("Messages", ["message", "plan", "outbox", "edit", "redraft", "reroll", "approve", "skip",
                   "unskip", "send-due"]),
@@ -78,6 +78,14 @@ def build_parser() -> argparse.ArgumentParser:
               "format and contacts.example.csv.",
               ["crm import data/contacts.csv"])
     imp.add_argument("csv", type=Path, help="path to the CSV file")
+    exp = top("export", "copy everything to plain CSV files (a readable backup)",
+              "Writes contacts.csv (same columns as crm import, so it can be imported again), "
+              "occasions.csv, holidays.csv, messages.csv and outbox.csv. The files are NOT "
+              "encrypted: they're owner-only and go to ~/.personal-crm/exports/<date-time>/ "
+              "unless you give a folder. Keep them somewhere safe, never in the repo.",
+              ["crm export", "crm export ~/Documents/crm-backup-2026-12"])
+    exp.add_argument("folder", nargs="?", type=Path,
+                     help="new or empty folder (default ~/.personal-crm/exports/<date-time>)")
     top("chats", "list your Messages group chats with their ids",
         "Use an id as the handle of a group contact (crm contact add ... --group).",
         ["crm chats"])
@@ -529,6 +537,15 @@ def _dispatch(args, conn, settings, today) -> int:
         # connect() already applied any pending migrations
         mode = "UNENCRYPTED dev" if settings.insecure_dev else "encrypted"
         print(f"{mode} database at {settings.db_path}, schema v{db.schema_version(conn)}")
+    elif args.cmd == "export":
+        from . import export
+        folder = args.folder or export.default_dir(settings.home)
+        counts = export.export_all(conn, folder)
+        print(f"Exported to {folder.expanduser()}:")
+        for name, n in counts.items():
+            print(f"  {name:<15} {n} row(s)")
+        print("These files are NOT encrypted. Keep them somewhere private (not in the repo, "
+              "not a shared folder), and delete old ones you don't need.")
     elif args.cmd == "import":
         print(f"Imported {service.import_csv(conn, args.csv)} contacts")
     elif args.cmd == "plan":

@@ -52,6 +52,7 @@ crm help occasion add                       # details and examples for one comma
 cp contacts.example.csv data/contacts.csv   # edit with real people (git-ignored)
 crm chats                                   # find group chat ids for the CSV
 crm import data/contacts.csv
+crm export                                  # readable CSV backup (unencrypted; see Backups)
 
 # or manage people directly (no CSV needed)
 crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"
@@ -155,8 +156,56 @@ digest of new drafts gets texted to you. To run it every morning, edit the paths
   `crm api-token` prints it). Requests from other websites (`Origin`) or via DNS rebinding
   (`Host`) are rejected.
 - **LLM is opt-in and local** (Ollama). Only first name, occasion and notes are sent.
-- **Backups:** copy `~/.personal-crm/crm.db`. It's useless without the Keychain key, so
-  back that up too (iCloud Keychain does this for you). Turn on FileVault.
+- **Backups:** see below. Turn on FileVault.
+
+## Backups and key loss
+
+**Losing the key means losing the database.** `crm.db` (and every `crm.db.backup-v<N>`)
+is encrypted with a random key that exists in one place: your Mac's login keychain,
+item `personal-crm` / `db-key`. It is **not** synced to iCloud. There is no recovery
+without it: no password reset, no back door. A new Mac, a wiped Mac, or a deleted
+Keychain item all mean the database can't be opened.
+
+Do both of these, once now and again after big changes:
+
+1. **Save the key in your password manager.** Copy it to the clipboard (macOS asks you to
+   allow access), paste it into a new password-manager entry, then clear the clipboard:
+   ```bash
+   security find-generic-password -s personal-crm -a db-key -w | pbcopy
+   # paste into your password manager, then:
+   pbcopy < /dev/null
+   ```
+2. **Keep a readable export** with `crm export`: plain CSV files that need no key (see
+   below). They're unencrypted, so store them like any private document.
+
+**Restoring on a new Mac:** copy `~/.personal-crm/crm.db` over (Time Machine, or by
+hand), set up the project, put the key back in the Keychain, then run `crm init`:
+```bash
+security add-generic-password -s personal-crm -a db-key -U -w
+# it asks for the "password": paste the key from your password manager
+crm init
+```
+Run that before any other `crm` command. Otherwise `crm` makes a new key, and the
+database fails with "file is not a database". If that happens, run the same
+`security add-generic-password ... -U -w` with the old key; `-U` replaces the new one.
+
+**If the key is gone for good:** start a fresh database (move the old `crm.db` aside),
+then `crm import <export>/contacts.csv` to bring back contacts, nicknames, birthdays,
+anniversaries, directly given holidays and tags. The other export files (holidays,
+messages, occasions, outbox) are for reference: re-create those by hand, or ask for an
+import of them to be built.
+
+### What `crm export` writes
+
+`crm export` (default folder `~/.personal-crm/exports/<date-time>/`, owner-only) writes:
+
+| File | Contents |
+|---|---|
+| `contacts.csv` | Same columns as `crm import`, so it can be imported again, plus service, time zone and the wants-personal flag |
+| `occasions.csv` | Every occasion: date, lead days, template, and whether it came from a tag |
+| `holidays.csv` | Each holiday's rule, listed dates, greeting, lead days, tags and exclusions |
+| `messages.csv` | Written personal, tag and pool messages |
+| `outbox.csv` | Every draft and sent message, with status and errors |
 
 ## Development
 

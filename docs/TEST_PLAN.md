@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (255 tests)
+### What they cover (261 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -44,10 +44,11 @@ skipped where it isn't installed, such as in CI.
 | Holiday messages | `test_messages.py` | 29 | Default when nothing is written; **priority personal > tag > pool**; an occasion's own template counts as personal; a year-specific message wins that year only, other years' messages ignored; messages reused every year and edits apply to new drafts only; pool picks stay within the holiday; **only default drafts are reworded by the LLM**; birthdays unchanged; **tag tie uses the alphabetical first and flags it; `choose` switches the draft and is remembered next year**, with its validation; **wants-personal flag** until a personal message is written, then redraft clears it; redraft rules; stale-draft detection (pool picks still in the pool aren't stale); write validation (who it's for, empty, unknown placeholder, stray brace, unknown tag/contact, year); one personal/tag message per holiday and year; literal braces; deleting a tag or contact removes its messages; CLI round trip. |
 | Smarter pools | `test_pools.py` | 12 | **No repeats until the pool runs out, then the oldest comes back**; skipped and failed messages don't count as received; new pool messages go first; **people sharing a tag get different messages** whatever the random tie-break, and share evenly when the tag outnumbers the pool; only shared tags, this holiday and this year count; **reroll** swaps for a different pool message (back to draft) and refuses non-pool drafts or a pool of one; import skips comments, blanks and duplicates, and is all-or-nothing on a bad line; CLI import from a file and from pasted text, reroll. |
 | Bulk approval | `test_bulk.py` | 8 | Holiday, tag and source filters combine; **bulk approve leaves flagged drafts out** unless `--include-flagged`; only drafts are bulk-approved (failed ones stay for `retry`); bulk skip also covers approved and failed; **confirmation required** (refused when not a terminal, `n` cancels, `y` applies); ids and filters can't be mixed, unknown tag, nothing matching; approve by id unchanged. |
+| Export | `test_export.py` | 5 | All five files written, **folder 700 and files 600**; contents (nicknames, dates with and without year, direct vs tag-given holidays, tags, notes with commas, templates, listed dates, holiday tags and exclusions, messages with quotes and commas, outbox); **exported contacts.csv imports into a fresh database** with occasions and tags; a non-empty folder is refused and left alone; CLI default folder and the unencrypted warning. |
 | Contacts and occasions | `test_manage.py` | 26 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive; **nicknames** fill `{first}` (two-word nicknames, groups too), clear with `""`, CSV column (blank clears, missing keeps). |
 | Local API | `test_api.py` | 9 | Token required (missing / wrong -> 401); right token works; approve through the API; **DNS-rebinding Host rejected**; **cross-origin request rejected before it changes anything**; same-origin allowed; token from `CRM_API_TOKEN` or else the Keychain. |
 | Sending safety and reliability | `test_reliability.py` | 24 | Send cap defers the rest to the next run; pause sends and changes nothing; settings read from env; **timeout -> `unknown`, never re-sent, approve/retry refused**; crash mid-send leaves `unknown`; resolve; errors recorded, retry clears them; unskip; send times recorded; service choice (manual > detected > iMessage); groups take no service; time zone validation; SMS uses the SMS account and passes text as an argument (no injection); timeout and RCS errors; migration 0002 keeps existing messages; **verify** against a fake chat.db: unknown -> sent, "Not Delivered" -> failed, delivery confirmed once, no evidence -> left alone, groups matched by chat id and never to a person, two sends claim different chat.db rows; service detection picks the most recent. CLI shows errors and explains `unknown`. |
-| CLI help | `test_cli_help.py` | 56 | `crm help` lists every command; bare `crm` shows help; every command and sub-action has a description and examples (new commands fail this test until documented). |
+| CLI help | `test_cli_help.py` | 57 | `crm help` lists every command; bare `crm` shows help; every command and sub-action has a description and examples (new commands fail this test until documented). |
 
 ### What they can't cover
 
@@ -190,11 +191,21 @@ ever happens, check Messages and run `crm resolve <id> sent` or `failed`.
 
 ### M7. Backup, restore and key loss
 
-| # | Step | Expected |
-|---|---|---|
-| 7.1 | Copy `crm.db` somewhere, add a contact, copy the backup back | The added contact is gone; everything else works |
-| 7.2 | Keychain Access: confirm `db-key` is in iCloud Keychain, or export it | You know where the key backup is |
-| 7.3 | (Throwaway `CRM_HOME` only) delete a test key and open that database | Clear error; data unreadable without the key |
+About 15 minutes. Nothing is sent. **Never delete the `personal-crm` / `db-key` Keychain
+item to test key loss:** there is one key for every `CRM_HOME`, so that would lock you
+out of your real database.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 7.1 | Save the key in your password manager (README > Backups and key loss, step 1) | A password-manager entry holding a 64-character hex key | |
+| 7.2 | `sqlite3 ~/.personal-crm/crm.db .tables` (plain SQLite, no key) | `Error: file is not a database`: unreadable without the key | |
+| 7.3 | `crm export` | `Exported to ~/.personal-crm/exports/<date-time>:` with five files and row counts, then the NOT encrypted warning | |
+| 7.4 | `ls -la ~/.personal-crm/exports/<date-time>` | Folder `drwx------`, files `-rw-------` | |
+| 7.5 | Open `contacts.csv` and `holidays.csv` in Numbers or VS Code | Readable: your contacts, nicknames, tags; holidays with rules and tags | |
+| 7.6 | `crm export ~/.personal-crm/exports/<same date-time>` | `Error: … isn't empty …`; nothing changed | |
+| 7.7 | Restore test into a throwaway home: `CRM_HOME=/tmp/crm-restore crm import ~/.personal-crm/exports/<date-time>/contacts.csv`, then `CRM_HOME=/tmp/crm-restore crm contact list` and `… occasion list` | Same contacts, nicknames, birthdays, anniversaries and tags as your real data (tag-given holidays come back once holidays are assigned to tags again) | |
+| 7.8 | `rm -rf /tmp/crm-restore` | Throwaway copy gone | |
+| 7.9 | Copy `crm.db` somewhere, add a test contact, copy the saved file back | The test contact is gone; everything else works | |
 
 ### M8. v1 holidays, tags and message pools
 

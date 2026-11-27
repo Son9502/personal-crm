@@ -1,0 +1,130 @@
+"""Export everything to plain CSV files: a readable copy that doesn't need the key.
+
+The files are NOT encrypted. They're written owner-only (folder 700, files 600), by
+default under ~/.personal-crm/exports/, which is outside the repo.
+
+- contacts.csv  - same columns as `crm import`, so it can be imported again: contacts,
+                  birthdays, anniversaries, holidays given directly, tags, nicknames
+- occasions.csv - every occasion, with lead days, templates and where it came from
+- holidays.csv  - each holiday's rule, listed dates, greeting, lead days, tags, exclusions
+- messages.csv  - written messages (personal, tag, pool)
+- outbox.csv    - every draft and sent message, with status and errors
+"""
+
+from __future__ import annotations
+
+import csv
+import os
+from datetime import datetime
+from pathlib import Path
+
+from . import holidays as holidays_mod
+from . import tags
+from .errors import UserError
+
+FILES = ("contacts.csv", "occasions.csv", "holidays.csv", "messages.csv", "outbox.csv")
+
+
+def default_dir(home: Path) -> Path:
+    return home / "exports" / datetime.now().strftime("%Y-%m-%d_%H%M%S")
+
+
+def _date(month: int, day: int, year: int | None) -> str:
+    return f"{year:04d}-{month:02d}-{day:02d}" if year else f"{month:02d}-{day:02d}"
+
+
+def _write(path: Path, header: list[str], rows) -> int:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    count = 0
+    with os.fdopen(fd, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(header)
+        for row in rows:
+            writer.writerow(["" if v is None else v for v in row])
+            count += 1
+    return count
+
+
+def export_all(conn, out_dir: Path) -> dict[str, int]:
+    """Write the five CSV files into a new or empty folder. Returns rows per file."""
+    out_dir = out_dir.expanduser()
+    if out_dir.exists() and any(out_dir.iterdir()):
+        raise UserError(f"{out_dir} isn't empty: pick a new folder so nothing is overwritten")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(out_dir, 0o700)
+    counts = {}
+
+    by_contact = tags.tags_by_contact(conn)
+    occ = {}
+    for r in conn.execute("SELECT * FROM occasions ORDER BY id"):
+        occ.setdefault(r["contact_id"], []).append(r)
+
+    def contact_rows():
+        for c in conn.execute("SELECT * FROM contacts ORDER BY name, id"):
+            mine = occ.get(c["id"], [])
+            first = {o["kind"]: o for o in reversed(mine) if o["kind"] in ("birthday", "anniversary")}
+            direct = [o["label"] for o in mine if o["kind"] == "holiday" and o["source"] == "direct"]
+            yield [c["name"], c["nickname"], c["kind"], c["handle"],
+                   *(_date(o["month"], o["day"], o["year"]) if (o := first.get(k)) else ""
+                     for k in ("birthday", "anniversary")),
+                   ";".join(direct), ";".join(by_contact.get(c["id"], [])), c["notes"],
+                   c["service"], c["timezone"], c["wants_personal"]]
+
+    counts["contacts.csv"] = _write(
+        out_dir / "contacts.csv",
+        ["name", "nickname", "kind", "handle", "birthday", "anniversary", "holidays", "tags",
+         "notes", "service", "timezone", "wants_personal"],
+        contact_rows(),
+    )
+
+    counts["occasions.csv"] = _write(
+        out_dir / "occasions.csv",
+        ["id", "contact", "handle", "kind", "label", "date", "lead_days", "template", "source"],
+        ([o["id"], o["name"], o["handle"], o["kind"], o["label"],
+          "" if o["holiday_id"] else _date(o["month"], o["day"], o["year"]),
+          o["lead_days"], o["template"], o["source"]]
+         for o in conn.execute(
+             """SELECT o.*, c.name, c.handle FROM occasions o
+                JOIN contacts c ON c.id = o.contact_id ORDER BY c.name, o.id""")),
+    )
+
+    by_holiday = tags.tags_by_holiday(conn)
+
+    def holiday_rows():
+        for h in holidays_mod.load(conn):
+            excluded = [f"{r['name']}" for r in tags.excluded(conn, h.id)]
+            yield [h.name, h.rule, h.describe(),
+                   ";".join(str(d) for _, d in sorted(h.dates.items())),
+                   h.greeting, h.lead_days, ";".join(by_holiday.get(h.id, [])),
+                   ";".join(excluded)]
+
+    counts["holidays.csv"] = _write(
+        out_dir / "holidays.csv",
+        ["name", "rule", "when", "listed_dates", "greeting", "lead_days", "tags", "excluded"],
+        holiday_rows(),
+    )
+
+    counts["messages.csv"] = _write(
+        out_dir / "messages.csv",
+        ["id", "holiday", "scope", "contact", "handle", "tag", "year", "body"],
+        ([m["id"], m["holiday"], m["scope"], m["contact"], m["handle"], m["tag"], m["year"],
+          m["body"]]
+         for m in conn.execute(
+             """SELECT m.*, h.name AS holiday, c.name AS contact, c.handle, t.name AS tag
+                FROM messages m JOIN holidays h ON h.id = m.holiday_id
+                LEFT JOIN contacts c ON c.id = m.contact_id
+                LEFT JOIN tags t ON t.id = m.tag_id ORDER BY h.name, m.scope, m.id""")),
+    )
+
+    counts["outbox.csv"] = _write(
+        out_dir / "outbox.csv",
+        ["id", "contact", "handle", "occasion", "send_on", "status", "source", "body",
+         "error", "sent_at"],
+        ([x["id"], x["name"], x["handle"], x["label"], x["send_on"], x["status"], x["source"],
+          x["body"], x["error"], x["sent_at"]]
+         for x in conn.execute(
+             """SELECT x.*, c.name, c.handle, o.label FROM outbox x
+                JOIN contacts c ON c.id = x.contact_id
+                LEFT JOIN occasions o ON o.id = x.occasion_id ORDER BY x.send_on, x.id""")),
+    )
+    return counts
