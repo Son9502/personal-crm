@@ -110,14 +110,14 @@ def compose(conn, occasion, when, settings: Settings, rng=random) -> tuple[Choic
     """The Choice and the finished text for an occasion on date `when`."""
     choice = resolve(conn, occasion, when.year, rng)
     contact = {"name": occasion["name"], "kind": occasion["contact_kind"],
-               "notes": occasion["notes"]}
+               "notes": occasion["notes"], "nickname": occasion["nickname"]}
     body = drafts.fill(choice.template, contact, occasion, when)
     if choice.source == "default":
         body = drafts.polish_with_llm(body, contact, occasion, settings)
     return choice, body
 
 
-OCCASION_SQL = """SELECT o.*, c.name, c.kind AS contact_kind, c.notes, h.greeting
+OCCASION_SQL = """SELECT o.*, c.name, c.nickname, c.kind AS contact_kind, c.notes, h.greeting
                   FROM occasions o JOIN contacts c ON c.id = o.contact_id
                   LEFT JOIN holidays h ON h.id = o.holiday_id"""
 

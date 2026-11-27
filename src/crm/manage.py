@@ -27,7 +27,8 @@ def _is_integrity_error(exc: Exception) -> bool:
 
 def list_contacts(conn):
     return conn.execute(
-        """SELECT c.id, c.name, c.kind, c.handle, c.notes, c.service, c.timezone, c.wants_personal,
+        """SELECT c.id, c.name, c.nickname, c.kind, c.handle, c.notes, c.service, c.timezone,
+                  c.wants_personal,
                   s.service AS detected_service, COUNT(o.id) AS occasions,
                   MAX(COALESCE(s.last_sent_at, ''), COALESCE(s.last_received_at, '')) AS last_contact
            FROM contacts c
@@ -53,6 +54,11 @@ def _check_handle_free(conn, kind: str, handle: str, except_id: int | None = Non
         raise UserError(f"{handle} already belongs to {row['name']} (#{row['id']})")
 
 
+def _clean(text: str | None) -> str | None:
+    """Collapse spaces; empty -> None."""
+    return " ".join((text or "").split()) or None
+
+
 def _check_service(service: str | None) -> str | None:
     """'imessage' / 'sms' as given; 'auto' or None -> None (use what sync-stats detects)."""
     if service in (None, "auto"):
@@ -74,7 +80,7 @@ def _check_timezone(name: str) -> str | None:
 
 
 def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str | None = None,
-                service: str | None = None) -> int:
+                service: str | None = None, nickname: str | None = None) -> int:
     name, handle = name.strip(), handle.strip()
     if not name or not handle:
         raise UserError("Name and handle can't be empty")
@@ -85,18 +91,18 @@ def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str |
         raise UserError("Group chats don't take a service: the chat id already includes it")
     _check_handle_free(conn, kind, handle)
     cur = conn.execute(
-        "INSERT INTO contacts (name, kind, handle, notes, service) VALUES (?, ?, ?, ?, ?)",
-        (name, kind, handle, (notes or "").strip() or None, service),
+        "INSERT INTO contacts (name, kind, handle, notes, service, nickname) VALUES (?, ?, ?, ?, ?, ?)",
+        (name, kind, handle, (notes or "").strip() or None, service, _clean(nickname)),
     )
     conn.commit()
     return cur.lastrowid
 
 
 def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
-                 service=None, timezone=None, wants_personal=None) -> None:
+                 service=None, timezone=None, wants_personal=None, nickname=None) -> None:
     """Change fields in place. Changing the handle keeps the same contact (and history).
 
-    Pass notes="" to clear the notes, service="auto" to go back to the detected service,
+    Pass notes="" to clear the notes, nickname="" to clear the nickname, service="auto" to go back to the detected service,
     timezone="" to clear the time zone. Pending messages pick up a new handle or service
     automatically, since both are looked up at send time.
     """
@@ -119,6 +125,8 @@ def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
         updates["service"] = _check_service(service)
     if timezone is not None:
         updates["timezone"] = _check_timezone(timezone)
+    if nickname is not None:
+        updates["nickname"] = _clean(nickname)
     if wants_personal is not None:
         updates["wants_personal"] = int(bool(wants_personal))
     if not updates:

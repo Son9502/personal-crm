@@ -60,6 +60,7 @@ crm occasion add 1 holiday Christmas       # any name from crm holiday list
 crm occasion add 1 custom 06-01 --label Graduation --template "Congrats, {first}!"
 crm contact list / crm occasion list --contact 1
 crm contact edit 1 --handle +12065550100   # same contact, history kept
+crm contact edit 1 --nickname Rob           # {first} in messages becomes "Rob"
 crm occasion edit 2 --date 06-03           # pending messages for the old date are skipped
 crm contact remove 1                        # asks first; deletes their messages too
 
@@ -71,6 +72,8 @@ crm holiday show Christmas                  # who gets it, directly or via a tag
 crm contact list --tag family              # --sort name (default), id, or recent
 
 # holiday messages: personal > tag > pool > default template (first match wins)
+# zsh tip: a ! right before a closing " eats the quote (you get a dquote> prompt).
+# Use single quotes ('Happy Valentine’s, {first}!') or add `setopt no_bang_hist` to ~/.zshrc.
 crm message add Christmas "Merry Christmas Mom, love you!" --contact 1
 crm message add Christmas "Happy holidays, {first}!" --tag coworkers
 crm message add Christmas "Merry Christmas, {first}! 🎄" --pool   # add several for variety
@@ -116,6 +119,7 @@ digest of new drafts gets texted to you. To run it every morning, edit the paths
 | column | example | notes |
 |---|---|---|
 | name | Alex Kim | |
+| nickname | Jo | optional; `{first}` uses it instead of the first word of the name |
 | kind | person / group | |
 | handle | +12065550101, email, or chat id | groups use the id from `crm chats` |
 | birthday | 1995-03-14 or 03-14 | year enables `{years}` in templates |

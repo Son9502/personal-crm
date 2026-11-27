@@ -17,7 +17,8 @@ from .config import Settings
 # ---------- import ----------
 
 def import_csv(conn, path: Path) -> int:
-    """CSV columns: name,kind,handle,birthday,anniversary,holidays,tags,notes
+    """CSV columns: name,nickname,kind,handle,birthday,anniversary,holidays,tags,notes
+    nickname: optional; a blank cell clears it, a missing column leaves it alone.
     birthday/anniversary: YYYY-MM-DD or MM-DD. holidays: ';'-separated holiday names
     (any case; see `crm holiday list`). tags: ';'-separated, made if new. Re-importing
     adds tags and holidays but never removes them.
@@ -28,10 +29,15 @@ def import_csv(conn, path: Path) -> int:
         for row in csv.DictReader(f):
             kind = (row.get("kind") or "person").strip()
             cur = conn.execute(
-                """INSERT INTO contacts (name, kind, handle, notes) VALUES (?, ?, ?, ?)
-                   ON CONFLICT(kind, handle) DO UPDATE SET name = excluded.name, notes = excluded.notes
+                """INSERT INTO contacts (name, kind, handle, notes, nickname) VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(kind, handle) DO UPDATE SET name = excluded.name,
+                     notes = excluded.notes,
+                     nickname = CASE WHEN ? THEN excluded.nickname ELSE nickname END
                    RETURNING id""",
-                (row["name"].strip(), kind, row["handle"].strip(), (row.get("notes") or "").strip() or None),
+                (row["name"].strip(), kind, row["handle"].strip(),
+                 (row.get("notes") or "").strip() or None,
+                 " ".join((row.get("nickname") or "").split()) or None,
+                 "nickname" in row),
             )
             contact_id = cur.fetchone()[0]
 

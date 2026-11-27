@@ -38,10 +38,19 @@ def check_template(text: str) -> None:
                          + " ".join(f"{{{p}}}" for p in PLACEHOLDERS))
 
 
+def first_name(contact) -> str:
+    """What {first} becomes: the nickname if set, else the first word of the name
+    ("everyone" for a group chat without a nickname)."""
+    nickname = contact.get("nickname") if hasattr(contact, "get") else contact["nickname"]
+    if nickname:
+        return nickname
+    return "everyone" if contact["kind"] == "group" else contact["name"].split()[0]
+
+
 def fill(template: str, contact, occasion, occ_date: date) -> str:
     """Fill a template's placeholders for this contact and occasion."""
     name = contact["name"]
-    first = "everyone" if contact["kind"] == "group" else name.split()[0]
+    first = first_name(contact)
     years = occ_date.year - occasion["year"] if occasion["year"] else ""
     # A holiday's own greeting ("Merry Christmas"), else "Happy <label>"
     greeting = occasion["greeting"] if "greeting" in occasion.keys() else None
@@ -74,7 +83,7 @@ def polish_with_llm(draft: str, contact, occasion, settings: Settings) -> str:
         "Rewrite this short text message so it sounds warm, casual and personal. "
         "Keep it under 40 words, no hashtags, return only the message.\n"
         f"Occasion: {occasion['label']}\n"
-        f"Recipient: {contact['name'].split()[0] if contact['kind'] == 'person' else 'a group chat'}\n"
+        f"Recipient: {first_name(contact) if contact['kind'] == 'person' else 'a group chat'}\n"
         f"My notes about them: {contact['notes'] or 'none'}\n"
         f"Draft: {draft}"
     )

@@ -214,3 +214,53 @@ def test_cli_remove_needs_yes_when_not_interactive(env, capsys, monkeypatch):
     assert cli.main(["contact", "remove", "1"]) == 1
     assert "--yes" in capsys.readouterr().err
     assert cli.main(["contact", "remove", "1", "--yes"]) == 0
+
+
+# ---------- nicknames ----------
+
+def test_nickname_is_used_for_first(env):
+    settings, conn = env
+    rob = manage.add_contact(conn, "Robert Smith", "+1001", nickname=" Rob ")
+    mary = manage.add_contact(conn, "Mary Ann Lee", "+1002")
+    for cid in (rob, mary):
+        manage.add_occasion(conn, cid, "birthday", "06-02")
+    manage.edit_contact(conn, mary, nickname="Mary Ann")
+    service.plan_drafts(conn, settings, date(2027, 5, 31))
+    bodies = {r[0]: r[1] for r in conn.execute("SELECT contact_id, body FROM outbox")}
+    assert bodies[rob] == "Happy birthday, Rob! Hope it's a great one 🎉"
+    assert bodies[mary] == "Happy birthday, Mary Ann! Hope it's a great one 🎉"
+
+    manage.edit_contact(conn, rob, nickname="")  # clears
+    assert manage.get_contact(conn, rob)["nickname"] is None
+
+
+def test_group_nickname_replaces_everyone(env):
+    settings, conn = env
+    gid = manage.add_contact(conn, "Family Chat", "iMessage;+;chat1", kind="group", nickname="fam")
+    manage.add_occasion(conn, gid, "holiday", "Christmas")
+    service.plan_drafts(conn, settings, date(2026, 12, 23))
+    body = conn.execute("SELECT body FROM outbox").fetchone()[0]
+    assert body == "Merry Christmas, fam! Hope you're doing well."
+
+
+def test_csv_nickname_column(env, tmp_path):
+    _, conn = env
+    csv = tmp_path / "c.csv"
+    csv.write_text("name,nickname,kind,handle\nRobert Smith,Rob,person,+1001\n")
+    service.import_csv(conn, csv)
+    assert manage.list_contacts(conn)[0]["nickname"] == "Rob"
+    csv.write_text("name,kind,handle\nRobert Smith,person,+1001\n")  # no column: kept
+    service.import_csv(conn, csv)
+    assert manage.list_contacts(conn)[0]["nickname"] == "Rob"
+    csv.write_text("name,nickname,kind,handle\nRobert Smith,,person,+1001\n")  # blank: cleared
+    service.import_csv(conn, csv)
+    assert manage.list_contacts(conn)[0]["nickname"] is None
+
+
+def test_cli_nickname(env, capsys):
+    assert cli.main(["contact", "add", "Robert Smith", "+1001", "--nickname", "Rob"]) == 0
+    assert cli.main(["contact", "list"]) == 0
+    assert "Robert Smith (Rob)" in capsys.readouterr().out
+    assert cli.main(["contact", "edit", "1", "--nickname", "Bobby"]) == 0
+    assert cli.main(["contact", "list"]) == 0
+    assert "Robert Smith (Bobby)" in capsys.readouterr().out

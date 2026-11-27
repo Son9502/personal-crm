@@ -73,7 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
         "Safe to run any time. Existing databases are backed up before upgrading.",
         ["crm init"])
     imp = top("import", "add or update contacts from a CSV file",
-              "Columns: name,kind,handle,birthday,anniversary,holidays,tags,notes. Rows are matched "
+              "Columns: name,nickname,kind,handle,birthday,anniversary,holidays,tags,notes (nickname, tags and holidays optional). Rows are matched "
               "on handle, so re-importing updates names, notes and dates. See README > CSV "
               "format and contacts.example.csv.",
               ["crm import data/contacts.csv"])
@@ -99,11 +99,13 @@ def build_parser() -> argparse.ArgumentParser:
                   "Prints the new contact's id; use it to add occasions.",
                   ['crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"',
                    'crm contact add "Sam Rivera" +12065550199 --tag friends --tag gym',
+                   'crm contact add "Robert Smith" +12065550123 --nickname Rob',
                    'crm contact add "Family Chat" "iMessage;+;chat123" --group'])
     ca.add_argument("name", help="full name; messages use the first word")
     ca.add_argument("handle", help="phone number, email, or group chat id (see crm chats)")
     ca.add_argument("--group", action="store_true", help="the handle is a group chat")
     ca.add_argument("--notes", help="private notes (encrypted)")
+    ca.add_argument("--nickname", help="what you call them; {first} in messages uses it")
     ca.add_argument("--service", choices=["imessage", "sms"],
                     help="how to text this person (default: detected by sync-stats, else iMessage)")
     ca.add_argument("--tag", action="append", default=[], metavar="TAG",
@@ -113,11 +115,12 @@ def build_parser() -> argparse.ArgumentParser:
                   "Pending messages go to the new handle.",
                   ["crm contact edit 4 --handle +12065550100", 'crm contact edit 4 --notes ""',
                    "crm contact edit 4 --service sms", "crm contact edit 4 --timezone Asia/Tokyo",
-                   "crm contact edit 4 --wants-personal"])
+                   "crm contact edit 4 --wants-personal", "crm contact edit 4 --nickname Rob"])
     ce.add_argument("id", type=int, help="contact id (from crm contact list)")
     ce.add_argument("--name")
     ce.add_argument("--handle")
     ce.add_argument("--notes", help='new notes; "" clears them')
+    ce.add_argument("--nickname", help='what you call them, used for {first}; "" clears it')
     ce.add_argument("--service", choices=["imessage", "sms", "auto"],
                     help="sms for Android; auto = use what sync-stats detected")
     ce.add_argument("--wants-personal", action=argparse.BooleanOptionalAction, default=None,
@@ -571,18 +574,20 @@ def _contact(args, conn) -> int:
             tz += "  wants personal" if r["wants_personal"] else ""
             if args.sort == "recent":
                 tz += f"  last {r['last_contact'][:10] if r['last_contact'] else 'never'}"
-            print(f"#{r['id']:<4} {r['name']:<24} {r['kind']:<6} {r['handle']:<28} {via:<14} "
+            shown = f"{r['name']} ({r['nickname']})" if r["nickname"] else r["name"]
+            print(f"#{r['id']:<4} {shown:<24} {r['kind']:<6} {r['handle']:<28} {via:<14} "
                   f"{r['occasions']} occasion(s){tag_text}{tz}{notes}")
     elif args.action == "add":
         kind = "group" if args.group else "person"
-        new_id = manage.add_contact(conn, args.name, args.handle, kind, args.notes, args.service)
+        new_id = manage.add_contact(conn, args.name, args.handle, kind, args.notes, args.service,
+                                    args.nickname)
         given = sum(tags.tag_contacts(conn, t, [new_id])["added"] for t in args.tag)
         extra = f" Tags gave them {given} holiday(s)." if given else ""
         print(f"Added #{new_id} {args.name}.{extra} Next: crm occasion add {new_id} birthday MM-DD")
     elif args.action == "edit":
         manage.edit_contact(conn, args.id, name=args.name, handle=args.handle, notes=args.notes,
                             service=args.service, timezone=args.timezone,
-                            wants_personal=args.wants_personal)
+                            wants_personal=args.wants_personal, nickname=args.nickname)
         print(f"#{args.id}: updated")
     elif args.action == "remove":
         c = manage.get_contact(conn, args.id)
