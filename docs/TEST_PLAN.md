@@ -26,7 +26,11 @@ pytest tests/test_reliability.py -v    # one area, with test names
 ```
 
 `test_encrypted_database` needs the sqlcipher3 module (see README > Setup) and is
-skipped where it isn't installed, e.g. on a future Linux CI runner.
+skipped where it isn't installed, such as in CI.
+
+**CI:** GitHub Actions runs the suite on every push and pull request, on Python 3.11 and
+3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
+`gh run list` shows them in the terminal.
 
 ### What they cover (111 tests)
 
@@ -196,7 +200,7 @@ Written when those features are built.
 
 | Situation | Automated | Manual |
 |---|---|---|
-| Every change | `pytest` | — |
+| Every change | `pytest` locally; CI runs it again on push | — |
 | A new migration | `pytest` | M1.1 on your real database (check the backup appears) |
 | Changes to sending, verify or chat.db code | `pytest` | M5 |
 | Before merging a branch into `main` | `pytest` | Smoke test: M1.1, M3.1, M5.5, M5.10–5.12 |
