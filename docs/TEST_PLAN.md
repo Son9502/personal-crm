@@ -83,7 +83,7 @@ These depend on the real Mac and are covered by the manual tests below:
 | # | Step | Expected |
 |---|---|---|
 | 1.1 | `crm init` | `encrypted database at ~/.personal-crm/crm.db, schema v2` |
-| 1.2 | `head -c 16 ~/.personal-crm/crm.db \| xxd` | Random bytes, not `SQLite format 3` |
+| 1.2 | `xxd -l 16 ~/.personal-crm/crm.db` | Random bytes, not `SQLite format 3` |
 | 1.3 | Keychain Access -> search `personal-crm` | `db-key` (and `api-token` after M4) present |
 | 1.4 | `ls -la ~/.personal-crm` | Folder `drwx------`, files `-rw-------` |
 | 1.5 | `crm help` from another folder (e.g. `cd /tmp`) | Help shows; `crm init` there still reports the encrypted database |
