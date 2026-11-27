@@ -1,4 +1,4 @@
-name,kind,handle,birthday,anniversary,holidays,notes
-Alex Kim,person,+12065550101,1995-03-14,,New Year;Christmas,College roommate. Loves hiking.
-Jordan Lee,person,jordan@example.com,07-22,2021-09-18,Christmas,Coworker from first job.
-Family Chat,group,iMessage;+;chat000000000000000000,,,Christmas;New Year,Run `crm chats` to find real group ids.
+name,kind,handle,birthday,anniversary,holidays,tags,notes
+Alex Kim,person,+12065550101,1995-03-14,,New Year;Christmas,friends,College roommate. Loves hiking.
+Jordan Lee,person,jordan@example.com,07-22,2021-09-18,Christmas,coworkers,Coworker from first job.
+Family Chat,group,iMessage;+;chat000000000000000000,,,Christmas;New Year,,Run `crm chats` to find real group ids.

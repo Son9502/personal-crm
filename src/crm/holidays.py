@@ -36,6 +36,7 @@ class Holiday:
     weekday: int | None = None
     nth: int | None = None
     greeting: str | None = None
+    lead_days: int = 3  # default for contacts who get this holiday
     dates: dict[int, date] = field(default_factory=dict)  # listed rule: year -> date
 
     def on(self, year: int) -> date | None:
@@ -120,7 +121,7 @@ def load(conn) -> list[Holiday]:
         dates.setdefault(hid, {})[year] = date(year, month, day)
     return [
         Holiday(r["id"], r["name"], r["rule"], r["month"], r["day"], r["weekday"], r["nth"],
-                r["greeting"], dates.get(r["id"], {}))
+                r["greeting"], r["lead_days"], dates.get(r["id"], {}))
         for r in conn.execute("SELECT * FROM holidays ORDER BY name")
     ]
 

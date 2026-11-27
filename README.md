@@ -63,12 +63,20 @@ crm contact edit 1 --handle +12065550100   # same contact, history kept
 crm occasion edit 2 --date 06-03           # pending messages for the old date are skipped
 crm contact remove 1                        # asks first; deletes their messages too
 
+# tags: give a holiday to everyone with a tag, including people tagged later
+crm tag add family 1 4 7                    # tags are made the first time you use them
+crm holiday assign Christmas --tag family
+crm holiday exclude Christmas 7             # everyone in family except #7
+crm holiday show Christmas                  # who gets it, directly or via a tag
+crm contact list --tag family
+
 # holidays: same day every year, nth weekday of a month, or a date listed per year
 crm holiday list                            # soonest first; --sort name or --sort id
 crm holiday add "Labor Day" --rule "1st mon sep"
 crm holiday add Diwali --listed 2026-11-08 2027-10-29
 crm holiday edit Easter --add-date 2036-04-13   # crm plan warns when dates run out
 crm holiday edit Christmas --greeting "Happy holidays"
+crm holiday edit Christmas --lead-days 7    # default for everyone who gets it
 
 crm plan                     # draft anything coming up within each occasion's lead_days
 crm outbox --status draft    # review
@@ -104,6 +112,7 @@ digest of new drafts gets texted to you. To run it every morning, edit the paths
 | birthday | 1995-03-14 or 03-14 | year enables `{years}` in templates |
 | anniversary | 2021-09-18 | |
 | holidays | Christmas;New Year | any names from `crm holiday list` (case doesn't matter) |
+| tags | family;close-friends | made if new; they also get holidays given to those tags |
 | notes | College roommate | private, encrypted, sent to the LLM only if enabled |
 
 ## Security model

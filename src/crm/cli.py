@@ -9,7 +9,7 @@ import textwrap
 from datetime import date
 from pathlib import Path
 
-from . import chatdb, config, db, holidays, manage, occasions, sender, service
+from . import chatdb, config, db, holidays, manage, occasions, sender, service, tags
 
 
 _RAW = argparse.RawDescriptionHelpFormatter
@@ -17,7 +17,7 @@ _RAW = argparse.RawDescriptionHelpFormatter
 # Top-level help, grouped by task. Each command's own --help has details and examples.
 _GROUPS = [
     ("Setup", ["init", "import", "chats"]),
-    ("People and dates", ["contact", "occasion", "holiday", "stale", "sync-stats"]),
+    ("People and dates", ["contact", "tag", "occasion", "holiday", "stale", "sync-stats"]),
     ("Messages", ["plan", "outbox", "edit", "approve", "skip", "unskip", "send-due"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
     ("Automation and API", ["run-daily", "serve", "api-token"]),
@@ -72,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
         "Safe to run any time. Existing databases are backed up before upgrading.",
         ["crm init"])
     imp = top("import", "add or update contacts from a CSV file",
-              "Columns: name,kind,handle,birthday,anniversary,holidays,notes. Rows are matched "
+              "Columns: name,kind,handle,birthday,anniversary,holidays,tags,notes. Rows are matched "
               "on handle, so re-importing updates names, notes and dates. See README > CSV "
               "format and contacts.example.csv.",
               ["crm import data/contacts.csv"])
@@ -87,10 +87,13 @@ def build_parser() -> argparse.ArgumentParser:
                   ["crm contact list", 'crm contact add "Sam Rivera" +12065550199',
                    "crm contact edit 4 --handle +12065550100", "crm contact remove 4"])
     csub = contact.add_subparsers(dest="action", metavar="<action>", required=True)
-    _command(csub, "list", "show all contacts with their ids", examples=["crm contact list"])
+    cl = _command(csub, "list", "show all contacts with their ids and tags",
+                  examples=["crm contact list", "crm contact list --tag family"])
+    cl.add_argument("--tag", help="only contacts with this tag")
     ca = _command(csub, "add", "add a person or a group chat",
                   "Prints the new contact's id; use it to add occasions.",
                   ['crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"',
+                   'crm contact add "Sam Rivera" +12065550199 --tag friends --tag gym',
                    'crm contact add "Family Chat" "iMessage;+;chat123" --group'])
     ca.add_argument("name", help="full name; messages use the first word")
     ca.add_argument("handle", help="phone number, email, or group chat id (see crm chats)")
@@ -98,6 +101,8 @@ def build_parser() -> argparse.ArgumentParser:
     ca.add_argument("--notes", help="private notes (encrypted)")
     ca.add_argument("--service", choices=["imessage", "sms"],
                     help="how to text this person (default: detected by sync-stats, else iMessage)")
+    ca.add_argument("--tag", action="append", default=[], metavar="TAG",
+                    help="give them a tag (repeat for more); they get that tag's holidays")
     ce = _command(csub, "edit", "change a contact's name, handle or notes",
                   "Same contact afterwards: occasions and message history are kept. "
                   "Pending messages go to the new handle.",
@@ -117,6 +122,33 @@ def build_parser() -> argparse.ArgumentParser:
                   ["crm contact remove 4"])
     cr.add_argument("id", type=int, help="contact id (from crm contact list)")
     cr.add_argument("--yes", action="store_true", help="don't ask for confirmation")
+
+    tg = top("tag", "group contacts with tags, e.g. family or coworkers",
+             "A holiday given to a tag (crm holiday assign) reaches everyone with it, "
+             "including people tagged later. Tags are made the first time you use them.",
+             ["crm tag list", "crm tag add family 4 7 9", "crm contact list --tag family",
+              "crm holiday assign Christmas --tag family"])
+    tsub = tg.add_subparsers(dest="action", metavar="<action>", required=True)
+    _command(tsub, "list", "show tags with how many contacts have each and the holidays they give",
+             examples=["crm tag list"])
+    ta = _command(tsub, "add", "give contacts a tag",
+                  "They also get every holiday given to that tag.",
+                  ["crm tag add family 4", "crm tag add coworkers 4 7 9"])
+    ta.add_argument("tag", help="tag name (made if new)")
+    ta.add_argument("ids", type=int, nargs="+", metavar="id", help="contact ids")
+    tr = _command(tsub, "remove", "take a tag off contacts",
+                  "Holidays they only had through that tag are taken back; unsent messages "
+                  "for them are skipped.",
+                  ["crm tag remove family 4", "crm tag remove coworkers 4 7"])
+    tr.add_argument("tag")
+    tr.add_argument("ids", type=int, nargs="+", metavar="id", help="contact ids")
+    tn = _command(tsub, "rename", "rename a tag", examples=['crm tag rename work coworkers'])
+    tn.add_argument("tag")
+    tn.add_argument("new_name")
+    td = _command(tsub, "delete", "delete a tag from every contact",
+                  "Holidays it gave are taken back; unsent messages for them are skipped.",
+                  ["crm tag delete gym"])
+    td.add_argument("tag")
 
     occ = top("occasion", "list, add, edit or remove birthdays, anniversaries and holidays",
               "Run `crm occasion <action> --help` for each action.",
@@ -146,8 +178,8 @@ def build_parser() -> argparse.ArgumentParser:
     oa.add_argument("date", nargs="?",
                     help="YYYY-MM-DD or MM-DD; for a holiday, the holiday's name instead")
     oa.add_argument("--label", help="name of a custom occasion, e.g. Graduation")
-    oa.add_argument("--lead-days", type=int, default=3, metavar="N",
-                    help="draft the message N days ahead (default 3)")
+    oa.add_argument("--lead-days", type=int, metavar="N",
+                    help="draft the message N days ahead (default: the holiday's, else 3)")
     oa.add_argument("--template", help="custom message instead of the default")
     oe = _command(osub, "edit", "change an occasion's date, label, lead days or template",
                   "Changing the date skips messages already drafted or approved for the old "
@@ -197,6 +229,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="a date for each year (more can be added later)")
     ha.add_argument("--greeting",
                     help='how holiday messages open, e.g. "Merry Christmas" (default "Happy <name>")')
+    ha.add_argument("--lead-days", type=int, default=3, metavar="N",
+                    help="draft messages N days ahead (default 3)")
     he = _command(
         hsub, "edit", "change a holiday's name, greeting or dates for everyone who has it",
         "Messages already drafted or approved for a date that's no longer the holiday's "
@@ -210,6 +244,8 @@ def build_parser() -> argparse.ArgumentParser:
     he.add_argument("holiday", help="holiday name or id (from crm holiday list)")
     he.add_argument("--name", help="new name; contacts who have it keep it")
     he.add_argument("--greeting", help='new greeting; "" goes back to "Happy <name>"')
+    he.add_argument("--lead-days", type=int, metavar="N",
+                    help="new default; applies to everyone still on the old one")
     hwhen = he.add_mutually_exclusive_group()
     hwhen.add_argument("--date", metavar="MM-DD", help="switch to the same date every year")
     hwhen.add_argument("--rule", metavar='"4th thu nov"', help="switch to a weekday rule")
@@ -218,6 +254,33 @@ def build_parser() -> argparse.ArgumentParser:
                     help="add (or replace) the date for those years")
     he.add_argument("--remove-year", nargs="+", default=[], type=int, metavar="YYYY",
                     help="remove the listed date for those years")
+    hs = _command(hsub, "show", "show one holiday: dates, tags, who gets it and who's excluded",
+                  examples=["crm holiday show Christmas"])
+    hs.add_argument("holiday", help="holiday name or id")
+    has = _command(hsub, "assign", "give a holiday to everyone with a tag",
+                   "People tagged later get it too. Lead days start at the holiday's "
+                   "default; change one person's with crm occasion edit.",
+                   ["crm holiday assign Christmas --tag family",
+                    "crm holiday assign Thanksgiving --tag family --tag close-friends"])
+    has.add_argument("holiday", help="holiday name or id")
+    has.add_argument("--tag", action="append", required=True, metavar="TAG",
+                     help="tag to give it to (repeat for more; made if new)")
+    hun = _command(hsub, "unassign", "stop giving a holiday to a tag",
+                   "People who only had it through that tag lose it; unsent messages are "
+                   "skipped. People who have it directly keep it.",
+                   ["crm holiday unassign Christmas --tag coworkers"])
+    hun.add_argument("holiday", help="holiday name or id")
+    hun.add_argument("--tag", action="append", required=True, metavar="TAG")
+    hex_ = _command(hsub, "exclude", "stop a tag from giving one person a holiday",
+                    "For example Christmas for everyone tagged family except one person. "
+                    "crm occasion remove on a tag-given holiday does the same.",
+                    ["crm holiday exclude Christmas 4"])
+    hex_.add_argument("holiday", help="holiday name or id")
+    hex_.add_argument("contact_id", type=int)
+    hin = _command(hsub, "include", "undo exclude: let the tag give them the holiday again",
+                   examples=["crm holiday include Christmas 4"])
+    hin.add_argument("holiday", help="holiday name or id")
+    hin.add_argument("contact_id", type=int)
     hr = _command(hsub, "remove", "delete a holiday",
                   "Refused if contacts have it, unless --force, which removes it from them "
                   "too: their unsent messages for it are skipped and sent history is kept.",
@@ -404,12 +467,19 @@ def _dispatch(args, conn, settings, today) -> int:
         return _occasion(args, conn, today)
     elif args.cmd == "holiday":
         return _holiday(args, conn, today)
+    elif args.cmd == "tag":
+        return _tag(args, conn)
     return 0
 
 
 def _contact(args, conn) -> int:
     if args.action == "list":
+        by_contact = tags.tags_by_contact(conn)
+        only = {c["id"] for c in tags.members(conn, args.tag)} if args.tag else None
         for r in manage.list_contacts(conn):
+            if only is not None and r["id"] not in only:
+                continue
+            tag_text = f"  [{', '.join(by_contact[r['id']])}]" if r["id"] in by_contact else ""
             notes = f"  ({r['notes']})" if r["notes"] else ""
             if r["kind"] == "group":
                 via = "-"
@@ -417,11 +487,13 @@ def _contact(args, conn) -> int:
                 via = r["service"] or f"auto:{r['detected_service'] or 'imessage'}"
             tz = f"  {r['timezone']}" if r["timezone"] else ""
             print(f"#{r['id']:<4} {r['name']:<24} {r['kind']:<6} {r['handle']:<28} {via:<14} "
-                  f"{r['occasions']} occasion(s){tz}{notes}")
+                  f"{r['occasions']} occasion(s){tag_text}{tz}{notes}")
     elif args.action == "add":
         kind = "group" if args.group else "person"
         new_id = manage.add_contact(conn, args.name, args.handle, kind, args.notes, args.service)
-        print(f"Added #{new_id} {args.name}. Next: crm occasion add {new_id} birthday MM-DD")
+        given = sum(tags.tag_contacts(conn, t, [new_id])["added"] for t in args.tag)
+        extra = f" Tags gave them {given} holiday(s)." if given else ""
+        print(f"Added #{new_id} {args.name}.{extra} Next: crm occasion add {new_id} birthday MM-DD")
     elif args.action == "edit":
         manage.edit_contact(conn, args.id, name=args.name, handle=args.handle, notes=args.notes,
                             service=args.service, timezone=args.timezone)
@@ -460,6 +532,7 @@ def _occasion(args, conn, today) -> int:
             rows.sort(key=lambda x: x[0]["id"])
         for r, _, when in rows:
             template = "  custom template" if r["template"] else ""
+            template += "  (via tag)" if r["source"] == "tag" else ""
             print(f"#{r['id']:<4} {r['name']:<24} {r['kind']:<11} {r['label']:<18} "
                   f"{when}  lead {r['lead_days']}d{template}")
     elif args.action == "add":
@@ -476,8 +549,12 @@ def _occasion(args, conn, today) -> int:
         extra = f"; {retired} pending message(s) skipped, run `crm plan` to redraft" if retired else ""
         print(f"Occasion #{args.id}: updated{extra}")
     elif args.action == "remove":
+        occ = manage.get_occasion(conn, args.id)
         retired = manage.remove_occasion(conn, args.id)
         extra = f"; {retired} pending message(s) skipped" if retired else ""
+        if occ["source"] == "tag":
+            extra += (f". It came from a tag, so they're now excluded from {occ['label']} "
+                      f"(undo: crm holiday include \"{occ['label']}\" {occ['contact_id']})")
         print(f"Occasion #{args.id}: removed{extra}")
     return 0
 
@@ -489,17 +566,20 @@ def _holiday(args, conn, today) -> int:
             items.sort(key=lambda item: item[0].next_on(today) or date.max)
         elif args.sort == "id":
             items.sort(key=lambda item: item[0].id)
+        by_holiday = tags.tags_by_holiday(conn)
         for h, count in items:
             when = h.next_on(today)
             when = f"next {when}" if when else "no upcoming date listed"
             greeting = f'  "{h.greeting}"' if h.greeting else ""
+            via = f"  [{', '.join(by_holiday[h.id])}]" if h.id in by_holiday else ""
             print(f"#{h.id:<4} {h.name:<20} {h.describe():<28} {when:<24} "
-                  f"{count} contact(s){greeting}")
+                  f"{count} contact(s){via}{greeting}")
         for warning in manage.holiday_warnings(conn, today):
             print(f"! {warning}")
     elif args.action == "add":
         new_id = manage.add_holiday(conn, args.name, date_value=args.date, rule=args.rule,
-                                    listed=args.listed, greeting=args.greeting)
+                                    listed=args.listed, greeting=args.greeting,
+                                    lead_days=args.lead_days)
         h = manage.get_holiday(conn, str(new_id))
         when = h.next_on(today)
         print(f"Added holiday #{new_id} {h.name}: {h.describe()}"
@@ -509,16 +589,76 @@ def _holiday(args, conn, today) -> int:
         retired = manage.edit_holiday(
             conn, args.holiday, name=args.name, greeting=args.greeting, date_value=args.date,
             rule=args.rule, listed=args.listed, add_dates=args.add_date,
-            remove_years=args.remove_year,
+            remove_years=args.remove_year, lead_days=args.lead_days,
         )
         h = manage.get_holiday(conn, args.name or args.holiday)
         extra = f"; {retired} pending message(s) skipped, run `crm plan` to redraft" if retired else ""
         print(f"{h.name}: updated ({h.describe()}){extra}")
+    elif args.action == "show":
+        h = manage.get_holiday(conn, args.holiday)
+        when = h.next_on(today)
+        print(f"#{h.id} {h.name}: {h.describe()}, next {when or 'none listed'}")
+        print(f"  greeting: {h.greeting or 'Happy ' + h.name}   lead days: {h.lead_days}")
+        if h.rule == "listed" and h.dates:
+            print(f"  dates: {', '.join(str(d) for _, d in sorted(h.dates.items()))}")
+        print(f"  tags: {', '.join(tags.tags_by_holiday(conn).get(h.id, [])) or 'none'}")
+        for r in conn.execute(
+            """SELECT o.id, o.source, o.lead_days, c.id AS cid, c.name FROM occasions o
+               JOIN contacts c ON c.id = o.contact_id WHERE o.holiday_id = ? ORDER BY c.name""",
+            (h.id,),
+        ):
+            via = "via tag" if r["source"] == "tag" else "direct"
+            print(f"  #{r['cid']:<4} {r['name']:<24} {via:<8} lead {r['lead_days']}d  "
+                  f"(occasion #{r['id']})")
+        for r in tags.excluded(conn, h.id):
+            print(f"  #{r['id']:<4} {r['name']:<24} excluded")
+    elif args.action in ("assign", "unassign"):
+        fn = tags.assign if args.action == "assign" else tags.unassign
+        result = fn(conn, args.holiday, args.tag)
+        print(f"{result['holiday']}: {_changes(result)}")
+    elif args.action in ("exclude", "include"):
+        fn = tags.exclude if args.action == "exclude" else tags.include
+        result = fn(conn, args.holiday, args.contact_id)
+        print(f"{result['name']} {args.action}d for {result['holiday']}: {_changes(result)}")
     elif args.action == "remove":
         result = manage.remove_holiday(conn, args.holiday, force=args.force)
         extra = (f"; removed from {result['occasions']} contact(s), "
                  f"{result['retired']} pending message(s) skipped") if result["occasions"] else ""
         print(f"Removed {result['name']}{extra}")
+    return 0
+
+
+def _changes(result: dict) -> str:
+    """'given to 3 contact(s), taken from 1 (1 pending message skipped)' or 'no change'."""
+    parts = []
+    if result["added"]:
+        parts.append(f"given to {result['added']} contact(s)")
+    if result["removed"]:
+        skipped = f" ({result['retired']} pending message(s) skipped)" if result["retired"] else ""
+        parts.append(f"taken from {result['removed']}{skipped}")
+    return ", ".join(parts) or "no change"
+
+
+def _tag(args, conn) -> int:
+    if args.action == "list":
+        for r in tags.list_tags(conn):
+            holidays_text = f"  holidays: {r['holidays']}" if r["holidays"] else ""
+            print(f"{r['name']:<20} {r['members']} contact(s){holidays_text}")
+    elif args.action == "add":
+        result = tags.tag_contacts(conn, args.tag, args.ids)
+        extra = f"; holidays {_changes(result)}" if result["added"] else ""
+        print(f"Tagged {result['tagged']} contact(s) {args.tag}{extra}")
+    elif args.action == "remove":
+        result = tags.untag_contacts(conn, args.tag, args.ids)
+        extra = f"; holidays {_changes(result)}" if result["removed"] else ""
+        print(f"Removed {args.tag} from {result['untagged']} contact(s){extra}")
+    elif args.action == "rename":
+        tags.rename(conn, args.tag, args.new_name)
+        print(f"Renamed {args.tag} to {args.new_name}")
+    elif args.action == "delete":
+        result = tags.delete(conn, args.tag)
+        extra = f"; holidays {_changes(result)}" if result["removed"] else ""
+        print(f"Deleted {result['name']} from {result['members']} contact(s){extra}")
     return 0
 
 

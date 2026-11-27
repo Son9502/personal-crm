@@ -180,15 +180,20 @@ def add_occasion(
     when: str | None = None,
     *,
     label: str | None = None,
-    lead_days: int = 3,
+    lead_days: int | None = None,
     template: str | None = None,
 ) -> int:
     """Holidays take their date from the holiday: `add_occasion(conn, 4, "holiday",
-    label="Christmas")`. Everything else needs a date (YYYY-MM-DD or MM-DD)."""
+    label="Christmas")`. Everything else needs a date (YYYY-MM-DD or MM-DD).
+
+    lead_days defaults to the holiday's own, else 3. Adding a holiday someone already
+    gets through a tag makes it theirs directly, so it stays if the tag goes.
+    """
     get_contact(conn, contact_id)
     if kind not in OCCASION_KINDS:
         raise UserError(f"Kind must be one of {', '.join(OCCASION_KINDS)}")
-    _check_lead_days(lead_days)
+    if lead_days is not None:
+        _check_lead_days(lead_days)
 
     holiday_id = None
     if kind == "holiday":
@@ -197,6 +202,19 @@ def add_occasion(
         holiday = holidays.find(holidays.load(conn), label or when)  # `occasion add 4 holiday X`
         label, holiday_id = holiday.name, holiday.id
         (month, day), year = holiday.placeholder(), None
+        lead_days = holiday.lead_days if lead_days is None else lead_days
+        via_tag = conn.execute(
+            "SELECT id FROM occasions WHERE contact_id = ? AND holiday_id = ? AND source = 'tag'",
+            (contact_id, holiday_id),
+        ).fetchone()
+        if via_tag:
+            conn.execute(
+                """UPDATE occasions SET source = 'direct', lead_days = ?,
+                     template = COALESCE(?, template) WHERE id = ?""",
+                (lead_days, template or None, via_tag["id"]),
+            )
+            conn.commit()
+            return via_tag["id"]
     else:
         if not when:
             raise UserError(f"A {kind} needs a date (YYYY-MM-DD or MM-DD)")
@@ -204,6 +222,7 @@ def add_occasion(
         label = (label or DEFAULT_LABELS.get(kind) or "").strip()
         if not label:
             raise UserError("A custom occasion needs a --label")
+        lead_days = 3 if lead_days is None else lead_days
 
     try:
         cur = conn.execute(
@@ -295,8 +314,14 @@ def edit_occasion(
 
 def remove_occasion(conn, occasion_id: int) -> int:
     """Delete an occasion. Returns how many pending messages were skipped. Sent history
-    stays in the outbox."""
-    get_occasion(conn, occasion_id)
+    stays in the outbox. A holiday someone got through a tag is excluded for them, so
+    the tag doesn't give it back (`crm holiday include` undoes that)."""
+    occ = get_occasion(conn, occasion_id)
+    if occ["source"] == "tag":
+        conn.execute(
+            "INSERT OR IGNORE INTO holiday_exclusions (holiday_id, contact_id) VALUES (?, ?)",
+            (occ["holiday_id"], occ["contact_id"]),
+        )
     retired = _retire_pending(conn, occasion_id, "occasion removed")
     conn.execute("DELETE FROM occasions WHERE id = ?", (occasion_id,))
     conn.commit()
@@ -368,7 +393,8 @@ def _store_dates(conn, holiday_id: int, by_year: dict[int, date]) -> None:
 
 
 def add_holiday(conn, name: str, *, date_value: str | None = None, rule: str | None = None,
-                listed: list[str] | None = None, greeting: str | None = None) -> int:
+                listed: list[str] | None = None, greeting: str | None = None,
+                lead_days: int = 3) -> int:
     """Exactly one of: date_value="03-14" (fixed), rule="4th thu nov" (weekday), or
     listed=["2026-11-08", ...] (dates per year; [] to add them later)."""
     name = _check_holiday_name(conn, name)
@@ -377,11 +403,12 @@ def add_holiday(conn, name: str, *, date_value: str | None = None, rule: str | N
         raise UserError("Give the holiday's date: --date MM-DD, --rule \"4th thu nov\" or "
                         "--listed YYYY-MM-DD ...")
     by_year = _parse_listed(listed or [])
+    _check_lead_days(lead_days)
     cur = conn.execute(
-        """INSERT INTO holidays (name, rule, month, day, weekday, nth, greeting)
-           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        """INSERT INTO holidays (name, rule, month, day, weekday, nth, greeting, lead_days)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
         (name, columns["rule"], columns["month"], columns["day"], columns["weekday"],
-         columns["nth"], (greeting or "").strip() or None),
+         columns["nth"], (greeting or "").strip() or None, lead_days),
     )
     _store_dates(conn, cur.lastrowid, by_year)
     conn.commit()
@@ -390,8 +417,10 @@ def add_holiday(conn, name: str, *, date_value: str | None = None, rule: str | N
 
 def edit_holiday(conn, key: str, *, name: str | None = None, greeting: str | None = None,
                  date_value: str | None = None, rule: str | None = None, listed: bool = False,
-                 add_dates=(), remove_years=()) -> int:
+                 add_dates=(), remove_years=(), lead_days: int | None = None) -> int:
     """Change a holiday for everyone who has it. Pass greeting="" for the default greeting.
+    A new lead_days applies to everyone still on the old default (not to people whose
+    lead days were changed with `crm occasion edit`).
 
     Returns how many pending messages were skipped because they're no longer on one of
     the holiday's dates; `crm plan` drafts them again for the new date.
@@ -403,8 +432,14 @@ def edit_holiday(conn, key: str, *, name: str | None = None, greeting: str | Non
         raise UserError(f"{holiday.name} isn't a listed holiday: --add-date and --remove-year "
                         "only apply to holidays with a date per year")
     by_year = _parse_listed(add_dates)
-    if not (name is not None or greeting is not None or columns or by_year or remove_years):
+    if not (name is not None or greeting is not None or columns or by_year or remove_years
+            or lead_days is not None):
         raise UserError("Nothing to change")
+    if lead_days is not None:
+        _check_lead_days(lead_days)
+        conn.execute("UPDATE holidays SET lead_days = ? WHERE id = ?", (lead_days, holiday.id))
+        conn.execute("UPDATE occasions SET lead_days = ? WHERE holiday_id = ? AND lead_days = ?",
+                     (lead_days, holiday.id, holiday.lead_days))
 
     if name is not None:
         name = _check_holiday_name(conn, name, except_id=holiday.id)

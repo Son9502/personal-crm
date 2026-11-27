@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
-from . import drafts, holidays, occasions, sender
+from . import drafts, holidays, occasions, sender, tags
 from .errors import UserError
 from .config import Settings
 
@@ -15,9 +15,10 @@ from .config import Settings
 # ---------- import ----------
 
 def import_csv(conn, path: Path) -> int:
-    """CSV columns: name,kind,handle,birthday,anniversary,holidays,notes
+    """CSV columns: name,kind,handle,birthday,anniversary,holidays,tags,notes
     birthday/anniversary: YYYY-MM-DD or MM-DD. holidays: ';'-separated holiday names
-    (any case; see `crm holiday list`).
+    (any case; see `crm holiday list`). tags: ';'-separated, made if new. Re-importing
+    adds tags and holidays but never removes them.
     """
     all_holidays = holidays.load(conn)
     count = 0
@@ -45,6 +46,10 @@ def import_csv(conn, path: Path) -> int:
                                     "`crm holiday list`, or add it with `crm holiday add`") from None
                 m, d = holiday.placeholder()
                 _upsert_occasion(conn, contact_id, "holiday", holiday.name, m, d, None, holiday.id)
+
+            names = [t.strip() for t in (row.get("tags") or "").split(";") if t.strip()]
+            for name in names:
+                tags.tag_contacts(conn, name, [contact_id], commit=False)
             count += 1
     conn.commit()
     return count
@@ -56,7 +61,7 @@ def _upsert_occasion(conn, contact_id, kind, label, month, day, year, holiday_id
            VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(contact_id, kind, label) DO UPDATE SET
              month = excluded.month, day = excluded.day, year = excluded.year,
-             holiday_id = excluded.holiday_id""",
+             holiday_id = excluded.holiday_id, source = 'direct'""",
         (contact_id, kind, label, month, day, year, holiday_id),
     )
 
@@ -65,6 +70,7 @@ def _upsert_occasion(conn, contact_id, kind, label, month, day, year, holiday_id
 
 def plan_drafts(conn, settings: Settings, today: date) -> list[int]:
     """Create a draft for every occasion inside its lead window. Idempotent."""
+    tags.sync(conn)  # holidays given by tags reach contacts added since the last change
     created: list[int] = []
     by_id = {h.id: h for h in holidays.load(conn)}
     rows = conn.execute(
