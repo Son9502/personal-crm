@@ -50,6 +50,16 @@ cp contacts.example.csv data/contacts.csv   # edit with real people (git-ignored
 crm chats                                   # find group chat ids for the CSV
 crm import data/contacts.csv
 
+# or manage people directly (no CSV needed)
+crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"
+crm occasion add 1 birthday 1990-06-02     # or MM-DD; add --lead-days 7 for more notice
+crm occasion add 1 holiday Christmas
+crm occasion add 1 custom 06-01 --label Graduation --template "Congrats, {first}!"
+crm contact list / crm occasion list --contact 1
+crm contact edit 1 --handle +12065550100   # same contact, history kept
+crm occasion edit 2 --date 06-03           # pending messages for the old date are skipped
+crm contact remove 1                        # asks first; deletes their messages too
+
 crm plan                     # draft anything coming up within each occasion's lead_days
 crm outbox --status draft    # review
 crm edit 4 "Merry Christmas, Alex! Miss you"
