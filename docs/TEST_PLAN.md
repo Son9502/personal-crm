@@ -364,7 +364,8 @@ and `crmweb2`.
 | 11.3 | Log in with `wrong` | `That isn't the token…`; still on the login | |
 | 11.4 | Log in with the output of `crm api-token` | The Drafts page, with your real drafts (if any) under To review | |
 | 11.5 | Set up test data: `crm contact add "Web A" +12065550191 --tag crmweb1 --tag crmweb2`, `crm contact add "Web B" +12065550192 --tag crmweb1`, `crm holiday assign Christmas --tag crmweb1`, `crm message add Christmas "Merry Christmas from the crew, {first}!" --tag crmweb1`, `crm message add Christmas "Merry Christmas, {first}, from team 2!" --tag crmweb2` | Added; given to 2 | |
-| 11.6 | Click **Check for new drafts** | Says how many new drafts; Web A and Web B appear (dated Dec 25) | |
+| 11.6 | Click **Check for new drafts** | `No new drafts…` (unless something of yours is due within its lead days): the button plans for today, and Christmas is more than 3 days away | |
+| 11.6b | In Terminal: `crm --today 2026-12-22 plan`, then reload the page | Web A and Web B appear under To review, dated Dec 25 | |
 | 11.7 | Web A's draft | Uses crmweb1's message, with a ⚑ note that several tags have a message, ending “Pick another with “Use tag…”” | |
 | 11.8 | Web A: **Use tag… → crmweb2** | Text switches to the team 2 message; the ⚑ note goes away | |
 | 11.9 | Web B: **Edit**, change the text, **Save** | New text shows | |
