@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Runs `crm run-daily` every morning at 9:05.
-     1. Replace /Users/YOU/code/personal-crm with your repo path (3 places).
-     2. cp ops/com.personal-crm.daily.plist ~/Library/LaunchAgents/
-     3. launchctl load ~/Library/LaunchAgents/com.personal-crm.daily.plist
+<!-- Runs `crm run-daily` every morning at 9:05 (once on wake if the Mac was asleep).
+     Template: install it with ops/install-daily.sh, which fills in your paths.
      Logs: ~/.personal-crm/daily.log -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
