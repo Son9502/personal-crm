@@ -1,0 +1,136 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { ApiError, del, get, patch, post } from '../api.ts'
+import ContactPicker from '../components/ContactPicker.tsx'
+import MessagesSection from '../components/MessagesSection.tsx'
+import { describeChanges, enc } from '../format.ts'
+import type { Contact, Holiday, Tag as TagRow } from '../types.ts'
+import { useAction } from '../useAction.ts'
+
+export default function Tag() {
+  const name = useParams().name ?? ''
+  const navigate = useNavigate()
+  const [tag, setTag] = useState<TagRow | null>(null)
+  const [members, setMembers] = useState<{ id: number; name: string }[]>([])
+  const [contacts, setContacts] = useState<Contact[]>([])
+  const [holidays, setHolidays] = useState<Holiday[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [flash, setFlash] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [picked, setPicked] = useState<number[]>([])
+  const [renaming, setRenaming] = useState(false)
+  const [newName, setNewName] = useState(name)
+  const act = useAction()
+
+  const load = useCallback(async () => {
+    try {
+      const [all, m, cs, hs] = await Promise.all([
+        get<TagRow[]>('/tags'), get<{ id: number; name: string }[]>(`/tags/${enc(name)}/contacts`),
+        get<Contact[]>('/contacts'), get<Holiday[]>('/holidays')])
+      const row = all.find((t) => t.name.toLowerCase() === name.toLowerCase())
+      if (!row) throw new ApiError(404, `No tag '${name}'`)
+      setTag(row); setMembers(m); setContacts(cs); setHolidays(hs); setError(null)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load this tag')
+    }
+  }, [name])
+  // oxlint-disable-next-line react/set-state-in-effect
+  useEffect(() => { void load() }, [load])
+
+  const changed = (m: string) => { setFlash(m); void load() }
+
+  async function addMembers(e: FormEvent) {
+    e.preventDefault()
+    const r = await act.run(() => post<{ tagged: number; added: number; removed: number; retired: number }>(
+      `/tags/${enc(name)}/contacts`, { contact_ids: picked }))
+    if (r) { setPicked([]); setAdding(false); changed(`Added ${r.tagged}. ${describeChanges(r)}`) }
+  }
+
+  async function removeMember(c: { id: number; name: string }) {
+    const r = await act.run(() => del<{ added: number; removed: number; retired: number }>(
+      `/tags/${enc(name)}/contacts/${c.id}`))
+    if (r) changed(`Removed ${c.name}. ${describeChanges(r)}`)
+  }
+
+  async function rename(e: FormEvent) {
+    e.preventDefault()
+    const r = await act.run(() => patch(`/tags/${enc(name)}`, { name: newName.trim() }))
+    if (r) { setRenaming(false); navigate(`/tags/${enc(newName.trim())}`, { replace: true }) }
+  }
+
+  async function remove() {
+    if (!window.confirm(`Delete the tag ${name}?\n\nIt comes off ${members.length} contact(s), holidays it gave them are taken back (unless they have them another way), and its messages are deleted.`)) return
+    const r = await act.run(() => del(`/tags/${enc(name)}`))
+    if (r) navigate('/tags')
+  }
+
+  if (error && !tag) return <main className="page"><p className="error">{error}</p><Link to="/tags">All tags</Link></main>
+  if (!tag) return <main className="page"><p className="muted">Loading…</p></main>
+
+  const memberIds = new Set(members.map((m) => m.id))
+  const given = holidays.filter((h) => h.tags.some((t) => t.toLowerCase() === tag.name.toLowerCase()))
+
+  return (
+    <main className="page">
+      <p className="small"><Link to="/tags">← All tags</Link></p>
+      <div className="page-head">
+        {renaming ? (
+          <form className="filters" onSubmit={rename}>
+            <div className="field">
+              <label htmlFor="rename">New name</label>
+              <input id="rename" required value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
+            </div>
+            <button className="primary" disabled={act.busy}>Rename</button>
+            <button type="button" onClick={() => setRenaming(false)}>Cancel</button>
+          </form>
+        ) : <h1>{tag.name}</h1>}
+        {!renaming && (
+          <div className="actions">
+            <button onClick={() => { setNewName(tag.name); setRenaming(true) }}>Rename</button>
+            <button className="danger-quiet" disabled={act.busy} onClick={remove}>Delete</button>
+          </div>
+        )}
+      </div>
+      {act.error && <p className="error">{act.error}</p>}
+      {flash && <p className="ok" role="status">{flash}</p>}
+
+      <div className="stack">
+        <section className="card stack">
+          <div className="section-head">
+            <h2>Members ({members.length})</h2>
+            <button onClick={() => setAdding((v) => !v)}>{adding ? 'Cancel' : 'Add people'}</button>
+          </div>
+          {adding && (
+            <form className="stack edit-box" onSubmit={addMembers}>
+              <ContactPicker contacts={contacts.filter((c) => !memberIds.has(c.id))} picked={picked}
+                onChange={setPicked} label="Add to this tag" />
+              <div className="actions"><button className="primary" disabled={act.busy || picked.length === 0}>
+                Add {picked.length || ''}</button></div>
+            </form>
+          )}
+          {members.length === 0 && <p className="muted">Nobody.</p>}
+          <ul className="plain chips">
+            {members.map((c) => (
+              <li key={c.id} className="chip">
+                <Link to={`/contacts/${c.id}`}>{c.name}</Link>
+                <button className="link" disabled={act.busy} aria-label={`Remove ${c.name}`}
+                  onClick={() => removeMember(c)}>×</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="card stack">
+          <h2>Holidays it gives</h2>
+          {given.length === 0 ? <p className="muted">None. Give one from a holiday's page.</p> : (
+            <ul className="plain chips">
+              {given.map((h) => <li key={h.id} className="chip"><Link to={`/holidays/${h.id}`}>{h.name}</Link></li>)}
+            </ul>
+          )}
+        </section>
+
+        <MessagesSection tag={tag.name} />
+      </div>
+    </main>
+  )
+}

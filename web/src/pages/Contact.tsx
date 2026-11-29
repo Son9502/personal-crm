@@ -3,8 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, del, get, patch } from '../api.ts'
 import Composer from '../components/Composer.tsx'
 import DraftCard from '../components/DraftCard.tsx'
+import MessagesSection from '../components/MessagesSection.tsx'
 import Occasions from '../components/Occasions.tsx'
-import { splitTags } from '../format.ts'
+import { enc, splitTags } from '../format.ts'
 import type { ContactDetail, OutboxItem } from '../types.ts'
 import { useAction } from '../useAction.ts'
 
@@ -86,7 +87,7 @@ export default function Contact() {
       ) : (
         <section className="card facts small">
           <div><span className="muted">Tags</span>
-            {contact.tags.length ? contact.tags.map((t) => <span key={t} className="badge">{t}</span>)
+            {contact.tags.length ? contact.tags.map((t) => <Link key={t} className="badge" to={`/tags/${enc(t)}`}>{t}</Link>)
               : <span className="muted"> none</span>}
           </div>
           <div><span className="muted">Last sent</span> {day(contact.last_sent_at)}
@@ -109,6 +110,8 @@ export default function Contact() {
         )}
 
         <Occasions contactId={id} occasions={contact.occasions} onChanged={changed} />
+
+        <MessagesSection contactId={id} />
 
         <section className="card stack">
           <h2>History</h2>

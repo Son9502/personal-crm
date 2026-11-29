@@ -40,13 +40,48 @@ export interface BulkResult {
 export interface Holiday {
   id: number
   name: string
+  rule: 'fixed' | 'weekday' | 'listed'
+  when: string
   next: string | null
+  greeting: string | null
+  lead_days: number
+  tags: string[]
+  listed_dates: string[]
+  contacts?: number
+}
+
+export interface HolidayDetail extends Omit<Holiday, 'contacts'> {
+  contacts: { occasion_id: number; source: 'direct' | 'tag'; lead_days: number;
+    contact_id: number; name: string }[]
+  excluded: { id: number; name: string }[]
 }
 
 export interface Tag {
   id: number
   name: string
   members: number
+  holidays: string[]
+}
+
+export interface TagChanges {
+  added: number
+  removed: number
+  retired: number
+}
+
+export type Scope = 'personal' | 'tag' | 'pool'
+
+export interface WrittenMessage {
+  id: number
+  holiday_id: number
+  holiday: string
+  scope: Scope
+  contact_id: number | null
+  contact: string | null
+  tag_id: number | null
+  tag: string | null
+  year: number | null
+  body: string
 }
 
 export interface PlanResult {

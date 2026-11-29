@@ -187,20 +187,25 @@ def redraft(conn, outbox_id: int, settings: Settings, rng=random, *, reroll: boo
                         "add ... --pool or crm message import")
     conn.execute(
         """UPDATE outbox SET body = ?, source = ?, message_id = ?, note = ?, status = 'draft',
-             error = NULL, updated_at = datetime('now') WHERE id = ?""",
-        (body, choice.source, choice.message_id, choice.note, outbox_id),
+             error = NULL, updated_at = datetime('now'),
+             message_version = (SELECT version FROM messages WHERE id = ?)
+           WHERE id = ?""",
+        (body, choice.source, choice.message_id, choice.note, choice.message_id, outbox_id),
     )
     conn.commit()
     return body
 
 
 def stale_drafts(conn, holiday_id: int) -> list[int]:
-    """Unsent messages for a holiday that would get different text if redrafted now
-    (a pool message only counts if it's no longer in the pool)."""
+    """Unsent messages for a holiday that would get different text if redrafted now: a
+    different message would be picked, or the one they used was edited since (a pool
+    pick only counts if it's no longer in the pool, or was edited)."""
     rows = conn.execute(
         f"""SELECT x.id, x.send_on, x.source, x.message_id, o.contact_id, o.holiday_id,
-                   o.template, o.kind, o.label
+                   o.template, o.kind, o.label,
+                   m.version > IFNULL(x.message_version, 0) AS edited_since
             FROM outbox x JOIN occasions o ON o.id = x.occasion_id
+            LEFT JOIN messages m ON m.id = x.message_id
             WHERE o.holiday_id = ? AND x.status IN ({",".join("?" * len(PENDING))})
             ORDER BY x.id""",
         (holiday_id, *PENDING),
@@ -211,11 +216,11 @@ def stale_drafts(conn, holiday_id: int) -> list[int]:
         if r["source"] == "pool":
             still = conn.execute("SELECT 1 FROM messages WHERE id = ?", (r["message_id"],)).fetchone()
             new = resolve(conn, r, year, random.Random(0))
-            if new.source != "pool" or not still:
+            if new.source != "pool" or not still or r["edited_since"]:
                 stale.append(r["id"])
             continue
         new = resolve(conn, r, year)
-        if (new.source, new.message_id) != (r["source"], r["message_id"]):
+        if (new.source, new.message_id) != (r["source"], r["message_id"]) or r["edited_since"]:
             stale.append(r["id"])
     return stale
 
@@ -286,7 +291,8 @@ def get(conn, message_id: int):
 
 def edit(conn, message_id: int, body: str) -> None:
     get(conn, message_id)
-    conn.execute("UPDATE messages SET body = ?, updated_at = datetime('now') WHERE id = ?",
+    conn.execute("""UPDATE messages SET body = ?, version = version + 1,
+                      updated_at = datetime('now') WHERE id = ?""",
                  (_check_body(body), message_id))
     conn.commit()
 
