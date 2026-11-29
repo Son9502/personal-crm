@@ -114,7 +114,8 @@ def plan_drafts(conn, settings: Settings, today: date, rng=random) -> list[int]:
 
 def list_outbox(conn, status: str | None = None):
     sql = """SELECT x.id, x.send_on, x.status, x.body, x.error, x.attempted_at, x.sent_at,
-                    x.source, x.note, c.name, c.kind, o.label
+                    x.source, x.note, x.contact_id, x.occasion_id, c.name, c.kind,
+                    COALESCE(o.label, x.label) AS label, o.holiday_id
              FROM outbox x
              JOIN contacts c ON c.id = x.contact_id
              LEFT JOIN occasions o ON o.id = x.occasion_id"""
@@ -149,7 +150,8 @@ def select_messages(conn, statuses, *, holiday_id: int | None = None,
                     tag_id: int | None = None, source: str | None = None):
     """Outbox messages in these statuses, narrowed by holiday, by tag (messages to
     anyone with it) and by source (personal / tag / pool / default). Oldest first."""
-    sql = f"""SELECT x.id, x.send_on, x.status, x.body, x.source, x.note, c.name, o.label
+    sql = f"""SELECT x.id, x.send_on, x.status, x.body, x.source, x.note, c.name,
+                     COALESCE(o.label, x.label) AS label
               FROM outbox x JOIN contacts c ON c.id = x.contact_id
               LEFT JOIN occasions o ON o.id = x.occasion_id
               WHERE x.status IN ({",".join("?" * len(statuses))})"""
@@ -290,6 +292,95 @@ def _service_for(row) -> str:
     return row["service"] or row["detected_service"] or "imessage"
 
 
+_SEND_SQL = """SELECT x.id, x.body, x.send_on, x.status, c.name, c.kind, c.handle, c.service,
+                     s.service AS detected_service
+              FROM outbox x
+              JOIN contacts c ON c.id = x.contact_id
+              LEFT JOIN contact_stats s ON s.contact_id = c.id"""
+
+
+def _send_one(conn, settings: Settings, row) -> str:
+    """Send one approved message. Returns 'sent', 'failed', 'unknown' or 'skipped' (someone
+    else already claimed it). A real send is claimed as 'unknown' first, only if it's still
+    approved, so a timeout, crash or a second sender can never send it twice."""
+    if not settings.dry_run:
+        claimed = conn.execute(
+            """UPDATE outbox SET status = 'unknown', error = 'send in progress',
+                 attempted_at = datetime('now'), updated_at = datetime('now')
+               WHERE id = ? AND status = 'approved'""",
+            (row["id"],),
+        ).rowcount
+        conn.commit()
+        if not claimed:
+            return "skipped"
+    try:
+        sender.send(row["kind"], row["handle"], row["body"],
+                    dry_run=settings.dry_run, service=_service_for(row))
+    except sender.SendTimeout as exc:
+        conn.execute("UPDATE outbox SET error = ?, updated_at = datetime('now') WHERE id = ?",
+                     (str(exc), row["id"]))
+        outcome = "unknown"
+    except Exception as exc:  # keep going; record the error for review
+        conn.execute(
+            "UPDATE outbox SET status = 'failed', error = ?, updated_at = datetime('now') WHERE id = ?",
+            (str(exc), row["id"]),
+        )
+        outcome = "failed"
+    else:
+        if not settings.dry_run:
+            conn.execute(
+                """UPDATE outbox SET status = 'sent', error = NULL, sent_at = datetime('now'),
+                   updated_at = datetime('now') WHERE id = ?""",
+                (row["id"],),
+            )
+        outcome = "sent"
+    conn.commit()
+    return outcome
+
+
+def send_now(conn, settings: Settings, outbox_id: int, today: date) -> str:
+    """Send one approved message right away instead of waiting for the next run. Same
+    rules as send_due (pause, dry run, never twice). Returns the outcome; 'dry run' when
+    CRM_DRY_RUN=1 (only printed, still approved)."""
+    row = conn.execute(_SEND_SQL + " WHERE x.id = ?", (outbox_id,)).fetchone()
+    if row is None:
+        raise UserError(f"No message #{outbox_id}")
+    if row["status"] != "approved":
+        raise UserError(f"#{outbox_id} is {row['status']}: only approved messages can be sent")
+    if settings.paused:
+        raise UserError("Sending is paused (CRM_PAUSE=1 in .env): nothing was sent")
+    send_on = date.fromisoformat(row["send_on"])
+    if send_on > today:
+        raise UserError(f"#{outbox_id} is scheduled for {row['send_on']}; it goes out then")
+    if (today - send_on).days > SEND_GRACE_DAYS:
+        raise UserError(f"#{outbox_id} was for {row['send_on']}, too late to send")
+    outcome = _send_one(conn, settings, row)
+    if outcome == "skipped":
+        raise UserError(f"#{outbox_id} is already being sent")
+    return "dry run" if settings.dry_run and outcome == "sent" else outcome
+
+
+def write_message(conn, contact_id: int, body: str, send_on: date, today: date,
+                  label: str | None = None) -> int:
+    """A one-off message you wrote, not tied to an occasion. Starts as a draft; once
+    approved it goes out on send_on like any other message."""
+    from . import manage
+    manage.get_contact(conn, contact_id)
+    body = body.strip()
+    if not body:
+        raise UserError("The message is empty")
+    if send_on < today:
+        raise UserError("The send date can't be in the past")
+    label = " ".join((label or "").split()) or "Message"
+    cur = conn.execute(
+        """INSERT INTO outbox (contact_id, send_on, body, status, source, label)
+           VALUES (?, ?, ?, 'draft', 'personal', ?)""",
+        (contact_id, send_on.isoformat(), body, label),
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
 def send_due(conn, settings: Settings, today: date) -> SendReport:
     """Send approved messages whose date has arrived, oldest first.
 
@@ -300,13 +391,7 @@ def send_due(conn, settings: Settings, today: date) -> SendReport:
       a timeout or crash mid-send can never lead to an automatic second send.
     """
     rows = conn.execute(
-        """SELECT x.id, x.body, x.send_on, c.kind, c.handle, c.service,
-                  s.service AS detected_service
-           FROM outbox x
-           JOIN contacts c ON c.id = x.contact_id
-           LEFT JOIN contact_stats s ON s.contact_id = c.id
-           WHERE x.status = 'approved' AND x.send_on <= ?
-           ORDER BY x.send_on, x.id""",
+        _SEND_SQL + " WHERE x.status = 'approved' AND x.send_on <= ? ORDER BY x.send_on, x.id",
         (today.isoformat(),),
     ).fetchall()
     if settings.paused:
@@ -328,35 +413,8 @@ def send_due(conn, settings: Settings, today: date) -> SendReport:
             continue
         attempts += 1
 
-        if not settings.dry_run:
-            conn.execute(
-                """UPDATE outbox SET status = 'unknown', error = 'send in progress',
-                     attempted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?""",
-                (row["id"],),
-            )
-            conn.commit()
-        try:
-            sender.send(row["kind"], row["handle"], row["body"],
-                        dry_run=settings.dry_run, service=_service_for(row))
-        except sender.SendTimeout as exc:
-            conn.execute(
-                "UPDATE outbox SET error = ?, updated_at = datetime('now') WHERE id = ?",
-                (str(exc), row["id"]),
-            )
-            unknown += 1
-        except Exception as exc:  # keep going; record the error for review
-            conn.execute(
-                "UPDATE outbox SET status = 'failed', error = ?, updated_at = datetime('now') WHERE id = ?",
-                (str(exc), row["id"]),
-            )
-            failed += 1
-        else:
-            if not settings.dry_run:
-                conn.execute(
-                    """UPDATE outbox SET status = 'sent', error = NULL, sent_at = datetime('now'),
-                       updated_at = datetime('now') WHERE id = ?""",
-                    (row["id"],),
-                )
-            sent += 1
-        conn.commit()
+        outcome = _send_one(conn, settings, row)
+        sent += outcome == "sent"
+        failed += outcome == "failed"
+        unknown += outcome == "unknown"
     return SendReport(sent, failed, unknown, deferred)

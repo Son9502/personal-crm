@@ -1,0 +1,208 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { ApiError, del, get, patch } from '../api.ts'
+import Composer from '../components/Composer.tsx'
+import DraftCard from '../components/DraftCard.tsx'
+import Occasions from '../components/Occasions.tsx'
+import { splitTags } from '../format.ts'
+import type { ContactDetail, OutboxItem } from '../types.ts'
+import { useAction } from '../useAction.ts'
+
+const UNSENT = ['draft', 'approved', 'failed', 'unknown']
+
+function day(ts: string | null): string {
+  return ts ? ts.slice(0, 10) : 'never'
+}
+
+export default function Contact() {
+  const id = Number(useParams().id)
+  const navigate = useNavigate()
+  const [contact, setContact] = useState<ContactDetail | null>(null)
+  const [outbox, setOutbox] = useState<OutboxItem[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [flash, setFlash] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const removing = useAction()
+
+  const load = useCallback(async () => {
+    try {
+      const [c, all] = await Promise.all([
+        get<ContactDetail>(`/contacts/${id}`), get<OutboxItem[]>('/outbox')])
+      setContact(c)
+      setOutbox(all.filter((x) => x.contact_id === id))
+      setError(null)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load this contact')
+    }
+  }, [id])
+
+  // Fetching on open; state is only set once the requests finish.
+  // oxlint-disable-next-line react/set-state-in-effect
+  useEffect(() => { void load() }, [load])
+
+  const changed = (message?: string) => { setFlash(message ?? null); void load() }
+
+  async function remove() {
+    if (!contact) return
+    if (!window.confirm(`Remove ${contact.name}?\n\nThis deletes their occasions and messages, ` +
+      'including sent history. It can’t be undone.')) return
+    const r = await removing.run(() => del(`/contacts/${id}?confirm=true`))
+    if (r) navigate('/contacts')
+  }
+
+  if (error && !contact) {
+    return <main className="page"><p className="error">{error}</p><Link to="/contacts">All contacts</Link></main>
+  }
+  if (!contact) return <main className="page"><p className="muted">Loading…</p></main>
+
+  const unsent = outbox.filter((x) => UNSENT.includes(x.status))
+  const history = outbox.filter((x) => !UNSENT.includes(x.status)).reverse()
+  const service = contact.kind === 'group' ? null
+    : contact.service ?? `auto (${contact.detected_service ?? 'imessage'})`
+
+  return (
+    <main className="page">
+      <p className="small"><Link to="/contacts">← All contacts</Link></p>
+      <div className="page-head">
+        <div>
+          <h1>{contact.name}</h1>
+          <p className="muted">
+            {contact.nickname && <>“{contact.nickname}” · </>}
+            {contact.kind === 'group' ? 'Group chat' : contact.handle}
+            {service && <> · {service}</>}
+            {contact.timezone && <> · {contact.timezone}</>}
+          </p>
+        </div>
+        <div className="actions">
+          <button onClick={() => setEditing((v) => !v)}>{editing ? 'Cancel' : 'Edit'}</button>
+          <button className="danger-quiet" disabled={removing.busy} onClick={remove}>Remove</button>
+        </div>
+      </div>
+      {removing.error && <p className="error">{removing.error}</p>}
+      {flash && <p className="ok" role="status">{flash}</p>}
+
+      {editing ? (
+        <EditContact contact={contact} onSaved={() => { setEditing(false); changed('Saved.') }} />
+      ) : (
+        <section className="card facts small">
+          <div><span className="muted">Tags</span>
+            {contact.tags.length ? contact.tags.map((t) => <span key={t} className="badge">{t}</span>)
+              : <span className="muted"> none</span>}
+          </div>
+          <div><span className="muted">Last sent</span> {day(contact.last_sent_at)}
+            <span className="muted"> · last heard from</span> {day(contact.last_received_at)}</div>
+          {contact.wants_personal ? <div>Wants a personal message for holidays</div> : null}
+          {contact.notes && <div><span className="muted">Notes</span> {contact.notes}</div>}
+        </section>
+      )}
+
+      <div className="stack section-gap">
+        <Composer contactId={id} name={contact.name}
+          callName={contact.nickname ?? contact.name.split(' ')[0]} onDone={changed} />
+
+        {unsent.length > 0 && (
+          <section className="stack">
+            <h2>Waiting to send</h2>
+            {unsent.map((x) => <DraftCard key={`${x.id}-${x.status}-${x.body}`} item={x}
+              showName={false} onChanged={changed} />)}
+          </section>
+        )}
+
+        <Occasions contactId={id} occasions={contact.occasions} onChanged={changed} />
+
+        <section className="card stack">
+          <h2>History</h2>
+          {history.length === 0 ? <p className="muted">Nothing sent or skipped yet.</p> : (
+            <ul className="plain history">
+              {history.map((x) => (
+                <li key={x.id}>
+                  <span className={`badge st-${x.status}`}>{x.status}</span>
+                  <span className="muted small"> {x.sent_at?.slice(0, 10) ?? x.send_on} · {x.label}</span>
+                  <div>{x.body}</div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </main>
+  )
+}
+
+function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: () => void }) {
+  const { run, busy, error } = useAction()
+  const [name, setName] = useState(contact.name)
+  const [nickname, setNickname] = useState(contact.nickname ?? '')
+  const [handle, setHandle] = useState(contact.handle)
+  const [service, setService] = useState(contact.service ?? 'auto')
+  const [timezone, setTimezone] = useState(contact.timezone ?? '')
+  const [tags, setTags] = useState(contact.tags.join(', '))
+  const [wantsPersonal, setWantsPersonal] = useState(Boolean(contact.wants_personal))
+  const [notes, setNotes] = useState(contact.notes ?? '')
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const changes: Record<string, unknown> = {}
+    if (name !== contact.name) changes.name = name
+    if (nickname !== (contact.nickname ?? '')) changes.nickname = nickname
+    if (handle !== contact.handle) changes.handle = handle
+    if (contact.kind === 'person' && service !== (contact.service ?? 'auto')) changes.service = service
+    if (timezone !== (contact.timezone ?? '')) changes.timezone = timezone
+    if (wantsPersonal !== Boolean(contact.wants_personal)) changes.wants_personal = wantsPersonal
+    if (notes !== (contact.notes ?? '')) changes.notes = notes
+    const newTags = splitTags(tags)
+    if (newTags.join('\n') !== contact.tags.join('\n')) changes.tags = newTags
+    if (Object.keys(changes).length === 0) { onSaved(); return }
+    if (await run(() => patch(`/contacts/${contact.id}`, changes))) onSaved()
+  }
+
+  return (
+    <form className="card stack" onSubmit={submit}>
+      <div className="filters">
+        <div className="field grow">
+          <label htmlFor="ed-name">Name</label>
+          <input id="ed-name" required value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="ed-nick">Nickname (used for {'{first}'})</label>
+          <input id="ed-nick" value={nickname} onChange={(e) => setNickname(e.target.value)} />
+        </div>
+      </div>
+      <div className="filters">
+        <div className="field grow">
+          <label htmlFor="ed-handle">{contact.kind === 'group' ? 'Chat id' : 'Phone or email'}</label>
+          <input id="ed-handle" required value={handle} onChange={(e) => setHandle(e.target.value)} />
+        </div>
+        {contact.kind === 'person' && (
+          <div className="field">
+            <label htmlFor="ed-service">Send with</label>
+            <select id="ed-service" value={service} onChange={(e) => setService(e.target.value)}>
+              <option value="auto">Auto (from Messages history)</option>
+              <option value="imessage">iMessage</option>
+              <option value="sms">SMS</option>
+            </select>
+          </div>
+        )}
+        <div className="field">
+          <label htmlFor="ed-tz">Time zone (optional)</label>
+          <input id="ed-tz" value={timezone} onChange={(e) => setTimezone(e.target.value)}
+            placeholder="America/New_York" />
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor="ed-tags">Tags (comma-separated)</label>
+        <input id="ed-tags" value={tags} onChange={(e) => setTags(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor="ed-notes">Notes</label>
+        <textarea id="ed-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={wantsPersonal} onChange={(e) => setWantsPersonal(e.target.checked)} />
+        Flag holiday drafts when there's no personal message for them
+      </label>
+      {error && <p className="error">{error}</p>}
+      <div className="actions"><button className="primary" disabled={busy}>Save</button></div>
+    </form>
+  )
+}

@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useState } from 'react'
+import { ApiError, get, post } from '../api.ts'
+import BulkPanel from '../components/BulkPanel.tsx'
+import DraftCard from '../components/DraftCard.tsx'
+import type { OutboxItem, PlanResult, Status } from '../types.ts'
+
+const TABS: { key: string; label: string; statuses: Status[] }[] = [
+  { key: 'review', label: 'To review', statuses: ['draft'] },
+  { key: 'approved', label: 'Approved', statuses: ['approved'] },
+  { key: 'attention', label: 'Needs attention', statuses: ['failed', 'unknown'] },
+  { key: 'sent', label: 'Sent', statuses: ['sent'] },
+  { key: 'skipped', label: 'Skipped', statuses: ['skipped'] },
+]
+
+export default function Drafts() {
+  const [tab, setTab] = useState(TABS[0])
+  const [items, setItems] = useState<OutboxItem[] | null>(null)
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  const [error, setError] = useState<string | null>(null)
+  const [planMsg, setPlanMsg] = useState<string | null>(null)
+  const [flash, setFlash] = useState<string | null>(null)
+  const [warnings, setWarnings] = useState<string[]>([])
+  const [showBulk, setShowBulk] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const all = await get<OutboxItem[]>('/outbox')
+      setError(null)
+      const next: Record<string, number> = {}
+      for (const t of TABS) next[t.key] = all.filter((i) => t.statuses.includes(i.status)).length
+      setCounts(next)
+      const shown = all.filter((i) => tab.statuses.includes(i.status))
+      // Newest first for history, soonest first for what's still to send.
+      if (tab.key === 'sent' || tab.key === 'skipped') shown.reverse()
+      setItems(shown)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load the outbox')
+    }
+  }, [tab])
+
+  // Fetching on mount and on tab change; state is only set once the request finishes.
+  // oxlint-disable-next-line react/set-state-in-effect
+  useEffect(() => { void load() }, [load])
+
+  async function plan() {
+    setBusy(true)
+    setPlanMsg(null)
+    try {
+      const result = await post<PlanResult>('/plan')
+      setPlanMsg(result.created.length
+        ? `${result.created.length} new draft(s).`
+        : 'No new drafts: nothing new is inside its lead days.')
+      setWarnings(result.warnings)
+      await load()
+    } catch (err) {
+      setPlanMsg(err instanceof ApiError ? err.message : 'Planning failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="page">
+      <div className="page-head">
+        <h1>Drafts</h1>
+        <div className="actions">
+          <button onClick={() => setShowBulk((v) => !v)}>
+            {showBulk ? 'Hide bulk' : 'Bulk approve / skip'}
+          </button>
+          <button className="primary" disabled={busy} onClick={plan}>Check for new drafts</button>
+        </div>
+      </div>
+
+      {planMsg && <p className="ok">{planMsg}</p>}
+      {flash && <p className="ok" role="status">{flash}</p>}
+      {warnings.map((w) => <p key={w} className="note">! {w}</p>)}
+      {showBulk && <BulkPanel onDone={load} />}
+
+      <div className="tabs" role="tablist">
+        {TABS.map((t) => (
+          <button key={t.key} role="tab" aria-selected={t.key === tab.key}
+            className={t.key === tab.key ? 'tab active' : 'tab'} onClick={() => setTab(t)}>
+            {t.label}{counts[t.key] ? <span className="count">{counts[t.key]}</span> : null}
+          </button>
+        ))}
+      </div>
+
+      {error && <p className="error">{error}</p>}
+      {items === null && !error && <p className="muted">Loading…</p>}
+      {items?.length === 0 && (
+        <p className="muted empty">
+          {tab.key === 'review' ? 'Nothing to review. New drafts appear here a few days before each occasion.'
+            : 'Nothing here.'}
+        </p>
+      )}
+      <div className="stack">
+        {items?.map((item) => <DraftCard key={`${item.id}-${item.status}-${item.body}`} item={item}
+          onChanged={(m) => { setFlash(m ?? null); void load() }} />)}
+      </div>
+    </main>
+  )
+}

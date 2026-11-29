@@ -7,17 +7,22 @@ Locked down because any website open in your browser can send requests to localh
   malicious site pointing its own domain at 127.0.0.1 to read responses).
 - Requests carrying an Origin header from anywhere but this server are rejected, so a
   web page can't trigger approvals, even "blind" ones it can't read the answer to.
+- The web app (/app) logs in once with the token and gets a session cookie instead:
+  HttpOnly (page scripts can't read it), SameSite=Strict (never sent from other sites),
+  random, and kept only in this process's memory, so restarting `crm serve` logs out.
 """
 
 from __future__ import annotations
 
 import re
 import secrets
+import time
 from datetime import date
+from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Security
-from fastapi.responses import JSONResponse
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response, Security
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
@@ -29,6 +34,17 @@ HOST = "127.0.0.1"
 _NOT_FOUND = re.compile(r"^No (contact|holiday|tag|message|written message|occasion) [#']")
 PORT = 8765
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
+WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"  # `npm run build` in web/
+SESSION_COOKIE = "crm_session"
+SESSION_SECONDS = 7 * 24 * 3600
+# The web app only loads its own files and talks only to this server.
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+       "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
+       "frame-ancestors 'none'")
+
+
+class Login(BaseModel):
+    token: str
 
 
 class ContactIn(BaseModel):
@@ -72,6 +88,13 @@ class OccasionEdit(BaseModel):
     label: str | None = None
     lead_days: int | None = None
     template: str | None = None
+
+
+class WriteIn(BaseModel):
+    """A one-off message. send_on defaults to today; label defaults to "Message"."""
+    body: str
+    send_on: date | None = None
+    label: str | None = None
 
 
 class PlanIn(BaseModel):
@@ -134,6 +157,10 @@ class PoolImport(BaseModel):
     text: str
 
 
+class Resolve(BaseModel):
+    outcome: Literal["sent", "failed"]
+
+
 class Choose(BaseModel):
     tag: str
 
@@ -184,7 +211,8 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
            for o in manage.list_occasions(conn, contact_id)]
     occ.sort(key=lambda o: (o["next"] or "9999", o["id"]))
     outbox = conn.execute(
-        """SELECT x.id, x.send_on, x.status, x.source, x.body, x.note, o.label
+        """SELECT x.id, x.send_on, x.status, x.source, x.body, x.note, x.occasion_id,
+                  COALESCE(o.label, x.label) AS label
            FROM outbox x LEFT JOIN occasions o ON o.id = x.occasion_id
            WHERE x.contact_id = ? ORDER BY x.send_on DESC, x.id DESC LIMIT 20""",
         (contact_id,)).fetchall()
@@ -224,9 +252,24 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     token_header = APIKeyHeader(name="X-CRM-Token", auto_error=False,
                                 description="Run `crm api-token` and paste the result")
 
-    def check_token(x_crm_token: str | None = Security(token_header)):
-        if x_crm_token is None or not secrets.compare_digest(x_crm_token, token):
-            raise HTTPException(status_code=401, detail="missing or bad X-CRM-Token")
+    sessions: dict[str, float] = {}  # session id -> expiry (time.time())
+
+    def _session_ok(sid: str | None) -> bool:
+        expiry = sessions.get(sid or "")
+        if expiry is None:
+            return False
+        if expiry < time.time():
+            sessions.pop(sid, None)
+            return False
+        return True
+
+    def check_token(x_crm_token: str | None = Security(token_header),
+                    crm_session: str | None = Cookie(default=None, include_in_schema=False)):
+        if x_crm_token is not None and secrets.compare_digest(x_crm_token, token):
+            return
+        if x_crm_token is None and _session_ok(crm_session):
+            return
+        raise HTTPException(status_code=401, detail="missing or bad X-CRM-Token")
 
     def get_conn():
         conn = db.connect(settings)
@@ -243,9 +286,36 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         status = 404 if _NOT_FOUND.match(str(exc)) else 400
         return JSONResponse({"detail": str(exc)}, status_code=status)
 
+    # ----- web app login -----
+
+    @app.get("/session")
+    def session_state(crm_session: str | None = Cookie(default=None, include_in_schema=False)):
+        return {"logged_in": _session_ok(crm_session)}
+
+    @app.post("/session")
+    def login(payload: Login, response: Response):
+        if not secrets.compare_digest(payload.token.strip(), token):
+            raise HTTPException(status_code=401, detail="That isn't the token. Run crm api-token in Terminal and paste what it prints.")
+        sid = secrets.token_urlsafe(32)
+        sessions[sid] = time.time() + SESSION_SECONDS
+        response.set_cookie(SESSION_COOKIE, sid, max_age=SESSION_SECONDS, httponly=True,
+                            samesite="strict", path="/")
+        return {"logged_in": True}
+
+    @app.delete("/session")
+    def logout(response: Response,
+               crm_session: str | None = Cookie(default=None, include_in_schema=False)):
+        sessions.pop(crm_session or "", None)
+        response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict")
+        return {"logged_in": False}
+
     @app.get("/outbox", dependencies=guarded)
     def outbox(status: str | None = None, conn=Depends(get_conn)):
-        return [dict(r) for r in service.list_outbox(conn, status)]
+        return [{**dict(r), "note": service.show_note(r["note"], r["id"]) if r["note"] else None,
+                 "tag_choices": messages.tag_options(conn, r["id"])
+                 if r["source"] == "tag" and r["status"] in ("draft", "approved", "failed")
+                 else []}
+                for r in service.list_outbox(conn, status)]
 
     @app.post("/outbox/{outbox_id}/approve", dependencies=guarded)
     def approve(outbox_id: int, conn=Depends(get_conn)):
@@ -257,6 +327,27 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     def skip(outbox_id: int, conn=Depends(get_conn)):
         if not service.set_status(conn, outbox_id, "skipped"):
             raise HTTPException(409, "not in a skippable state")
+        return {"ok": True}
+
+    @app.post("/outbox/{outbox_id}/resolve", dependencies=guarded)
+    def resolve(outbox_id: int, payload: Resolve, conn=Depends(get_conn)):
+        """Settle an 'unknown' message after checking Messages yourself."""
+        if not service.resolve_unknown(conn, outbox_id, payload.outcome):
+            raise HTTPException(409, "only unknown messages can be resolved")
+        return {"ok": True}
+
+    @app.post("/outbox/{outbox_id}/send", dependencies=guarded)
+    def send_now(outbox_id: int, conn=Depends(get_conn)):
+        """Send one approved message now (due today, or up to a day late). Same rules as
+        the daily run: CRM_PAUSE refuses, CRM_DRY_RUN only prints, never sent twice."""
+        outcome = service.send_now(conn, settings, outbox_id, date.today())
+        row = service.get_message(conn, outbox_id)
+        return {"outcome": outcome, "status": row["status"], "error": row["error"]}
+
+    @app.post("/outbox/{outbox_id}/unskip", dependencies=guarded)
+    def unskip(outbox_id: int, conn=Depends(get_conn)):
+        if not service.set_status(conn, outbox_id, "draft"):
+            raise HTTPException(409, "only skipped messages can be unskipped")
         return {"ok": True}
 
     @app.patch("/outbox/{outbox_id}", dependencies=guarded)
@@ -338,6 +429,18 @@ def create_app(settings: Settings, token: str) -> FastAPI:
             raise UserError("Removing a contact deletes their sent history too: "
                             "add ?confirm=true")
         return manage.remove_contact(conn, contact_id)
+
+    @app.post("/contacts/{contact_id}/messages", dependencies=guarded, status_code=201)
+    def write(contact_id: int, payload: WriteIn, conn=Depends(get_conn)):
+        today = date.today()
+        new_id = service.write_message(conn, contact_id, payload.body,
+                                       payload.send_on or today, today, payload.label)
+        return next(dict(r) for r in service.list_outbox(conn) if r["id"] == new_id)
+
+    @app.get("/status", dependencies=guarded)
+    def status():
+        """How sending is set up, so the web app can say so."""
+        return {"paused": settings.paused, "dry_run": settings.dry_run}
 
     # ----- occasions -----
 
@@ -511,6 +614,29 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         return {"removed": message_id,
                 "stale_drafts": messages.stale_drafts(conn, row["holiday_id"])}
 
+    # ----- web app (built from web/ with `npm run build`) -----
+
+    @app.get("/", include_in_schema=False)
+    def root():
+        return RedirectResponse("/app/")
+
+    @app.get("/app", include_in_schema=False)
+    @app.get("/app/{path:path}", include_in_schema=False)
+    def web_app(path: str = ""):
+        if not (WEB_DIST / "index.html").exists():
+            return JSONResponse({"detail": "The web app isn't built: cd web && npm install "
+                                           "&& npm run build"}, status_code=404)
+        target = (WEB_DIST / path).resolve()
+        if path and target.is_file() and target.is_relative_to(WEB_DIST.resolve()):
+            file = target
+        else:
+            file = WEB_DIST / "index.html"  # app routes like /app/contacts/4
+        headers = {"Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff",
+                   "Referrer-Policy": "no-referrer"}
+        if file.name == "index.html":
+            headers["Cache-Control"] = "no-store"  # always pick up a new build
+        return FileResponse(file, headers=headers)
+
     return app
 
 
@@ -519,5 +645,8 @@ def serve() -> None:
 
     settings = config.load()
     app = create_app(settings, api_token(settings))
-    print(f"API on http://{HOST}:{PORT}/docs (send X-CRM-Token; `crm api-token` prints it)")
+    print(f"Web app: http://{HOST}:{PORT}/app/   (log in with `crm api-token`)")
+    if not (WEB_DIST / "index.html").exists():
+        print("  not built yet: cd web && npm install && npm run build")
+    print(f"API docs: http://{HOST}:{PORT}/docs")
     uvicorn.run(app, host=HOST, port=PORT)
