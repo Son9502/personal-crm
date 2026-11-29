@@ -171,6 +171,8 @@ def redraft(conn, outbox_id: int, settings: Settings, rng=random, *, reroll: boo
         raise UserError(f"#{outbox_id} is {msg['status']}; only unsent messages can be redrafted")
     occasion = conn.execute(OCCASION_SQL + " WHERE o.id = ?", (msg["occasion_id"],)).fetchone()
     if occasion is None:
+        if msg["occasion_id"] is None and msg["label"]:
+            raise UserError(f"#{outbox_id} is a message you wrote: change it with crm edit")
         raise UserError(f"#{outbox_id}'s occasion was removed")
     avoid = ()
     if reroll:

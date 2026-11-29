@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ApiError, patch, post } from '../api.ts'
-import { friendlyDay } from '../dates.ts'
+import { daysFromToday, friendlyDay } from '../dates.ts'
 import type { OutboxItem } from '../types.ts'
+import SendNowButton from './SendNowButton.tsx'
 
 const SOURCE_HELP: Record<string, string> = {
   personal: 'written for this person',
@@ -12,10 +13,12 @@ const SOURCE_HELP: Record<string, string> = {
 
 interface Props {
   item: OutboxItem
-  onChanged: () => void
+  /** Called after any change, with a message worth showing (e.g. the send result). */
+  onChanged: (message?: string) => void
+  showName?: boolean
 }
 
-export default function DraftCard({ item, onChanged }: Props) {
+export default function DraftCard({ item, onChanged, showName = true }: Props) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(item.body)
   const [busy, setBusy] = useState(false)
@@ -36,6 +39,9 @@ export default function DraftCard({ item, onChanged }: Props) {
   }
 
   const path = `/outbox/${item.id}`
+  const written = item.occasion_id === null && item.label !== null
+  const due = daysFromToday(item.send_on)
+  const canSendNow = item.status === 'approved' && due <= 0 && due >= -1
   const unsent = item.status === 'draft' || item.status === 'approved' || item.status === 'failed'
   const changedText = text.trim() !== item.body.trim()
   // Notes are written for the terminal. Here the tag dropdown does the switching.
@@ -47,9 +53,11 @@ export default function DraftCard({ item, onChanged }: Props) {
     <article className={`card draft status-${item.status}`}>
       <header className="draft-head">
         <div>
-          <strong>{item.name}</strong>
-          {item.kind === 'group' && <span className="badge">group</span>}
-          <span className="muted"> · {item.label ?? 'occasion removed'}</span>
+          {showName && <strong>{item.name}</strong>}
+          {showName && item.kind === 'group' && <span className="badge">group</span>}
+          <span className={showName ? 'muted' : ''}>
+            {showName && ' · '}{item.label ?? 'occasion removed'}
+          </span>
         </div>
         <div className="muted small">
           #{item.id} · {friendlyDay(item.send_on)}
@@ -69,11 +77,13 @@ export default function DraftCard({ item, onChanged }: Props) {
       )}
 
       <div className="meta small">
-        {item.source && (
-          <span className={`badge source-${item.source}`} title={SOURCE_HELP[item.source]}>
-            {item.source}
-          </span>
-        )}
+        {written
+          ? <span className="badge" title="A one-off message you wrote">written</span>
+          : item.source && (
+            <span className={`badge source-${item.source}`} title={SOURCE_HELP[item.source]}>
+              {item.source}
+            </span>
+          )}
         <span className={`badge st-${item.status}`}>{item.status}</span>
         {item.sent_at && <span className="muted">sent {item.sent_at}</span>}
       </div>
@@ -107,8 +117,12 @@ export default function DraftCard({ item, onChanged }: Props) {
               <button className="primary" disabled={busy}
                 onClick={() => run(() => post(`${path}/approve`))}>Retry</button>
             )}
+            {canSendNow && (
+              <SendNowButton outboxId={item.id} name={item.name} body={item.body}
+                onDone={onChanged} />
+            )}
             {unsent && <button disabled={busy} onClick={() => setEditing(true)}>Edit</button>}
-            {unsent && item.label && (
+            {unsent && item.occasion_id !== null && (
               <button disabled={busy} title="Write it again from its message source"
                 onClick={() => run(() => post(`${path}/redraft`))}>Redraft</button>
             )}

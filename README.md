@@ -100,6 +100,12 @@ crm approve 4 5 6            # nothing sends until approved
 crm approve --holiday Christmas --source pool   # in bulk: shows them, asks first
 crm skip --holiday Halloween --tag coworkers     # bulk skip works the same way
 crm send-due                 # sends approved messages whose date has arrived
+
+# a one-off message, not for an occasion (still needs approval)
+crm write 4 "Congrats on the new job!"            # draft for today; prints its id
+crm write 4 "Good luck tomorrow" --on 2026-12-03 --label Interview
+crm approve 12
+crm send-now 12              # send it now instead of at the next run
 crm send-test                # really texts you (CRM_MY_HANDLE) to check Messages works
 
 # when sending goes wrong
@@ -192,8 +198,14 @@ days or until `crm serve` restarts. So far it has:
 - **Drafts:** tabs for To review, Approved, Needs attention (failed / unknown), Sent and
   Skipped. Each draft can be approved, edited, redrafted, rerolled (pool), switched to
   another tag's message, skipped or unskipped; an unknown send can be marked sent or not.
+  Approved messages due today have **Send now**.
 - **Bulk approve / skip** by holiday, tag and source, always with a preview first.
 - **Check for new drafts** (the same as `crm plan`).
+- **Contacts:** search, filter by tag, sort by last in touch, add a contact.
+- **A contact's page:** edit their details and tags, add, edit and remove occasions, see
+  what's waiting to send and their history, and **Write a message**: save it as a draft,
+  approve it for a later date, or send it now. Every send shows the exact text and asks
+  first, and the top bar says when sending is paused or in dry run.
 
 Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
 http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.
@@ -207,10 +219,11 @@ an unknown id or name.
 
 | Area | Endpoints |
 |---|---|
-| Outbox | `GET /outbox` (with `tag_choices` and notes), `PATCH /outbox/{id}`, `POST /outbox/{id}/approve` · `skip` · `unskip` · `redraft` · `reroll` · `choose` · `resolve`, `POST /outbox/bulk` (`preview: true` lists without changing) |
+| Outbox | `GET /outbox` (with `tag_choices` and notes), `PATCH /outbox/{id}`, `POST /outbox/{id}/approve` · `skip` · `unskip` · `redraft` · `reroll` · `choose` · `resolve` · `send` (approved and due: sends now), `POST /outbox/bulk` (`preview: true` lists without changing), `GET /status` (paused, dry run) |
 | Web login | `GET` / `POST` / `DELETE /session` (the web app's cookie; scripts use the header) |
 | Contacts | `GET /contacts` (with tags), `GET /contacts/stale`, `GET /contacts/{id}` (tags, occasions with next dates, last contact, recent messages), `POST /contacts` (can take `tags`, `nickname`, `wants_personal`), `PATCH /contacts/{id}` (`tags` replaces the list), `DELETE /contacts/{id}?confirm=true` |
 | Occasions | `GET /occasions` (`?contact_id=`), `GET` / `PATCH` / `DELETE /occasions/{id}`, `POST /contacts/{id}/occasions` (`{"kind": "holiday", "holiday": "Christmas"}` or `{"kind": "birthday", "date": "MM-DD"}`) |
+| One-off messages | `POST /contacts/{id}/messages` (`{"body": "...", "send_on": "YYYY-MM-DD", "label": "..."}`; a draft) |
 | Planning | `POST /plan` (optional `{"today": "YYYY-MM-DD"}`): the new drafts and holiday warnings |
 | Holidays | `GET /holidays`, `GET /holidays/{name or id}`, `POST /holidays`, `PATCH` / `DELETE /holidays/{name or id}`, `POST /holidays/{h}/tags`, `DELETE /holidays/{h}/tags/{tag}`, `POST /holidays/{h}/exclusions`, `DELETE /holidays/{h}/exclusions/{contact id}` |
 | Tags | `GET /tags`, `GET` / `POST /tags/{tag}/contacts`, `DELETE /tags/{tag}/contacts/{contact id}`, `PATCH` / `DELETE /tags/{tag}` |

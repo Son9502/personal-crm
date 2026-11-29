@@ -90,6 +90,13 @@ class OccasionEdit(BaseModel):
     template: str | None = None
 
 
+class WriteIn(BaseModel):
+    """A one-off message. send_on defaults to today; label defaults to "Message"."""
+    body: str
+    send_on: date | None = None
+    label: str | None = None
+
+
 class PlanIn(BaseModel):
     today: date | None = None
 
@@ -204,7 +211,8 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
            for o in manage.list_occasions(conn, contact_id)]
     occ.sort(key=lambda o: (o["next"] or "9999", o["id"]))
     outbox = conn.execute(
-        """SELECT x.id, x.send_on, x.status, x.source, x.body, x.note, o.label
+        """SELECT x.id, x.send_on, x.status, x.source, x.body, x.note, x.occasion_id,
+                  COALESCE(o.label, x.label) AS label
            FROM outbox x LEFT JOIN occasions o ON o.id = x.occasion_id
            WHERE x.contact_id = ? ORDER BY x.send_on DESC, x.id DESC LIMIT 20""",
         (contact_id,)).fetchall()
@@ -328,6 +336,14 @@ def create_app(settings: Settings, token: str) -> FastAPI:
             raise HTTPException(409, "only unknown messages can be resolved")
         return {"ok": True}
 
+    @app.post("/outbox/{outbox_id}/send", dependencies=guarded)
+    def send_now(outbox_id: int, conn=Depends(get_conn)):
+        """Send one approved message now (due today, or up to a day late). Same rules as
+        the daily run: CRM_PAUSE refuses, CRM_DRY_RUN only prints, never sent twice."""
+        outcome = service.send_now(conn, settings, outbox_id, date.today())
+        row = service.get_message(conn, outbox_id)
+        return {"outcome": outcome, "status": row["status"], "error": row["error"]}
+
     @app.post("/outbox/{outbox_id}/unskip", dependencies=guarded)
     def unskip(outbox_id: int, conn=Depends(get_conn)):
         if not service.set_status(conn, outbox_id, "draft"):
@@ -413,6 +429,18 @@ def create_app(settings: Settings, token: str) -> FastAPI:
             raise UserError("Removing a contact deletes their sent history too: "
                             "add ?confirm=true")
         return manage.remove_contact(conn, contact_id)
+
+    @app.post("/contacts/{contact_id}/messages", dependencies=guarded, status_code=201)
+    def write(contact_id: int, payload: WriteIn, conn=Depends(get_conn)):
+        today = date.today()
+        new_id = service.write_message(conn, contact_id, payload.body,
+                                       payload.send_on or today, today, payload.label)
+        return next(dict(r) for r in service.list_outbox(conn) if r["id"] == new_id)
+
+    @app.get("/status", dependencies=guarded)
+    def status():
+        """How sending is set up, so the web app can say so."""
+        return {"paused": settings.paused, "dry_run": settings.dry_run}
 
     # ----- occasions -----
 

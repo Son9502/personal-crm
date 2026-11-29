@@ -123,7 +123,7 @@ def export_all(conn, out_dir: Path) -> dict[str, int]:
         ([x["id"], x["name"], x["handle"], x["label"], x["send_on"], x["status"], x["source"],
           x["body"], x["error"], x["sent_at"]]
          for x in conn.execute(
-             """SELECT x.*, c.name, c.handle, o.label FROM outbox x
+             """SELECT x.*, c.name, c.handle, COALESCE(o.label, x.label) AS label FROM outbox x
                 JOIN contacts c ON c.id = x.contact_id
                 LEFT JOIN occasions o ON o.id = x.occasion_id ORDER BY x.send_on, x.id""")),
     )

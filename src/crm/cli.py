@@ -18,8 +18,8 @@ _RAW = argparse.RawDescriptionHelpFormatter
 _GROUPS = [
     ("Setup", ["init", "import", "export", "chats"]),
     ("People and dates", ["contact", "tag", "occasion", "holiday", "stale", "sync-stats"]),
-    ("Messages", ["message", "plan", "outbox", "edit", "redraft", "reroll", "approve", "skip",
-                  "unskip", "send-due"]),
+    ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
+                  "skip", "unskip", "send-due", "send-now"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
     ("Automation and API", ["run-daily", "serve", "api-token"]),
 ]
@@ -440,6 +440,21 @@ def build_parser() -> argparse.ArgumentParser:
              "Approve them again to send.", ["crm unskip 4", "crm unskip 4 5"])
     us.add_argument("id", type=int, help="message id (from crm outbox)")
     us.add_argument("more_ids", type=int, nargs="*", metavar="id", help="more ids")
+    wr = top("write", "write a one-off message to someone (not for an occasion)",
+             "It starts as a draft like any other: approve it, and it goes out on its date "
+             "with the next send (the daily run, crm send-due, or crm send-now). The text is "
+             "sent as written; placeholders like {first} aren't filled in.",
+             ["crm write 4 \"Congrats on the new job!\"",
+              "crm write 4 \"Good luck tomorrow\" --on 2026-12-03 --label \"Interview\""])
+    wr.add_argument("contact_id", type=int, help="contact id (from crm contact list)")
+    wr.add_argument("text", help="the message")
+    wr.add_argument("--on", metavar="YYYY-MM-DD", help="send date (default today)")
+    wr.add_argument("--label", help='what it\'s for, shown in the outbox (default "Message")')
+    sn = top("send-now", "send one approved message now instead of at the next run",
+             "Only for messages due today (or yesterday). Follows CRM_PAUSE and CRM_DRY_RUN "
+             "like every send, and never sends a message twice.",
+             ["crm send-now 12"])
+    sn.add_argument("id", type=int, help="message id (from crm outbox)")
     top("send-due", "send approved messages whose date is today (or yesterday)",
         "Messages more than a day late are marked failed instead of sent. At most "
         "CRM_MAX_SENDS (default 25) go out per run; the rest wait for the next run. "
@@ -584,6 +599,24 @@ def _dispatch(args, conn, settings, today) -> int:
     elif args.cmd == "edit":
         ok = service.edit_body(conn, args.id, args.body)
         print(f"#{args.id}: {'updated, re-approve to send' if ok else 'not editable'}")
+    elif args.cmd == "write":
+        try:
+            when = date.fromisoformat(args.on) if args.on else today
+        except ValueError:
+            raise manage.UserError(f"Bad date {args.on!r}: use YYYY-MM-DD") from None
+        new_id = service.write_message(conn, args.contact_id, args.text, when, today, args.label)
+        name = manage.get_contact(conn, args.contact_id)["name"]
+        print(f"Draft #{new_id} for {name} on {when}. Approve it with crm approve {new_id}; "
+              f"it goes out with the next send, or now with crm send-now {new_id}")
+    elif args.cmd == "send-now":
+        outcome = service.send_now(conn, settings, args.id, today)
+        print({"sent": f"#{args.id}: sent",
+               "dry run": f"#{args.id}: dry run (CRM_DRY_RUN=1), only printed; still approved",
+               "unknown": f"#{args.id}: unknown, the send timed out. Check Messages, then "
+                          f"crm resolve {args.id} sent|failed",
+               "failed": f"#{args.id}: failed: {service.get_message(conn, args.id)['error']}",
+               }[outcome])
+        return 0 if outcome in ("sent", "dry run") else 1
     elif args.cmd == "send-due":
         print(service.send_due(conn, settings, today).summary(settings.dry_run))
     elif args.cmd == "sync-stats":

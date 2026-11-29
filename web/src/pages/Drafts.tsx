@@ -18,6 +18,7 @@ export default function Drafts() {
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [error, setError] = useState<string | null>(null)
   const [planMsg, setPlanMsg] = useState<string | null>(null)
+  const [flash, setFlash] = useState<string | null>(null)
   const [warnings, setWarnings] = useState<string[]>([])
   const [showBulk, setShowBulk] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -72,6 +73,7 @@ export default function Drafts() {
       </div>
 
       {planMsg && <p className="ok">{planMsg}</p>}
+      {flash && <p className="ok" role="status">{flash}</p>}
       {warnings.map((w) => <p key={w} className="note">! {w}</p>)}
       {showBulk && <BulkPanel onDone={load} />}
 
@@ -93,7 +95,8 @@ export default function Drafts() {
         </p>
       )}
       <div className="stack">
-        {items?.map((item) => <DraftCard key={`${item.id}-${item.status}-${item.body}`} item={item} onChanged={load} />)}
+        {items?.map((item) => <DraftCard key={`${item.id}-${item.status}-${item.body}`} item={item}
+          onChanged={(m) => { setFlash(m ?? null); void load() }} />)}
       </div>
     </main>
   )

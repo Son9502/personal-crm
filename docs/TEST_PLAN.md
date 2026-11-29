@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (301 tests)
+### What they cover (322 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -48,6 +48,7 @@ skipped where it isn't installed, such as in CI.
 | API for v1 features | `test_api_v1.py` | 7 | Every new route needs the token; holidays list/add/edit (by name and id)/rename/delete; **CLI error messages come through, 404 for unknown names and ids, 400 for bad input**; tag, assign, exclude, include, show, rename, delete; contacts include tags; written messages add/edit/delete return the drafts to redraft; redraft, pool import, reroll, choose; **bulk preview changes nothing**, then applies and leaves flagged drafts out. |
 | API for the web app (v2) | `test_api_v2.py` | 11 | Every new route needs the token; **add a contact with tags, nickname and wants-personal, and the tags' holidays arrive**; a bad tag name adds nobody; duplicate handle 400; edit fields and **replace the whole tag list**, empty edit 400; unknown contact 404 on every route; **removing a contact needs `confirm=true`**; occasions add (birthday with year, holiday by name), list with real `next` dates, edit (holiday date refused), delete; mixed fields refused; **removing a tag-given occasion excludes the person**; `POST /plan` drafts once and the contact page shows the draft. |
 | Web app | `test_web.py` | 18 | **Login sets a random HttpOnly, SameSite=Strict cookie (never the token itself)**; wrong token sets nothing; cookie works like the token; a wrong header isn't rescued by the cookie; made-up, logged-out and expired sessions refused; **sessions don't survive a restart**; login from another site rejected; `/` goes to `/app/`; app pages get `index.html` with CSP, `nosniff`, `no-store`; built files served; **files outside the build never served**; app loads without a token but data doesn't; unbuilt app says how to build; app routes stay out of `/docs`; outbox has contact id, filled-in notes and tag choices (none once skipped); unskip and resolve only from the right states. |
+| One-off messages and Send now | `test_one_off.py` | 19 | `write` makes a draft with no occasion (label, source personal, trimmed text); later date and custom label; empty text, past date and unknown contact refused; can't be redrafted but can be edited; `plan` leaves them alone; the daily send sends them; export shows the label. **Send now**: sends one; **never twice** (and the daily run then sends nothing); needs approval; **respects pause**; dry run only prints and stays approved; won't send early or more than a day late; failure and timeout recorded (timeout stays unknown); **claims the message before sending, so a second sender finds nothing**. API write/send/status; CLI `write` and `send-now`. |
 | Daily run | `test_run_daily.py` | 4 | Each run starts with a dated header (dry run / live, paused); **a missing or unreadable chat.db is skipped, not fatal** (e.g. no Full Disk Access); the digest is texted to `CRM_MY_HANDLE`; paused runs text nothing; no digest when there's nothing new. |
 | Contacts and occasions | `test_manage.py` | 26 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive; **nicknames** fill `{first}` (two-word nicknames, groups too), clear with `""`, CSV column (blank clears, missing keeps). |
 | Local API | `test_api.py` | 9 | Token required (missing / wrong -> 401); right token works; approve through the API; **DNS-rebinding Host rejected**; **cross-origin request rejected before it changes anything**; same-origin allowed; token from `CRM_API_TOKEN` or else the Keychain. |
@@ -81,6 +82,7 @@ These depend on the real Mac and are covered by the manual tests below:
 | M9 | Bulk approval | No |
 | M10 | v2 API: contacts, occasions, plan | No |
 | M11 | Web app: login and drafts | No |
+| M12 | Web app: contacts and one-off messages | **Yes, to you** |
 
 ### M1. Setup and encryption
 
@@ -378,6 +380,29 @@ and `crmweb2`.
 | 11.16 | `crm outbox --status draft` in Terminal | Matches what the web app shows | |
 | 11.17 | **Log out**, then reload | Back to the login | |
 | 11.18 | Clean up: `crm skip --tag crmweb1 --yes`, `crm tag delete crmweb1`, `crm tag delete crmweb2`, remove both contacts (`crm contact remove <id> --yes`), `crm message list --holiday Christmas`, then `crm message remove <id>` for the two test messages. Remove `CRM_PAUSE=1` from `.env` | Test data gone; sending back on | |
+
+### M12. Web app: contacts and one-off messages
+
+About 15 minutes. **12.9 really texts you** (to `CRM_MY_HANDLE`), so make sure that's
+your own number and that `CRM_PAUSE` is not set for that step. Uses one throwaway
+contact that is you.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 12.1 | `crm init` (applies migration 0007), rebuild the app (`cd web && npm run build && cd ..`), restart `crm serve`, open http://127.0.0.1:8765/app/ | `crm init` makes a backup and says v7; the top bar has **Drafts** and **Contacts**, plus a `Dry run` or `Sending paused` pill if either is on | |
+| 12.2 | **Contacts** | Everyone, with tags, occasion counts and last in touch | |
+| 12.3 | Type part of a name in Search; pick a Tag; Sort by Last in touch | The list narrows; most recently in touch first | |
+| 12.4 | **Add contact**: name `Me Test`, your own number (as in `CRM_MY_HANDLE`), tags `crmme` | Opens Me Test's page with the tag | |
+| 12.5 | **Edit**: nickname `Me`, Save | Page shows “Me”; the composer placeholder says `Hey Me…` | |
+| 12.6 | **Add occasion**: Custom, date 2 days from today (MM-DD), label `Test day`, Add | Listed with “next … in 2 days” | |
+| 12.7 | That occasion → **Edit**, Days ahead `5`, Save; then **Remove** and confirm | `drafted 5 day(s) ahead`; then removed | |
+| 12.8 | Write a message: `M12 draft test`, **Save as draft** | `Saved as draft #…`; it appears under Waiting to send with a `written` badge and no Redraft button | |
+| 12.9 | Write `M12 send test from the web app`, **Send now…**, check the confirm text, OK | `Sent.` (or `Dry run…` if dry run is on); your phone gets the text | |
+| 12.10 | Write `M12 later test`, set Send on to a date next week, **Approve for …** | `Approved #…: it goes out on … with the morning run`; under Waiting to send as approved, with no Send now button | |
+| 12.11 | **Drafts** → Approved tab | The later test is there with a `written` badge | |
+| 12.12 | In Terminal: `crm write <Me Test id> "M12 CLI test"`, `crm approve <id>`, `crm send-now <id>` | `#…: sent`; your phone gets it | |
+| 12.13 | In `.env` set `CRM_PAUSE=1`, restart `crm serve`, reload Me Test's page | `Sending paused` pill; Send now buttons are disabled with a note | |
+| 12.14 | Clean up: remove `CRM_PAUSE=1` and restart `crm serve`; on Me Test's page **Remove** and confirm; `crm tag delete crmme` | Back on Contacts without Me Test | |
 
 ---
 

@@ -1,0 +1,107 @@
+import { useState, type FormEvent } from 'react'
+import { post } from '../api.ts'
+import { todayIso } from '../dates.ts'
+import { useSendStatus } from '../status.ts'
+import type { OutboxItem, SendResult } from '../types.ts'
+import { useAction } from '../useAction.ts'
+import { describeSend } from '../format.ts'
+
+interface Props {
+  contactId: number
+  /** Full name: shown when confirming who gets it. */
+  name: string
+  /** What you call them, for the placeholder. */
+  callName: string
+  onDone: (message: string) => void
+}
+
+/** Write a one-off message: save it as a draft, approve it for a later date, or send it
+ *  now (after confirming the exact text). Nothing is sent without that confirmation. */
+export default function Composer({ contactId, name, callName, onDone }: Props) {
+  const { paused, dry_run } = useSendStatus()
+  const { run, busy, error } = useAction()
+  const [body, setBody] = useState('')
+  const [sendOn, setSendOn] = useState(todayIso())
+  const [label, setLabel] = useState('')
+  const today = sendOn === todayIso()
+
+  async function create(): Promise<OutboxItem> {
+    return post<OutboxItem>(`/contacts/${contactId}/messages`,
+      { body, send_on: sendOn, label: label || null })
+  }
+
+  function reset() {
+    setBody('')
+    setLabel('')
+    setSendOn(todayIso())
+  }
+
+  async function saveDraft(e: FormEvent) {
+    e.preventDefault()
+    const made = await run(create)
+    if (made) {
+      reset()
+      onDone(`Saved as draft #${made.id}. Approve it when you're ready.`)
+    }
+  }
+
+  async function approveForLater() {
+    const done = await run(async () => {
+      const made = await create()
+      await post(`/outbox/${made.id}/approve`)
+      return made
+    })
+    if (done) {
+      reset()
+      onDone(`Approved #${done.id}: it goes out on ${done.send_on} with the morning run.`)
+    }
+  }
+
+  async function sendNow() {
+    if (!window.confirm(`Send this to ${name} now?\n\n${body.trim()}`)) return
+    const result = await run(async () => {
+      const made = await create()
+      await post(`/outbox/${made.id}/approve`)
+      return post<SendResult>(`/outbox/${made.id}/send`)
+    })
+    if (result) {
+      reset()
+      onDone(describeSend(result))
+    }
+  }
+
+  return (
+    <form className="card stack" onSubmit={saveDraft}>
+      <h2>Write a message</h2>
+      <textarea aria-label={`Message to ${name}`} rows={3} value={body} disabled={busy}
+        onChange={(e) => setBody(e.target.value)} placeholder={`Hey ${callName}…`} />
+      <div className="filters">
+        <div className="field">
+          <label htmlFor="write-on">Send on</label>
+          <input id="write-on" type="date" min={todayIso()} value={sendOn} disabled={busy}
+            onChange={(e) => setSendOn(e.target.value)} />
+        </div>
+        <div className="field grow">
+          <label htmlFor="write-label">What it's for (optional)</label>
+          <input id="write-label" value={label} disabled={busy} onChange={(e) => setLabel(e.target.value)}
+            placeholder="Message" />
+        </div>
+      </div>
+      {paused && <p className="note">Sending is paused (CRM_PAUSE=1), so Send now is off.</p>}
+      {dry_run && !paused && (
+        <p className="note">Dry run (CRM_DRY_RUN=1): Send now only prints the message.</p>
+      )}
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        <button disabled={busy || !body.trim()}>Save as draft</button>
+        {today ? (
+          <button type="button" className="primary" disabled={busy || !body.trim() || paused}
+            onClick={sendNow}>Send now…</button>
+        ) : (
+          <button type="button" className="primary" disabled={busy || !body.trim() || !sendOn}
+            onClick={approveForLater}>Approve for {sendOn}</button>
+        )}
+      </div>
+    </form>
+  )
+}
