@@ -1,0 +1,153 @@
+import { useState } from 'react'
+import { ApiError, patch, post } from '../api.ts'
+import { friendlyDay } from '../dates.ts'
+import type { OutboxItem } from '../types.ts'
+
+const SOURCE_HELP: Record<string, string> = {
+  personal: 'written for this person',
+  tag: 'written for one of their tags',
+  pool: 'picked from the holiday pool',
+  default: 'default template',
+}
+
+interface Props {
+  item: OutboxItem
+  onChanged: () => void
+}
+
+export default function DraftCard({ item, onChanged }: Props) {
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState(item.body)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true)
+    setError(null)
+    try {
+      await action()
+      setEditing(false)
+      onChanged()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const path = `/outbox/${item.id}`
+  const unsent = item.status === 'draft' || item.status === 'approved' || item.status === 'failed'
+  const changedText = text.trim() !== item.body.trim()
+  // Notes are written for the terminal. Here the tag dropdown does the switching.
+  const note = item.note && item.tag_choices.length > 1
+    ? item.note.replace(/\s*To switch: crm message choose \S+ <tag>/, ' Pick another with “Use tag…”.')
+    : item.note
+
+  return (
+    <article className={`card draft status-${item.status}`}>
+      <header className="draft-head">
+        <div>
+          <strong>{item.name}</strong>
+          {item.kind === 'group' && <span className="badge">group</span>}
+          <span className="muted"> · {item.label ?? 'occasion removed'}</span>
+        </div>
+        <div className="muted small">
+          #{item.id} · {friendlyDay(item.send_on)}
+        </div>
+      </header>
+
+      {editing ? (
+        <div className="stack">
+          <textarea value={text} rows={Math.max(3, text.split('\n').length + 1)}
+            onChange={(e) => setText(e.target.value)} autoFocus />
+          {item.status === 'approved' && (
+            <p className="muted small">Saving sends it back to draft so you approve the new text.</p>
+          )}
+        </div>
+      ) : (
+        <p className="body">{item.body}</p>
+      )}
+
+      <div className="meta small">
+        {item.source && (
+          <span className={`badge source-${item.source}`} title={SOURCE_HELP[item.source]}>
+            {item.source}
+          </span>
+        )}
+        <span className={`badge st-${item.status}`}>{item.status}</span>
+        {item.sent_at && <span className="muted">sent {item.sent_at}</span>}
+      </div>
+
+      {note && unsent && <p className="note">⚑ {note}</p>}
+      {item.error && <p className="error small">{item.error}</p>}
+      {item.status === 'unknown' && (
+        <p className="note">
+          The send timed out, so it may or may not have gone out. Check Messages, then say
+          what happened. It is never re-sent on its own.
+        </p>
+      )}
+      {error && <p className="error">{error}</p>}
+
+      <div className="actions">
+        {editing ? (
+          <>
+            <button className="primary" disabled={busy || !text.trim() || !changedText}
+              onClick={() => run(() => patch(path, { body: text }))}>Save</button>
+            <button disabled={busy} onClick={() => { setEditing(false); setText(item.body) }}>
+              Cancel
+            </button>
+          </>
+        ) : (
+          <>
+            {item.status === 'draft' && (
+              <button className="primary" disabled={busy}
+                onClick={() => run(() => post(`${path}/approve`))}>Approve</button>
+            )}
+            {item.status === 'failed' && (
+              <button className="primary" disabled={busy}
+                onClick={() => run(() => post(`${path}/approve`))}>Retry</button>
+            )}
+            {unsent && <button disabled={busy} onClick={() => setEditing(true)}>Edit</button>}
+            {unsent && item.label && (
+              <button disabled={busy} title="Write it again from its message source"
+                onClick={() => run(() => post(`${path}/redraft`))}>Redraft</button>
+            )}
+            {unsent && item.source === 'pool' && (
+              <button disabled={busy} title="Pick a different message from the pool"
+                onClick={() => run(() => post(`${path}/reroll`))}>Reroll</button>
+            )}
+            {unsent && item.tag_choices.length > 1 && (
+              <select disabled={busy} value="" aria-label="Use another tag's message"
+                onChange={(e) => e.target.value &&
+                  run(() => post(`${path}/choose`, { tag: e.target.value }))}>
+                <option value="">Use tag…</option>
+                {item.tag_choices.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            )}
+            {unsent && (
+              <button className="danger-quiet" disabled={busy}
+                onClick={() => run(() => post(`${path}/skip`))}>Skip</button>
+            )}
+            {item.status === 'skipped' && (
+              <button disabled={busy} onClick={() => run(() => post(`${path}/unskip`))}>
+                Unskip
+              </button>
+            )}
+            {item.status === 'unknown' && (
+              <>
+                <button disabled={busy}
+                  onClick={() => run(() => post(`${path}/resolve`, { outcome: 'sent' }))}>
+                  It was sent
+                </button>
+                <button disabled={busy}
+                  onClick={() => run(() => post(`${path}/resolve`, { outcome: 'failed' }))}>
+                  It wasn't sent
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </article>
+  )
+}

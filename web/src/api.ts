@@ -1,0 +1,44 @@
+// Every call goes to the same server that serves the app, with the session cookie.
+// A 401 means the session ended (e.g. `crm serve` restarted): the app shows the login.
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+let onUnauthorized: () => void = () => {}
+export function setUnauthorizedHandler(handler: () => void) {
+  onUnauthorized = handler
+}
+
+function detail(body: unknown, status: number): string {
+  const d = (body as { detail?: unknown } | null)?.detail
+  if (typeof d === 'string') return d
+  if (Array.isArray(d)) {
+    return d.map((e) => `${(e.loc ?? []).slice(1).join('.')}: ${e.msg}`).join('; ')
+  }
+  return `Request failed (${status})`
+}
+
+export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const data = res.status === 204 ? null : await res.json().catch(() => null)
+  if (!res.ok) {
+    if (res.status === 401 && path !== '/session') onUnauthorized()
+    throw new ApiError(res.status, detail(data, res.status))
+  }
+  return data as T
+}
+
+export const get = <T,>(path: string) => api<T>('GET', path)
+export const post = <T,>(path: string, body?: unknown) => api<T>('POST', path, body ?? {})
+export const patch = <T,>(path: string, body: unknown) => api<T>('PATCH', path, body)
+export const del = <T,>(path: string) => api<T>('DELETE', path)

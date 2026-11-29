@@ -319,6 +319,21 @@ def list_messages(conn, *, holiday: str | None = None, contact_id: int | None = 
     return conn.execute(sql + order + "c.name, t.name, m.year, m.id", params).fetchall()
 
 
+def tag_options(conn, outbox_id: int) -> list[str]:
+    """The tags `choose` would accept for this draft: the contact's tags that have a
+    message for its holiday and year, alphabetically."""
+    return [r[0] for r in conn.execute(
+        """SELECT DISTINCT t.name FROM outbox x
+           JOIN occasions o ON o.id = x.occasion_id
+           JOIN contact_tags ct ON ct.contact_id = x.contact_id
+           JOIN tags t ON t.id = ct.tag_id
+           JOIN messages m ON m.scope = 'tag' AND m.tag_id = t.id AND m.holiday_id = o.holiday_id
+                          AND (m.year IS NULL OR m.year = CAST(substr(x.send_on, 1, 4) AS INTEGER))
+           WHERE x.id = ? ORDER BY t.name COLLATE NOCASE""",
+        (outbox_id,),
+    )]
+
+
 def choose(conn, outbox_id: int, tag_name: str, settings: Settings) -> str:
     """Use this tag's message for an unsent draft, and remember the choice for this
     person and holiday in future years. Returns the new text."""

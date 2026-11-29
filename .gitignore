@@ -18,6 +18,10 @@ __pycache__/
 build/
 dist/
 
+# --- Web app (web/) ---
+node_modules/
+web/dist/
+
 # --- Editors / OS ---
 .DS_Store
 .vscode/*.log

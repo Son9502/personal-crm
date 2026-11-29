@@ -114,7 +114,7 @@ def plan_drafts(conn, settings: Settings, today: date, rng=random) -> list[int]:
 
 def list_outbox(conn, status: str | None = None):
     sql = """SELECT x.id, x.send_on, x.status, x.body, x.error, x.attempted_at, x.sent_at,
-                    x.source, x.note, c.name, c.kind, o.label
+                    x.source, x.note, x.contact_id, c.name, c.kind, o.label, o.holiday_id
              FROM outbox x
              JOIN contacts c ON c.id = x.contact_id
              LEFT JOIN occasions o ON o.id = x.occasion_id"""

@@ -165,8 +165,38 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
 - **API is localhost-only and always needs `X-CRM-Token`** (random, kept in the Keychain;
   `crm api-token` prints it). Requests from other websites (`Origin`) or via DNS rebinding
   (`Host`) are rejected.
+- **Web app login** swaps the token for a random session cookie that page scripts can't
+  read (HttpOnly), that other sites never send (SameSite=Strict), and that lives only in
+  the `crm serve` process. The app's pages may only load their own files and talk only to
+  this server (Content-Security-Policy), and can't be framed by another site.
 - **LLM is opt-in and local** (Ollama). Only first name, occasion and notes are sent.
 - **Backups:** see below. Turn on FileVault.
+
+## Web app
+
+A browser screen for the drafts, served by `crm serve` at **http://127.0.0.1:8765/app/**.
+React + TypeScript, built with Vite into `web/dist/` (not committed). Build it once, and
+again after pulling changes to `web/`:
+
+```bash
+cd web
+npm install        # first time, or when package.json changes
+npm run build
+cd ..
+crm serve          # restart it if it was already running
+```
+
+Open http://127.0.0.1:8765/app/, paste `crm api-token` once, and you stay logged in for 7
+days or until `crm serve` restarts. So far it has:
+
+- **Drafts:** tabs for To review, Approved, Needs attention (failed / unknown), Sent and
+  Skipped. Each draft can be approved, edited, redrafted, rerolled (pool), switched to
+  another tag's message, skipped or unskipped; an unknown send can be marked sent or not.
+- **Bulk approve / skip** by holiday, tag and source, always with a preview first.
+- **Check for new drafts** (the same as `crm plan`).
+
+Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
+http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.
 
 ## Local API
 
@@ -177,7 +207,8 @@ an unknown id or name.
 
 | Area | Endpoints |
 |---|---|
-| Outbox | `GET /outbox`, `PATCH /outbox/{id}`, `POST /outbox/{id}/approve` · `skip` · `redraft` · `reroll` · `choose`, `POST /outbox/bulk` (`preview: true` lists without changing) |
+| Outbox | `GET /outbox` (with `tag_choices` and notes), `PATCH /outbox/{id}`, `POST /outbox/{id}/approve` · `skip` · `unskip` · `redraft` · `reroll` · `choose` · `resolve`, `POST /outbox/bulk` (`preview: true` lists without changing) |
+| Web login | `GET` / `POST` / `DELETE /session` (the web app's cookie; scripts use the header) |
 | Contacts | `GET /contacts` (with tags), `GET /contacts/stale`, `GET /contacts/{id}` (tags, occasions with next dates, last contact, recent messages), `POST /contacts` (can take `tags`, `nickname`, `wants_personal`), `PATCH /contacts/{id}` (`tags` replaces the list), `DELETE /contacts/{id}?confirm=true` |
 | Occasions | `GET /occasions` (`?contact_id=`), `GET` / `PATCH` / `DELETE /occasions/{id}`, `POST /contacts/{id}/occasions` (`{"kind": "holiday", "holiday": "Christmas"}` or `{"kind": "birthday", "date": "MM-DD"}`) |
 | Planning | `POST /plan` (optional `{"today": "YYYY-MM-DD"}`): the new drafts and holiday warnings |
@@ -236,7 +267,8 @@ import of them to be built.
 ## Development
 
 ```bash
-pytest           # uses a temp, unencrypted DB and dry-run sending
+pytest                       # uses a temp, unencrypted DB and dry-run sending
+cd web && npm run lint && npm run build   # web app: lint, type-check, build
 ```
 
 What the automated tests cover, and the manual tests to run on a real Mac:
