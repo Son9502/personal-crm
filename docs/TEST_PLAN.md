@@ -337,14 +337,14 @@ Every step is **Try it out → Execute** in `/docs`.
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 10.1 | `POST /holidays/{key}/tags` with key `Halloween` and `{"tags": ["crmweb"]}` | `Halloween` given to 0 contacts | |
+| 10.1 | `POST /holidays/{key}/tags` with key `Halloween` and `{"tags": ["crmweb"]}` | `{"holiday": "Halloween", "added": 0, …}` (nobody has the tag yet) | |
 | 10.2 | `POST /contacts` with `{"name": "Web Test", "handle": "+12065550181", "nickname": "Webby", "wants_personal": true, "tags": ["crmweb"]}` | 201; `tags: ["crmweb"]`, `wants_personal: 1`, and a Halloween occasion with `source: "tag"` and a `next` date. Note the `id` | |
 | 10.3 | `POST /contacts` again with the same body | 400, `+12065550181 already belongs to Web Test (#…)` | |
 | 10.4 | `POST /contacts/{id}/occasions` with `{"kind": "birthday", "date": "12-10"}` | 201, `date: "12-10"`, `next` this or next December 10. Note its `id` | |
 | 10.5 | Same with `{"kind": "holiday", "holiday": "Christmas", "date": "12-25"}` | 400, holiday dates come from the holiday | |
 | 10.6 | `PATCH /occasions/{birthday id}` with `{"date": "12-11", "lead_days": 5}` | `date: "12-11"`, `lead_days: 5` | |
 | 10.7 | `PATCH /contacts/{id}` with `{"nickname": "", "tags": []}` | `nickname: null`, `tags: []`, and the Halloween occasion is gone (the tag no longer gives it) | |
-| 10.8 | `POST /plan` with `{"today": "<2 days before the birthday's next date>"}` | `created` has one Birthday draft for Web Test, with a wants-personal note | |
+| 10.8 | `POST /plan` with `{"today": "<2 days before the birthday's next date>"}` | `created` has one Birthday draft for Web Test, status `draft` (no note: the wants-personal note is only for holidays, where written messages exist) | |
 | 10.9 | `GET /contacts/{id}` | Occasions sorted by next date, and the draft in `outbox` | |
 | 10.10 | `DELETE /contacts/{id}` without `confirm` | 400 asking for `confirm=true` | |
 | 10.11 | Clean up: `DELETE /contacts/{id}` with `confirm` = true, then `crm tag delete crmweb` | Removed; `crm contact list` has no Web Test | |
