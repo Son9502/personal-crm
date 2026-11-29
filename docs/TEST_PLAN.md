@@ -332,7 +332,7 @@ contacts.
 ### M10. v2 API: contacts, occasions and plan
 
 About 10 minutes, dry run (or `CRM_PAUSE=1`). No schema change. Run `crm serve` in one
-terminal, open http://127.0.0.1:8765/docs, click **Authorize** and paste `crm api-token`.
+terminal (restart it if it was already running: it doesn't pick up new code on its own), open http://127.0.0.1:8765/docs, click **Authorize** and paste `crm api-token`.
 Every step is **Try it out → Execute** in `/docs`.
 
 | # | Step | Expected | ✓ |
