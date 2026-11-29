@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
-from . import config, db, manage, messages, service, tags
+from . import config, db, holidays, manage, messages, occasions, service, tags
 from .config import Settings
 from .errors import UserError
 
@@ -29,6 +29,53 @@ HOST = "127.0.0.1"
 _NOT_FOUND = re.compile(r"^No (contact|holiday|tag|message|written message|occasion) [#']")
 PORT = 8765
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
+
+
+class ContactIn(BaseModel):
+    name: str
+    handle: str
+    kind: Literal["person", "group"] = "person"
+    nickname: str | None = None
+    notes: str | None = None
+    service: str | None = None
+    wants_personal: bool = False
+    tags: list[str] = []
+
+
+class ContactEdit(BaseModel):
+    """Only the fields sent change. "" clears nickname, notes or timezone; service "auto"
+    goes back to the detected one. tags replaces the contact's whole tag list."""
+    name: str | None = None
+    handle: str | None = None
+    nickname: str | None = None
+    notes: str | None = None
+    service: str | None = None
+    timezone: str | None = None
+    wants_personal: bool | None = None
+    tags: list[str] | None = None
+
+
+class OccasionIn(BaseModel):
+    """A holiday takes `holiday` (name or id) and no date. Others need `date`
+    (YYYY-MM-DD or MM-DD); custom also needs `label`."""
+    kind: Literal["birthday", "anniversary", "holiday", "custom"]
+    date: str | None = None
+    holiday: str | None = None
+    label: str | None = None
+    lead_days: int | None = None
+    template: str | None = None
+
+
+class OccasionEdit(BaseModel):
+    """template "" goes back to the default template."""
+    date: str | None = None
+    label: str | None = None
+    lead_days: int | None = None
+    template: str | None = None
+
+
+class PlanIn(BaseModel):
+    today: date | None = None
 
 
 class BodyEdit(BaseModel):
@@ -110,6 +157,49 @@ def _holiday_dict(h, count=None, tag_names=(), today=None) -> dict:
     if count is not None:
         out["contacts"] = count
     return out
+
+
+def _occasion_dict(row, by_holiday: dict, today: date) -> dict:
+    """An occasion with its real date: holidays' month/day columns are only placeholders."""
+    out = dict(row)
+    if row["holiday_id"] is not None:
+        nxt = by_holiday[row["holiday_id"]].next_on(today)
+        out.update(month=None, day=None, year=None, date=None)
+    else:
+        nxt = occasions.next_occurrence(row["month"], row["day"], today)
+        out["date"] = (f"{row['year']:04d}-" if row["year"] else "") + \
+            f"{row['month']:02d}-{row['day']:02d}"
+    out["next"] = nxt.isoformat() if nxt else None
+    return out
+
+
+def _contact_detail(conn, contact_id: int, today: date) -> dict:
+    row = next((r for r in manage.list_contacts(conn) if r["id"] == contact_id), None)
+    if row is None:
+        manage.get_contact(conn, contact_id)  # raises "No contact #id"
+    stats = conn.execute("SELECT last_sent_at, last_received_at FROM contact_stats "
+                         "WHERE contact_id = ?", (contact_id,)).fetchone()
+    by_holiday = {h.id: h for h in holidays.load(conn)}
+    occ = [_occasion_dict(o, by_holiday, today)
+           for o in manage.list_occasions(conn, contact_id)]
+    occ.sort(key=lambda o: (o["next"] or "9999", o["id"]))
+    outbox = conn.execute(
+        """SELECT x.id, x.send_on, x.status, x.source, x.body, x.note, o.label
+           FROM outbox x LEFT JOIN occasions o ON o.id = x.occasion_id
+           WHERE x.contact_id = ? ORDER BY x.send_on DESC, x.id DESC LIMIT 20""",
+        (contact_id,)).fetchall()
+    return {**dict(row), "tags": tags.tags_by_contact(conn).get(contact_id, []),
+            "last_sent_at": stats["last_sent_at"] if stats else None,
+            "last_received_at": stats["last_received_at"] if stats else None,
+            "occasions": occ,
+            "outbox": [{**dict(x), "note": service.show_note(x["note"], x["id"])
+                        if x["note"] else None} for x in outbox]}
+
+
+def _occasion_row(conn, occasion_id: int):
+    manage.get_occasion(conn, occasion_id)  # raises "No occasion #id"
+    return conn.execute("SELECT o.*, c.name FROM occasions o JOIN contacts c "
+                        "ON c.id = o.contact_id WHERE o.id = ?", (occasion_id,)).fetchone()
 
 
 def api_token(settings: Settings) -> str:
@@ -210,6 +300,96 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     @app.get("/contacts/stale", dependencies=guarded)
     def stale(days: int = 90, conn=Depends(get_conn)):
         return [dict(r) for r in service.stale_contacts(conn, days)]
+
+    @app.get("/contacts/{contact_id}", dependencies=guarded)
+    def contact_show(contact_id: int, today: date | None = None, conn=Depends(get_conn)):
+        return _contact_detail(conn, contact_id, today or date.today())
+
+    @app.post("/contacts", dependencies=guarded, status_code=201)
+    def contact_add(payload: ContactIn, conn=Depends(get_conn)):
+        names = [tags._check_name(t) for t in payload.tags]  # fail before adding anyone
+        new_id = manage.add_contact(conn, payload.name, payload.handle, payload.kind,
+                                    payload.notes, payload.service, payload.nickname)
+        if payload.wants_personal:
+            manage.edit_contact(conn, new_id, wants_personal=True)
+        if names:
+            tags.set_contact_tags(conn, new_id, names)
+        return _contact_detail(conn, new_id, date.today())
+
+    @app.patch("/contacts/{contact_id}", dependencies=guarded)
+    def contact_edit(contact_id: int, payload: ContactEdit, conn=Depends(get_conn)):
+        fields = payload.model_dump(exclude_unset=True, exclude={"tags"})
+        fields = {k: v for k, v in fields.items() if v is not None}
+        if not fields and payload.tags is None:
+            raise UserError("Nothing to change")
+        names = [tags._check_name(t) for t in payload.tags or []]
+        if fields:
+            manage.edit_contact(conn, contact_id, **fields)
+        if payload.tags is not None:
+            tags.set_contact_tags(conn, contact_id, names)
+        return _contact_detail(conn, contact_id, date.today())
+
+    @app.delete("/contacts/{contact_id}", dependencies=guarded)
+    def contact_remove(contact_id: int, confirm: bool = False, conn=Depends(get_conn)):
+        """Deletes the contact with all occasions and messages, sent history included.
+        Needs ?confirm=true."""
+        manage.get_contact(conn, contact_id)
+        if not confirm:
+            raise UserError("Removing a contact deletes their sent history too: "
+                            "add ?confirm=true")
+        return manage.remove_contact(conn, contact_id)
+
+    # ----- occasions -----
+
+    @app.get("/occasions", dependencies=guarded)
+    def occasions_list(contact_id: int | None = None, today: date | None = None,
+                       conn=Depends(get_conn)):
+        by_holiday = {h.id: h for h in holidays.load(conn)}
+        return [_occasion_dict(o, by_holiday, today or date.today())
+                for o in manage.list_occasions(conn, contact_id)]
+
+    @app.get("/occasions/{occasion_id}", dependencies=guarded)
+    def occasion_show(occasion_id: int, today: date | None = None, conn=Depends(get_conn)):
+        by_holiday = {h.id: h for h in holidays.load(conn)}
+        return _occasion_dict(_occasion_row(conn, occasion_id), by_holiday,
+                              today or date.today())
+
+    @app.post("/contacts/{contact_id}/occasions", dependencies=guarded, status_code=201)
+    def occasion_add(contact_id: int, payload: OccasionIn, conn=Depends(get_conn)):
+        if payload.kind == "holiday" and payload.date:
+            raise UserError("A holiday's date comes from the holiday: send `holiday`, not `date`")
+        if payload.kind != "holiday" and payload.holiday:
+            raise UserError("`holiday` is only for kind holiday")
+        new_id = manage.add_occasion(
+            conn, contact_id, payload.kind, payload.date,
+            label=payload.holiday if payload.kind == "holiday" else payload.label,
+            lead_days=payload.lead_days, template=payload.template)
+        return occasion_show(new_id, None, conn)
+
+    @app.patch("/occasions/{occasion_id}", dependencies=guarded)
+    def occasion_edit(occasion_id: int, payload: OccasionEdit, conn=Depends(get_conn)):
+        retired = manage.edit_occasion(conn, occasion_id, when=payload.date,
+                                       label=payload.label, lead_days=payload.lead_days,
+                                       template=payload.template)
+        return {**occasion_show(occasion_id, None, conn), "skipped_messages": retired}
+
+    @app.delete("/occasions/{occasion_id}", dependencies=guarded)
+    def occasion_remove(occasion_id: int, conn=Depends(get_conn)):
+        occ = manage.get_occasion(conn, occasion_id)
+        retired = manage.remove_occasion(conn, occasion_id)
+        return {"removed": occasion_id, "skipped_messages": retired,
+                "excluded_from_tag": occ["source"] == "tag"}
+
+    # ----- planning -----
+
+    @app.post("/plan", dependencies=guarded)
+    def plan(payload: PlanIn | None = None, conn=Depends(get_conn)):
+        today = (payload.today if payload else None) or date.today()
+        ids = service.plan_drafts(conn, settings, today)
+        by_id = {r["id"]: r for r in service.list_outbox(conn)}
+        return {"created": [{**dict(by_id[i]), "note": service.show_note(by_id[i]["note"], i)
+                             if by_id[i]["note"] else None} for i in ids if i in by_id],
+                "warnings": manage.holiday_warnings(conn, today)}
 
     # ----- holidays -----
 

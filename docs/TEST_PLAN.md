@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (272 tests)
+### What they cover (283 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -46,6 +46,7 @@ skipped where it isn't installed, such as in CI.
 | Bulk approval | `test_bulk.py` | 8 | Holiday, tag and source filters combine; **bulk approve leaves flagged drafts out** unless `--include-flagged`; only drafts are bulk-approved (failed ones stay for `retry`); bulk skip also covers approved and failed; **confirmation required** (refused when not a terminal, `n` cancels, `y` applies); ids and filters can't be mixed, unknown tag, nothing matching; approve by id unchanged. |
 | Export | `test_export.py` | 5 | All five files written, **folder 700 and files 600**; contents (nicknames, dates with and without year, direct vs tag-given holidays, tags, notes with commas, templates, listed dates, holiday tags and exclusions, messages with quotes and commas, outbox); **exported contacts.csv imports into a fresh database** with occasions and tags; a non-empty folder is refused and left alone; CLI default folder and the unencrypted warning. |
 | API for v1 features | `test_api_v1.py` | 7 | Every new route needs the token; holidays list/add/edit (by name and id)/rename/delete; **CLI error messages come through, 404 for unknown names and ids, 400 for bad input**; tag, assign, exclude, include, show, rename, delete; contacts include tags; written messages add/edit/delete return the drafts to redraft; redraft, pool import, reroll, choose; **bulk preview changes nothing**, then applies and leaves flagged drafts out. |
+| API for the web app (v2) | `test_api_v2.py` | 11 | Every new route needs the token; **add a contact with tags, nickname and wants-personal, and the tags' holidays arrive**; a bad tag name adds nobody; duplicate handle 400; edit fields and **replace the whole tag list**, empty edit 400; unknown contact 404 on every route; **removing a contact needs `confirm=true`**; occasions add (birthday with year, holiday by name), list with real `next` dates, edit (holiday date refused), delete; mixed fields refused; **removing a tag-given occasion excludes the person**; `POST /plan` drafts once and the contact page shows the draft. |
 | Daily run | `test_run_daily.py` | 4 | Each run starts with a dated header (dry run / live, paused); **a missing or unreadable chat.db is skipped, not fatal** (e.g. no Full Disk Access); the digest is texted to `CRM_MY_HANDLE`; paused runs text nothing; no digest when there's nothing new. |
 | Contacts and occasions | `test_manage.py` | 26 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive; **nicknames** fill `{first}` (two-word nicknames, groups too), clear with `""`, CSV column (blank clears, missing keeps). |
 | Local API | `test_api.py` | 9 | Token required (missing / wrong -> 401); right token works; approve through the API; **DNS-rebinding Host rejected**; **cross-origin request rejected before it changes anything**; same-origin allowed; token from `CRM_API_TOKEN` or else the Keychain. |
@@ -77,6 +78,7 @@ These depend on the real Mac and are covered by the manual tests below:
 | M7 | Backup, restore and key loss | No |
 | M8 | v1 holidays, tags and message pools | No |
 | M9 | Bulk approval | No |
+| M10 | v2 API: contacts, occasions, plan | No |
 
 ### M1. Setup and encryption
 
@@ -326,6 +328,26 @@ contacts.
 | 9.7 | `crm skip --tag crmbulk` and `y` | Lists A and B (approved); `Skipped 2 message(s)` | |
 | 9.8 | `crm approve 1 --holiday "New Year's Eve"` | `Error: Give message ids or filters …, not both` | |
 | 9.9 | Clean up: `crm skip --holiday "New Year's Eve" --tag crmother --yes`, delete both tags, remove the three contacts, remove the pool message | Test data gone | |
+
+### M10. v2 API: contacts, occasions and plan
+
+About 10 minutes, dry run (or `CRM_PAUSE=1`). No schema change. Run `crm serve` in one
+terminal, open http://127.0.0.1:8765/docs, click **Authorize** and paste `crm api-token`.
+Every step is **Try it out → Execute** in `/docs`.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 10.1 | `POST /holidays/{key}/tags` with key `Halloween` and `{"tags": ["crmweb"]}` | `Halloween` given to 0 contacts | |
+| 10.2 | `POST /contacts` with `{"name": "Web Test", "handle": "+12065550181", "nickname": "Webby", "wants_personal": true, "tags": ["crmweb"]}` | 201; `tags: ["crmweb"]`, `wants_personal: 1`, and a Halloween occasion with `source: "tag"` and a `next` date. Note the `id` | |
+| 10.3 | `POST /contacts` again with the same body | 400, `+12065550181 already belongs to Web Test (#…)` | |
+| 10.4 | `POST /contacts/{id}/occasions` with `{"kind": "birthday", "date": "12-10"}` | 201, `date: "12-10"`, `next` this or next December 10. Note its `id` | |
+| 10.5 | Same with `{"kind": "holiday", "holiday": "Christmas", "date": "12-25"}` | 400, holiday dates come from the holiday | |
+| 10.6 | `PATCH /occasions/{birthday id}` with `{"date": "12-11", "lead_days": 5}` | `date: "12-11"`, `lead_days: 5` | |
+| 10.7 | `PATCH /contacts/{id}` with `{"nickname": "", "tags": []}` | `nickname: null`, `tags: []`, and the Halloween occasion is gone (the tag no longer gives it) | |
+| 10.8 | `POST /plan` with `{"today": "<2 days before the birthday's next date>"}` | `created` has one Birthday draft for Web Test, with a wants-personal note | |
+| 10.9 | `GET /contacts/{id}` | Occasions sorted by next date, and the draft in `outbox` | |
+| 10.10 | `DELETE /contacts/{id}` without `confirm` | 400 asking for `confirm=true` | |
+| 10.11 | Clean up: `DELETE /contacts/{id}` with `confirm` = true, then `crm tag delete crmweb` | Removed; `crm contact list` has no Web Test | |
 
 ---
 
