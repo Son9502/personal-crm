@@ -108,6 +108,25 @@ def untag_contacts(conn, name: str, contact_ids) -> dict:
     return {"untagged": untagged, **changes}
 
 
+def set_contact_tags(conn, contact_id: int, names) -> dict:
+    """Make a contact's tags exactly `names` (new tags are made). Returns what changed."""
+    manage.get_contact(conn, contact_id)
+    wanted = {_check_name(n).casefold(): _check_name(n) for n in names}
+    current = {r["name"].casefold(): r for r in conn.execute(
+        "SELECT t.id, t.name FROM contact_tags ct JOIN tags t ON t.id = ct.tag_id "
+        "WHERE ct.contact_id = ?", (contact_id,))}
+    for key in current.keys() - wanted.keys():
+        conn.execute("DELETE FROM contact_tags WHERE contact_id = ? AND tag_id = ?",
+                     (contact_id, current[key]["id"]))
+    for key in wanted.keys() - current.keys():
+        conn.execute("INSERT OR IGNORE INTO contact_tags (contact_id, tag_id) VALUES (?, ?)",
+                     (contact_id, _get_or_create(conn, wanted[key])))
+    changes = sync(conn)
+    conn.commit()
+    return {"tagged": len(wanted.keys() - current.keys()),
+            "untagged": len(current.keys() - wanted.keys()), **changes}
+
+
 def rename(conn, old: str, new: str) -> None:
     tag = get(conn, old)
     new = _check_name(new)

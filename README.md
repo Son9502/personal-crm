@@ -178,7 +178,9 @@ an unknown id or name.
 | Area | Endpoints |
 |---|---|
 | Outbox | `GET /outbox`, `PATCH /outbox/{id}`, `POST /outbox/{id}/approve` · `skip` · `redraft` · `reroll` · `choose`, `POST /outbox/bulk` (`preview: true` lists without changing) |
-| Contacts | `GET /contacts` (with tags), `GET /contacts/stale` |
+| Contacts | `GET /contacts` (with tags), `GET /contacts/stale`, `GET /contacts/{id}` (tags, occasions with next dates, last contact, recent messages), `POST /contacts` (can take `tags`, `nickname`, `wants_personal`), `PATCH /contacts/{id}` (`tags` replaces the list), `DELETE /contacts/{id}?confirm=true` |
+| Occasions | `GET /occasions` (`?contact_id=`), `GET` / `PATCH` / `DELETE /occasions/{id}`, `POST /contacts/{id}/occasions` (`{"kind": "holiday", "holiday": "Christmas"}` or `{"kind": "birthday", "date": "MM-DD"}`) |
+| Planning | `POST /plan` (optional `{"today": "YYYY-MM-DD"}`): the new drafts and holiday warnings |
 | Holidays | `GET /holidays`, `GET /holidays/{name or id}`, `POST /holidays`, `PATCH` / `DELETE /holidays/{name or id}`, `POST /holidays/{h}/tags`, `DELETE /holidays/{h}/tags/{tag}`, `POST /holidays/{h}/exclusions`, `DELETE /holidays/{h}/exclusions/{contact id}` |
 | Tags | `GET /tags`, `GET` / `POST /tags/{tag}/contacts`, `DELETE /tags/{tag}/contacts/{contact id}`, `PATCH` / `DELETE /tags/{tag}` |
 | Messages | `GET /messages`, `POST /messages`, `POST /messages/import`, `PATCH` / `DELETE /messages/{id}`; changes return `stale_drafts` to redraft |
