@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import sqlite3
 import subprocess
+from datetime import date
 
 from .chatdb import _open, apple_time_to_iso, normalize_handle
 from .config import Settings
+from .errors import UserError
 
 # One chat per line: id <tab> name. Built in AppleScript so names with commas stay intact.
 _LIST_SCRIPT = """
@@ -90,11 +92,22 @@ def _from_chatdb(settings: Settings) -> tuple[dict[str, dict], str | None]:
     return out, None
 
 
+def since_months(today: date, months: int) -> date:
+    """The first day of the month `months - 1` months ago: --months 1 is this month."""
+    if not 1 <= months <= 120:
+        raise UserError("Months must be between 1 and 120")
+    index = today.year * 12 + today.month - 1 - (months - 1)
+    return date(index // 12, index % 12 + 1, 1)
+
+
 def find(conn, settings: Settings, *, name: str | None = None,
-         include_direct: bool = False) -> dict:
+         include_direct: bool = False, numbers=(), since: date | None = None) -> dict:
     """Chats, most recently active first: id (for `crm contact add --group`), name, who's
     in it (your contacts' names where known), last activity, and the contact it already
-    is. `name` keeps chats whose name, members or id contain it (any case)."""
+    is. Filters, all optional and combined:
+    - name: the chat's name, a member's name or number, or the id contains it (any case)
+    - numbers: the chat includes every one of these phone numbers or emails (any format)
+    - since: the chat had a message on or after this day (needs Messages' database)"""
     from_messages, messages_problem = _from_messages()
     details, db_problem = _from_chatdb(settings)
 
@@ -117,7 +130,7 @@ def find(conn, settings: Settings, *, name: str | None = None,
         title = given_name or d.get("display_name") or ""
         contact = groups.get(key)
         chats.append({
-            "id": chat_id, "group": is_group,
+            "id": chat_id, "group": is_group, "handles": list(handles),
             "name": title or (", ".join(members[:4]) + ("…" if len(members) > 4 else "")
                               if members else "(unnamed chat)"),
             "named": bool(title), "members": members,
@@ -128,9 +141,23 @@ def find(conn, settings: Settings, *, name: str | None = None,
     if name:
         needle = name.casefold()
         chats = [c for c in chats if needle in c["name"].casefold() or needle in c["id"].casefold()
-                 or any(needle in m.casefold() for m in c["members"])]
+                 or any(needle in m.casefold() for m in c["members"])
+                 or any(needle in h.casefold() for h in c["handles"])]
+    wanted = {normalize_handle(n) for n in numbers if n.strip()}
+    if numbers and not wanted - {""}:
+        raise UserError("Give a phone number or email to filter by")
+    if wanted:
+        chats = [c for c in chats if wanted <= {normalize_handle(h) for h in c["handles"]}]
+    timeframe_problem = None
+    if since:
+        cutoff = since.isoformat()
+        if not details:
+            timeframe_problem = ("can't filter by date without Messages' database "
+                                 "(needs Full Disk Access): nothing listed")
+        chats = [c for c in chats if c["last"] and c["last"][:10] >= cutoff]
     chats.sort(key=lambda c: c["last"] or "", reverse=True)
-    problems = [p for p in (messages_problem if not from_messages else None, db_problem) if p]
+    problems = [p for p in (messages_problem if not from_messages else None, db_problem,
+                            timeframe_problem) if p]
     if not from_messages and details:
         problems.append("ids come from Messages' database; if sending to one fails, allow "
                         "Automation and run crm chats again")

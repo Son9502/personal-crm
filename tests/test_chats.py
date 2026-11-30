@@ -3,7 +3,7 @@ database, filtered by name. Messages (AppleScript) is faked; chat.db is a fake f
 
 import sqlite3
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -143,3 +143,95 @@ def test_api_lists_chats(env):
     assert client.get("/chats").status_code == 401
     r = client.get("/chats", params={"name": "book"}, headers=H).json()
     assert [c["id"] for c in r["chats"]] == ["any;+;chat333"]
+
+
+# ---------- filter by number(s) and timeframe ----------
+
+@pytest.mark.parametrize("numbers,names", [
+    (["+1 (206) 555-0101"], ["Family"]),                  # any format
+    (["2065550101", "+12065550102"], ["Family"]),         # all of them
+    (["MOM@example.com"], ["Family"]),                    # emails, any case
+    (["+12065550101", "+12065550105"], []),               # nobody's in a chat with both
+    (["+12065550103"], ["+12065550103, +12065550104"]),
+])
+def test_filter_by_numbers(env, numbers, names):
+    settings, conn, _ = env
+    assert [c["name"] for c in chats.find(conn, settings, numbers=numbers)["chats"]] == names
+
+
+def test_number_filter_includes_one_to_one_with_all(env):
+    settings, conn, _ = env
+    found = chats.find(conn, settings, numbers=["206-555-0101"], include_direct=True)["chats"]
+    assert [(c["name"], c["group"]) for c in found] == [("Ada Lovelace", False), ("Family", True)]
+
+
+def test_name_filter_matches_a_members_number_even_when_named(env):
+    settings, conn, _ = env
+    assert [c["name"] for c in chats.find(conn, settings, name="5550101")["chats"]] == ["Family"]
+
+
+def test_blank_number_is_refused(env):
+    settings, conn, _ = env
+    with pytest.raises(manage.UserError, match="phone number or email"):
+        chats.find(conn, settings, numbers=["  "])
+
+
+def test_since_months_counts_this_month_as_one():
+    assert chats.since_months(date(2026, 11, 29), 1) == date(2026, 11, 1)
+    assert chats.since_months(date(2026, 2, 10), 3) == date(2025, 12, 1)
+    with pytest.raises(manage.UserError, match="between 1 and 120"):
+        chats.since_months(date(2026, 11, 29), 0)
+
+
+@pytest.mark.parametrize("since,names", [
+    (date(2026, 11, 1), ["Family", "Book Club"]),
+    (date(2026, 11, 21), ["Family"]),
+    (date(2026, 9, 1), ["Family", "Book Club", "+12065550103, +12065550104"]),
+    (date(2026, 12, 1), []),
+])
+def test_filter_by_timeframe(env, since, names):
+    settings, conn, _ = env
+    assert [c["name"] for c in chats.find(conn, settings, since=since)["chats"]] == names
+
+
+def test_filters_combine(env):
+    settings, conn, _ = env
+    found = chats.find(conn, settings, numbers=["+12065550101"], name="fam",
+                       since=date(2026, 11, 1))["chats"]
+    assert [c["name"] for c in found] == ["Family"]
+    assert chats.find(conn, settings, numbers=["+12065550103"], since=date(2026, 11, 1))["chats"] == []
+
+
+def test_timeframe_needs_the_database(env, tmp_path):
+    settings, conn, _ = env
+    found = chats.find(conn, replace(settings, chat_db=tmp_path / "missing.db"),
+                       since=date(2026, 1, 1))
+    assert found["chats"] == []
+    assert any("can't filter by date" in p for p in found["problems"])
+
+
+def test_cli_number_and_timeframe(env, capsys):
+    assert cli.main(["--today", "2026-11-29", "chats", "--number", "+1 206 555 0102",
+                     "--months", "1"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("1 group chats with +1 206 555 0102 active since 2026-11-01, most recent first")
+    assert "  Family\n" in out
+    assert cli.main(["chats", "--since", "2026-11-21"]) == 0
+    assert "1 group chats active since 2026-11-21" in capsys.readouterr().out
+    assert cli.main(["chats", "--since", "11/21"]) == 1
+    assert "Bad date '11/21'" in capsys.readouterr().err
+    assert cli.main(["chats", "--months", "0"]) == 1
+    assert "between 1 and 120" in capsys.readouterr().err
+
+
+def test_api_number_and_timeframe(env):
+    settings, conn, _ = env
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    r = client.get("/chats", params=[("number", "2065550101"), ("number", "2065550102")], headers=H)
+    assert [c["name"] for c in r.json()["chats"]] == ["Family"]
+    r = client.get("/chats", params={"months": 1, "today": "2026-11-29"}, headers=H)
+    assert [c["name"] for c in r.json()["chats"]] == ["Family", "Book Club"]
+    r = client.get("/chats", params={"since": "2026-11-21"}, headers=H)
+    assert [c["name"] for c in r.json()["chats"]] == ["Family"]
+    assert client.get("/chats", params={"months": 1, "since": "2026-11-21"},
+                      headers=H).status_code == 400

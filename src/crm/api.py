@@ -21,7 +21,7 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response, Security
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response, Security
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
@@ -389,10 +389,19 @@ def create_app(settings: Settings, token: str) -> FastAPI:
                 for r in manage.list_contacts(conn)]
 
     @app.get("/chats", dependencies=guarded)
-    def chats_list(name: str | None = None, all: bool = False, conn=Depends(get_conn)):
+    def chats_list(name: str | None = None, all: bool = False,
+                   number: list[str] = Query(default=[]), months: int | None = None,
+                   since: date | None = None, today: date | None = None,
+                   conn=Depends(get_conn)):
         """Messages chats to add as group contacts: id, name, members, last activity, and
-        the contact it already is. Metadata only, never message text."""
-        return chats.find(conn, settings, name=name, include_direct=all)
+        the contact it already is. Metadata only, never message text. Filters: name
+        (substring), number (repeat: chats with all of them), months or since."""
+        if months is not None and since is not None:
+            raise UserError("Give months or since, not both")
+        if months is not None:
+            since = chats.since_months(today or date.today(), months)
+        return chats.find(conn, settings, name=name, include_direct=all, numbers=number,
+                          since=since)
 
     @app.get("/contacts/stale", dependencies=guarded)
     def stale(days: int = 90, conn=Depends(get_conn)):

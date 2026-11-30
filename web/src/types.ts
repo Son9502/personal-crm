@@ -178,6 +178,8 @@ export interface Chat {
   name: string
   named: boolean
   members: string[]
+  /** Members' phone numbers / emails as Messages has them. */
+  handles: string[]
   last: string | null
   contact: { id: number; name: string } | null
 }

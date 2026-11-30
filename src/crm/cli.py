@@ -95,9 +95,20 @@ def build_parser() -> argparse.ArgumentParser:
              "it: crm contact add \"Name\" \"<id>\" --group. Reads chat names, members and "
              "dates only, never message text.",
              ["crm chats", "crm chats --name family", "crm chats --name Sam",
+              "crm chats --number +12065550101 --number 2065550102",
+              "crm chats --months 3", "crm chats --since 2026-06-01 --name trip",
               "crm chats --all --name +1206"])
     ch.add_argument("--name", metavar="TEXT",
-                    help="only chats whose name, members or id contain this (any case)")
+                    help="only chats whose name, members (names or numbers) or id contain this "
+                         "(any case)")
+    ch.add_argument("--number", action="append", default=[], metavar="PHONE",
+                    help="only chats that include this phone number or email, in any format; "
+                         "repeat for chats with all of them")
+    when = ch.add_mutually_exclusive_group()
+    when.add_argument("--months", type=int, metavar="N",
+                      help="only chats with a message in the last N months (1 = this month)")
+    when.add_argument("--since", metavar="YYYY-MM-DD",
+                      help="only chats with a message on or after this day")
     ch.add_argument("--all", action="store_true", help="include one-to-one chats too")
 
     # ----- people and dates -----
@@ -550,7 +561,11 @@ def main(argv: list[str] | None = None) -> int:
     today = date.fromisoformat(args.today) if args.today else date.today()
 
     if args.cmd == "chats":
-        return _chats(args, settings)
+        try:
+            return _chats(args, settings, today)
+        except manage.UserError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
     if args.cmd == "send-test":
         return _send_test(args, settings)
     if args.cmd == "api-token":
@@ -1001,15 +1016,26 @@ def _send_test(args, settings) -> int:
     return 0
 
 
-def _chats(args, settings) -> int:
+def _chats(args, settings, today) -> int:
+    if args.since:
+        try:
+            since = date.fromisoformat(args.since)
+        except ValueError:
+            raise manage.UserError(f"Bad date {args.since!r}: use YYYY-MM-DD") from None
+    else:
+        since = chats.since_months(today, args.months) if args.months is not None else None
     conn = db.connect(settings)
     try:
-        found = chats.find(conn, settings, name=args.name, include_direct=args.all)
+        found = chats.find(conn, settings, name=args.name, include_direct=args.all,
+                           numbers=args.number, since=since)
     finally:
         conn.close()
     rows = found["chats"]
     what = "chats" if args.all else "group chats"
-    match = f' matching "{args.name}"' if args.name else ""
+    filters = [f"with {' and '.join(args.number)}" if args.number else "",
+               f'matching "{args.name}"' if args.name else "",
+               f"active since {since}" if since else ""]
+    match = "".join(f" {f}" for f in filters if f)
     print(f"{len(rows)} {what}{match}, most recent first" if rows else f"No {what}{match}.")
     for c in rows:
         last = f"last {c['last'][:10]}" if c["last"] else "no messages"

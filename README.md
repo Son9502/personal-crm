@@ -52,6 +52,9 @@ crm help occasion add                       # details and examples for one comma
 cp contacts.example.csv data/contacts.csv   # edit with real people (git-ignored)
 crm chats                                   # your group chats: name, members, last active, id
 crm chats --name family                     # only chats whose name, members or id contain it
+crm chats --number 2065550101 --number 2065550102   # chats with all of these people (any format)
+crm chats --months 3                        # only chats active in the last 3 months
+crm chats --since 2026-06-01 --name trip    # filters combine
 crm chats --all --name +1206                # include one-to-one chats
 crm contact add "Family" "any;+;chat123..." --group   # paste the id crm chats shows
 crm import data/contacts.csv
