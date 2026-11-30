@@ -6,7 +6,7 @@ import ChatPicker from '../components/ChatPicker.tsx'
 import { splitTags } from '../format.ts'
 import { useAction } from '../useAction.ts'
 
-type Sort = 'name' | 'recent'
+type Sort = 'name' | 'recent' | 'frequent'
 
 function lastContact(c: Contact): string {
   return c.last_contact ? c.last_contact.slice(0, 10) : 'never'
@@ -37,6 +37,8 @@ export default function Contacts() {
       (!q || [c.name, c.nickname, c.handle, c.notes].some((v) => v?.toLowerCase().includes(q))))
     if (sort === 'recent') {
       rows.sort((a, b) => (b.last_contact ?? '').localeCompare(a.last_contact ?? ''))
+    } else if (sort === 'frequent') {  // stable: ties stay alphabetical
+      rows.sort((a, b) => b.recent_messages - a.recent_messages)
     }
     return rows
   }, [contacts, query, tag, sort])
@@ -70,6 +72,7 @@ export default function Contacts() {
           <select id="contact-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
             <option value="name">Name</option>
             <option value="recent">Last in touch</option>
+            <option value="frequent">Most in touch (3 months)</option>
           </select>
         </div>
       </div>
@@ -94,7 +97,9 @@ export default function Contacts() {
               <div className="row-meta small">
                 {c.tags.map((t) => <span key={t} className="badge">{t}</span>)}
                 <span className="muted">{c.occasions} occasion(s)</span>
-                <span className="muted">last in touch {lastContact(c)}</span>
+                {sort === 'frequent'
+                  ? <span className="muted">{c.recent_messages} message(s) in 3 months</span>
+                  : <span className="muted">last in touch {lastContact(c)}</span>}
               </div>
             </Link>
           </li>

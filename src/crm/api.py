@@ -384,8 +384,11 @@ def create_app(settings: Settings, token: str) -> FastAPI:
 
     @app.get("/contacts", dependencies=guarded)
     def contacts(conn=Depends(get_conn)):
+        """recent_messages: sent + received in the last 3 months (from crm sync-stats)."""
         by_contact = tags.tags_by_contact(conn)
-        return [{**dict(r), "tags": by_contact.get(r["id"], [])}
+        recent = activity.recent_totals(conn, date.today())
+        return [{**dict(r), "tags": by_contact.get(r["id"], []),
+                 "recent_messages": recent.get(r["id"], 0)}
                 for r in manage.list_contacts(conn)]
 
     @app.get("/chats", dependencies=guarded)
@@ -467,10 +470,12 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     # ----- reports -----
 
     @app.get("/report", dependencies=guarded)
-    def report(months: int = 6, tag: str | None = None, today: date | None = None,
-               conn=Depends(get_conn)):
-        """Everyone (or one tag) with sent/received totals over the last N months."""
-        return activity.report(conn, today or date.today(), months, tag)
+    def report(months: int = 6, tag: str | None = None,
+               sort: Literal["silence", "most", "least", "name"] = "silence",
+               today: date | None = None, conn=Depends(get_conn)):
+        """Everyone (or one tag) with sent/received totals over the last N months. sort:
+        silence (longest first, default), most / least messages, or name."""
+        return activity.report(conn, today or date.today(), months, tag, sort)
 
     @app.get("/report/tags", dependencies=guarded)
     def report_tags(months: int = 6, today: date | None = None, conn=Depends(get_conn)):

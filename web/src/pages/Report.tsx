@@ -7,7 +7,7 @@ import { enc } from '../format.ts'
 import type { Report as ReportData, ReportPerson, Tag, TagReport } from '../types.ts'
 
 type View = 'people' | 'tags'
-type Sort = 'silence' | 'name'
+type Sort = 'silence' | 'most' | 'least' | 'name'
 
 function ago(days: number | null): string {
   if (days === null) return 'never'
@@ -29,18 +29,22 @@ export default function Report() {
   useEffect(() => { get<Tag[]>('/tags').then(setTags).catch(() => {}) }, [])
 
   useEffect(() => {
-    const qs = new URLSearchParams({ months: String(months) })
+    const qs = new URLSearchParams({ months: String(months), sort })
     if (tag && view === 'people') qs.set('tag', tag)  // the tag filter is for the people view
     Promise.all([get<ReportData>(`/report?${qs}`), get<TagReport>(`/report/tags?months=${months}`)])
       .then(([r, t]) => { setData(r); setTagData(t); setError(null) })
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load the report'))
-  }, [months, tag, view])
+  }, [months, tag, view, sort])
 
-  const people = useMemo(() => {
-    const rows: ReportPerson[] = (data?.people ?? []).filter((p) => !quietOnly || !p.total)
-    if (sort === 'name') rows.sort((a, b) => a.name.localeCompare(b.name))
-    return rows  // the server sends longest silence first
-  }, [data, quietOnly, sort])
+  // The server sorts; this only hides people you were in touch with when asked.
+  const people = useMemo(
+    () => (data?.people ?? []).filter((p: ReportPerson) => !quietOnly || !p.total),
+    [data, quietOnly])
+
+  const sortText: Record<Sort, string> = {
+    silence: 'Longest silence first', most: 'Most messages first',
+    least: 'Fewest messages first', name: 'By name',
+  }
 
   const range = data ? `${monthLabel(data.months[0], true)} to ${monthLabel(data.months.at(-1)!, true)}` : ''
 
@@ -83,6 +87,8 @@ export default function Report() {
               <label htmlFor="rep-sort">Sort</label>
               <select id="rep-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
                 <option value="silence">Longest silence</option>
+                <option value="most">Most messages</option>
+                <option value="least">Fewest messages</option>
                 <option value="name">Name</option>
               </select>
             </div>
@@ -113,7 +119,7 @@ export default function Report() {
 
       {view === 'people' && data && (
         <section className="card">
-          <p className="muted small">{range}. Longest silence first. Trend: one column per month, the latest highlighted.</p>
+          <p className="muted small">{range}. {sortText[sort]}. Trend: one column per month, the latest highlighted.</p>
           <div className="table-scroll">
             <table className="data-table">
               <thead>

@@ -45,10 +45,30 @@ def _days_since(last_contact: str | None, today: date) -> int | None:
     return (today - date.fromisoformat(last_contact[:10])).days if last_contact else None
 
 
-def report(conn, today: date, count: int = 6, tag: str | None = None) -> dict:
-    """Everyone (or one tag's members) with their totals over the last `count` months,
-    longest silence first (never in touch at the top). Not a ranking: no scores, and
-    nobody is sorted by how much you talk. `trend` is the monthly total, oldest first."""
+SORTS = ("silence", "most", "least", "name")
+
+
+def _sort(rows: list[dict], sort: str) -> None:
+    """silence (default): longest silence first, never in touch at the top. most / least:
+    by messages in the period (ties: longest silence first). name: alphabetical."""
+    if sort not in SORTS:
+        raise UserError(f"Sort must be one of {', '.join(SORTS)}")
+    silence = lambda r: -(r["days_since"] if r["days_since"] is not None else 10**9)  # noqa: E731
+    if sort == "name":
+        rows.sort(key=lambda r: r["name"].lower())
+    elif sort == "most":
+        rows.sort(key=lambda r: (-r["total"], silence(r), r["name"].lower()))
+    elif sort == "least":
+        rows.sort(key=lambda r: (r["total"], silence(r), r["name"].lower()))
+    else:
+        rows.sort(key=lambda r: (silence(r), r["name"].lower()))
+
+
+def report(conn, today: date, count: int = 6, tag: str | None = None,
+           sort: str = "silence") -> dict:
+    """Everyone (or one tag's members) with their totals over the last `count` months.
+    Longest silence first by default (it points out drift); `sort` can also be most /
+    least messages or name. No scores. `trend` is the monthly total, oldest first."""
     months = months_back(today, count)
     counts = _counts(conn, months)
     by_contact = tags.tags_by_contact(conn)
@@ -69,8 +89,7 @@ def report(conn, today: date, count: int = 6, tag: str | None = None) -> dict:
             "last_contact": c["last_contact"] or None,
             "days_since": _days_since(c["last_contact"] or None, today),
         })
-    rows.sort(key=lambda r: (-(r["days_since"] if r["days_since"] is not None else 10**9),
-                             r["name"].lower()))
+    _sort(rows, sort)
     in_touch = [r for r in rows if r["total"]]
     return {
         "months": months,
@@ -101,3 +120,11 @@ def tag_report(conn, today: date, count: int = 6) -> dict:
             "received": sum(m["received"] for m in members),
         })
     return {"months": months_back(today, count), "last_synced": last_synced(conn), "tags": out}
+
+
+def recent_totals(conn, today: date, count: int = 3) -> dict[int, int]:
+    """Messages sent + received per contact over the last `count` months."""
+    months = months_back(today, count)
+    return {r[0]: r[1] for r in conn.execute(
+        """SELECT contact_id, SUM(sent + received) FROM contact_activity
+           WHERE month BETWEEN ? AND ? GROUP BY contact_id""", (months[0], months[-1]))}

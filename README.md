@@ -127,6 +127,8 @@ crm stale --days 90          # who you haven't talked to in a while
 crm report                   # last 6 months per person, longest silence first, with a trend
 crm report --tag family --months 12
 crm report --by-tag          # per tag: in touch, last 30 days, who you weren't in touch with
+crm report --sort most       # or least / name; the default is longest silence first
+crm contact list --sort frequent   # most messages in the last 3 months first
 crm report --contact 4       # one person, month by month
 crm report --quiet           # only people you weren't in touch with at all
 crm serve                    # local API at http://127.0.0.1:8765/docs
@@ -217,7 +219,8 @@ days or until `crm serve` restarts. So far it has:
   Approved messages due today have **Send now**.
 - **Bulk approve / skip** by holiday, tag and source, always with a preview first.
 - **Check for new drafts** (the same as `crm plan`).
-- **Contacts:** search, filter by tag, sort by last in touch, add a contact. Adding a
+- **Contacts:** search, filter by tag, sort by last in touch or most in touch (3 months),
+  add a contact. Adding a
   group chat lists your Messages group chats (searchable by name, member or number);
   pick one and its id and name are filled in.
 - **A contact's page:** edit their details and tags, add, edit and remove occasions, see
@@ -233,7 +236,8 @@ days or until `crm serve` restarts. So far it has:
   the holidays it gives, and write its holiday messages.
 - **Editing a written message** lists the unsent drafts that still use the old wording,
   with a **Redraft them** button (the terminal prints the matching `crm redraft` ids).
-- **Report:** everyone (or one tag) over the last 3 to 24 months, longest silence first:
+- **Report:** everyone (or one tag) over the last 3 to 24 months, longest silence first
+  (or most / fewest messages, or name):
   messages sent and received, months in touch, a monthly trend, last in touch; summary
   figures; a per-tag view. Each contact's page has a 12-month activity chart (with a
   table view).

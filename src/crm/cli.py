@@ -119,11 +119,12 @@ def build_parser() -> argparse.ArgumentParser:
     csub = contact.add_subparsers(dest="action", metavar="<action>", required=True)
     cl = _command(csub, "list", "show all contacts with their ids and tags",
                   examples=["crm contact list", "crm contact list --tag family",
-                            "crm contact list --sort recent"])
+                            "crm contact list --sort recent",
+                            "crm contact list --sort frequent --tag family"])
     cl.add_argument("--tag", help="only contacts with this tag")
-    cl.add_argument("--sort", choices=["name", "id", "recent"], default="name",
-                    help="name (default), id, or recent = last in touch first (from "
-                         "crm sync-stats; never-synced last)")
+    cl.add_argument("--sort", choices=["name", "id", "recent", "frequent"], default="name",
+                    help="name (default), id, recent = last in touch first, or frequent = "
+                         "most messages in the last 3 months first (both from crm sync-stats)")
     ca = _command(csub, "add", "add a person or a group chat",
                   "Prints the new contact's id; use it to add occasions.",
                   ['crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"',
@@ -341,13 +342,17 @@ def build_parser() -> argparse.ArgumentParser:
              "Messages sent and received per month, from your Messages history (counts only, "
              "never text; run crm sync-stats first, the daily run keeps it current). People "
              "are counted on their one-to-one conversation; group chats count for the group "
-             "contact. Longest silence first; it shows drift, not rankings. Trend: one bar per "
-             "month, oldest first.",
+             "contact. Longest silence first by default, since it shows drift; --sort most or "
+             "least orders by messages instead. Trend: one bar per month, oldest first.",
              ["crm report", "crm report --months 12", "crm report --tag family",
+              "crm report --sort most", "crm report --sort least --tag family",
               "crm report --by-tag", "crm report --contact 4", "crm report --quiet"])
     rp.add_argument("--months", type=int, default=6, metavar="N",
                     help="how many months back, this month included (default 6; 12 for --contact)")
     rp.add_argument("--tag", help="only people with this tag")
+    rp.add_argument("--sort", choices=activity.SORTS, default="silence",
+                    help="silence = longest silence first (default), most / least = by "
+                         "messages in the period, or name")
     view = rp.add_mutually_exclusive_group()
     view.add_argument("--by-tag", action="store_true", help="one line per tag instead of per person")
     view.add_argument("--contact", type=int, metavar="ID", help="one person, month by month")
@@ -673,7 +678,7 @@ def _dispatch(args, conn, settings, today) -> int:
     elif args.cmd == "run-daily":
         return _run_daily(conn, settings, today)
     elif args.cmd == "contact":
-        return _contact(args, conn)
+        return _contact(args, conn, today)
     elif args.cmd == "occasion":
         return _occasion(args, conn, today)
     elif args.cmd == "holiday":
@@ -689,7 +694,7 @@ def _dispatch(args, conn, settings, today) -> int:
     return 0
 
 
-def _contact(args, conn) -> int:
+def _contact(args, conn, today) -> int:
     if args.action == "list":
         by_contact = tags.tags_by_contact(conn)
         only = {c["id"] for c in tags.members(conn, args.tag)} if args.tag else None
@@ -698,6 +703,9 @@ def _contact(args, conn) -> int:
             rows.sort(key=lambda r: r["id"])
         elif args.sort == "recent":  # stable sort: ties stay alphabetical
             rows.sort(key=lambda r: r["last_contact"] or "", reverse=True)
+        elif args.sort == "frequent":
+            counts = activity.recent_totals(conn, today)
+            rows.sort(key=lambda r: counts.get(r["id"], 0), reverse=True)
         for r in rows:
             if only is not None and r["id"] not in only:
                 continue
@@ -711,6 +719,8 @@ def _contact(args, conn) -> int:
             tz += "  wants personal" if r["wants_personal"] else ""
             if args.sort == "recent":
                 tz += f"  last {r['last_contact'][:10] if r['last_contact'] else 'never'}"
+            elif args.sort == "frequent":
+                tz += f"  {counts.get(r['id'], 0)} message(s) in 3 months"
             shown = f"{r['name']} ({r['nickname']})" if r["nickname"] else r["name"]
             print(f"#{r['id']:<4} {shown:<24} {r['kind']:<6} {r['handle']:<28} {via:<14} "
                   f"{r['occasions']} occasion(s){tag_text}{tz}{notes}")
@@ -1096,7 +1106,7 @@ def _report(args, conn, today) -> int:
                   f"last 30 days {t['reached_30d']}/{t['members']}   "
                   f"sent {t['sent']:<5} received {t['received']:<5}{quiet}")
     else:
-        data = activity.report(conn, today, args.months, args.tag)
+        data = activity.report(conn, today, args.months, args.tag, args.sort)
         who = f"{data['tag']}, " if data["tag"] else ""
         print(f"{who}{_month_name(data['months'][0])} to {_month_name(data['months'][-1])}")
         rows = [r for r in data["people"] if not r["total"]] if args.quiet else data["people"]

@@ -108,6 +108,8 @@ export interface Contact {
   occasions: number
   last_contact: string | null
   tags: string[]
+  /** Sent + received in the last 3 months. */
+  recent_messages: number
 }
 
 export type OccasionKind = 'birthday' | 'anniversary' | 'holiday' | 'custom'
@@ -125,7 +127,7 @@ export interface Occasion {
   source: 'direct' | 'tag'
 }
 
-export interface ContactDetail extends Omit<Contact, 'occasions'> {
+export interface ContactDetail extends Omit<Contact, 'occasions' | 'recent_messages'> {
   last_sent_at: string | null
   last_received_at: string | null
   occasions: Occasion[]

@@ -271,3 +271,51 @@ def test_cloud_model_is_never_called(env, monkeypatch):
     contact = {"kind": "person", "name": "Sam", "nickname": None, "notes": "secret notes"}
     assert drafts.polish_with_llm("Happy birthday, Sam!", contact, {"label": "Birthday"}, s) == \
         "Happy birthday, Sam!"
+
+
+# ---------- sorting by how often you're in touch ----------
+
+@pytest.mark.parametrize("sort,order", [
+    ("silence", ["Book club", "Cy", "Bo", "Ada Lovelace"]),   # default: longest silence first
+    ("most", ["Ada Lovelace", "Book club", "Bo", "Cy"]),      # 15, 6, 1, 0
+    ("least", ["Cy", "Bo", "Book club", "Ada Lovelace"]),
+    ("name", ["Ada Lovelace", "Bo", "Book club", "Cy"]),
+])
+def test_report_sorts(env, sort, order):
+    settings, conn, fake = env
+    _people(conn, fake)
+    chatdb.sync_activity(conn, settings, TODAY)
+    chatdb.sync_stats(conn, settings)
+    assert [p["name"] for p in activity.report(conn, TODAY, 12, sort=sort)["people"]] == order
+
+
+def test_report_refuses_unknown_sort(env):
+    settings, conn, fake = env
+    with pytest.raises(manage.UserError, match="Sort must be one of"):
+        activity.report(conn, TODAY, 6, sort="loudest")
+
+
+def test_cli_report_and_contact_list_by_frequency(env, capsys):
+    settings, conn, fake = env
+    _people(conn, fake)
+    chatdb.sync_activity(conn, settings, TODAY)
+    cli.main(["--today", "2026-11-29", "report", "--sort", "most", "--months", "12"])
+    order = [line.split()[0] for line in capsys.readouterr().out.splitlines()[2:6]]
+    assert order == ["Ada", "Book", "Bo", "Cy"]
+    cli.main(["--today", "2026-11-29", "contact", "list", "--sort", "frequent"])
+    lines = capsys.readouterr().out.splitlines()
+    assert "Ada Lovelace" in lines[0] and "15 message(s) in 3 months" in lines[0]
+    assert "Book club" in lines[1] and "6 message(s) in 3 months" in lines[1]
+    assert "0 message(s) in 3 months" in lines[-1]
+
+
+def test_api_sort_and_recent_messages(env):
+    settings, conn, fake = env
+    ada, *_ = _people(conn, fake)
+    chatdb.sync_activity(conn, settings, date.today())
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    r = client.get("/report", params={"months": 12, "sort": "most", "today": "2026-11-29"}, headers=H)
+    assert r.json()["people"][0]["name"] == "Ada Lovelace"
+    assert client.get("/report", params={"sort": "loudest"}, headers=H).status_code == 422
+    contacts = {c["name"]: c for c in client.get("/contacts", headers=H).json()}
+    assert "recent_messages" in contacts["Ada Lovelace"] and contacts["Cy"]["recent_messages"] == 0
