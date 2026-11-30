@@ -4,7 +4,7 @@ turned into reports per person and per tag. Counts only; message text is never r
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from . import manage, tags
 from .errors import UserError
@@ -122,9 +122,33 @@ def tag_report(conn, today: date, count: int = 6) -> dict:
     return {"months": months_back(today, count), "last_synced": last_synced(conn), "tags": out}
 
 
-def recent_totals(conn, today: date, count: int = 3) -> dict[int, int]:
-    """Messages sent + received per contact over the last `count` months."""
-    months = months_back(today, count)
-    return {r[0]: r[1] for r in conn.execute(
-        """SELECT contact_id, SUM(sent + received) FROM contact_activity
-           WHERE month BETWEEN ? AND ? GROUP BY contact_id""", (months[0], months[-1]))}
+def window_label(days: int | None = None, months: int | None = None) -> str:
+    if days:
+        return "today" if days == 1 else f"the last {days} days"
+    months = months or 3
+    return "this month" if months == 1 else f"the last {months} months"
+
+
+def has_daily(conn) -> bool:
+    return conn.execute("SELECT 1 FROM contact_activity_days LIMIT 1").fetchone() is not None
+
+
+def window_totals(conn, today: date, *, days: int | None = None,
+                  months: int | None = None) -> dict[int, int]:
+    """Messages sent + received per contact over the last `days` days (today included)
+    or the last `months` months (this month included; default 3)."""
+    if days is not None and months is not None:
+        raise UserError("Give days or months, not both")
+    if days is not None:
+        if not 1 <= days <= 3650:
+            raise UserError("Days must be between 1 and 3650")
+        start = (today - timedelta(days=days - 1)).isoformat()
+        sql = """SELECT contact_id, SUM(sent + received) FROM contact_activity_days
+                 WHERE day BETWEEN ? AND ? GROUP BY contact_id"""
+        params = (start, today.isoformat())
+    else:
+        span = months_back(today, months or 3)
+        sql = """SELECT contact_id, SUM(sent + received) FROM contact_activity
+                 WHERE month BETWEEN ? AND ? GROUP BY contact_id"""
+        params = (span[0], span[-1])
+    return {r[0]: r[1] for r in conn.execute(sql, params)}

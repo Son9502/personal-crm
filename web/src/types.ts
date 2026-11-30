@@ -108,7 +108,7 @@ export interface Contact {
   occasions: number
   last_contact: string | null
   tags: string[]
-  /** Sent + received in the last 3 months. */
+  /** Sent + received over the timeframe asked for (default the last 3 months). */
   recent_messages: number
 }
 

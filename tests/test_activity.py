@@ -304,9 +304,9 @@ def test_cli_report_and_contact_list_by_frequency(env, capsys):
     assert order == ["Ada", "Book", "Bo", "Cy"]
     cli.main(["--today", "2026-11-29", "contact", "list", "--sort", "frequent"])
     lines = capsys.readouterr().out.splitlines()
-    assert "Ada Lovelace" in lines[0] and "15 message(s) in 3 months" in lines[0]
-    assert "Book club" in lines[1] and "6 message(s) in 3 months" in lines[1]
-    assert "0 message(s) in 3 months" in lines[-1]
+    assert "Ada Lovelace" in lines[0] and "15 message(s) in the last 3 months" in lines[0]
+    assert "Book club" in lines[1] and "6 message(s) in the last 3 months" in lines[1]
+    assert "0 message(s) in the last 3 months" in lines[-1]
 
 
 def test_api_sort_and_recent_messages(env):
@@ -319,3 +319,82 @@ def test_api_sort_and_recent_messages(env):
     assert client.get("/report", params={"sort": "loudest"}, headers=H).status_code == 422
     contacts = {c["name"]: c for c in client.get("/contacts", headers=H).json()}
     assert "recent_messages" in contacts["Ada Lovelace"] and contacts["Cy"]["recent_messages"] == 0
+
+
+# ---------- daily counts and timeframes ----------
+
+def _days(conn, cid):
+    return {r["day"]: (r["sent"], r["received"]) for r in conn.execute(
+        "SELECT day, sent, received FROM contact_activity_days WHERE contact_id = ?", (cid,))}
+
+
+def test_sync_fills_daily_counts_and_months_match(env):
+    settings, conn, fake = env
+    ada, *_ = _people(conn, fake)
+    chatdb.sync_activity(conn, settings, TODAY)
+    assert _days(conn, ada) == {"2026-09-15": (2, 3), "2026-10-15": (1, 0),
+                                "2026-11-15": (4, 4), "2026-11-16": (0, 1)}
+    assert _months(conn, ada)["2026-11"] == (4, 5)  # the two November days summed
+
+
+def test_group_contacts_match_either_id_style(env):
+    """crm chats gives "any;+;chat99"; Messages' database says "iMessage;+;chat99"."""
+    settings, conn, fake = env
+    _people(conn, fake)
+    newer = manage.add_contact(conn, "Book club (new id)", "any;+;chat99", kind="group")
+    chatdb.sync_activity(conn, settings, TODAY)
+    assert _months(conn, newer) == {"2026-11": (1, 5)}
+    assert chatdb._matches("group", "any;+;chat99", "iMessage;+;chat99", "chat99")
+    assert not chatdb._matches("group", "any;+;chat99", "iMessage;+;chat98", "chat98")
+
+
+@pytest.mark.parametrize("days,months,ada", [
+    (1, None, 0), (14, None, 1), (15, None, 9), (16, None, 9), (80, None, 15),
+    (None, 1, 9), (None, 3, 15), (None, None, 15),
+])
+def test_window_totals(env, days, months, ada):
+    settings, conn, fake = env
+    cid, *_ = _people(conn, fake)
+    chatdb.sync_activity(conn, settings, TODAY)
+    assert activity.window_totals(conn, TODAY, days=days, months=months).get(cid, 0) == ada
+
+
+def test_window_validation(env):
+    settings, conn, fake = env
+    with pytest.raises(manage.UserError, match="days or months, not both"):
+        activity.window_totals(conn, TODAY, days=7, months=1)
+    with pytest.raises(manage.UserError, match="between 1 and 3650"):
+        activity.window_totals(conn, TODAY, days=0)
+    assert activity.window_label(30) == "the last 30 days"
+    assert activity.window_label(1) == "today"
+    assert activity.window_label(months=1) == "this month"
+
+
+def test_cli_contact_list_over_days(env, capsys):
+    settings, conn, fake = env
+    _people(conn, fake)
+    cli.main(["--today", "2026-11-29", "contact", "list", "--days", "30"])
+    captured = capsys.readouterr()
+    assert "daily counts fill in at the next crm sync-stats" in captured.err  # not synced yet
+    chatdb.sync_activity(conn, settings, TODAY)
+    cli.main(["--today", "2026-11-29", "contact", "list", "--days", "20"])  # implies frequent
+    lines = capsys.readouterr().out.splitlines()
+    assert "Ada Lovelace" in lines[0] and "9 message(s) in the last 20 days" in lines[0]
+    assert "Book club" in lines[1] and "6 message(s) in the last 20 days" in lines[1]
+    cli.main(["--today", "2026-11-29", "contact", "list", "--months", "12", "--sort", "name"])
+    assert "message(s)" not in capsys.readouterr().out  # an explicit sort wins
+    with pytest.raises(SystemExit):
+        cli.main(["contact", "list", "--days", "7", "--months", "1"])
+
+
+def test_api_contacts_over_a_window(env):
+    settings, conn, fake = env
+    ada, *_ = _people(conn, fake)
+    chatdb.sync_activity(conn, settings, TODAY)
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    get = lambda **p: {c["name"]: c["recent_messages"] for c in client.get(  # noqa: E731
+        "/contacts", params={"today": "2026-11-29", **p}, headers=H).json()}
+    assert get(days=20)["Ada Lovelace"] == 9
+    assert get(months=12)["Bo"] == 1
+    assert get()["Ada Lovelace"] == 15
+    assert client.get("/contacts", params={"days": 7, "months": 1}, headers=H).status_code == 400

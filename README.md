@@ -129,6 +129,7 @@ crm report --tag family --months 12
 crm report --by-tag          # per tag: in touch, last 30 days, who you weren't in touch with
 crm report --sort most       # or least / name; the default is longest silence first
 crm contact list --sort frequent   # most messages in the last 3 months first
+crm contact list --days 30          # most in touch over the last 30 days (or --months 12)
 crm report --contact 4       # one person, month by month
 crm report --quiet           # only people you weren't in touch with at all
 crm serve                    # local API at http://127.0.0.1:8765/docs
@@ -193,7 +194,7 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
   another machine is refused (drafts keep their text, and the daily digest says why)
   unless you set `CRM_OLLAMA_ALLOW_REMOTE=1`.
 - **Activity is counts only:** `sync-stats` stores how many messages you sent and received
-  per contact per month. Message text is never read.
+  per contact per day and per month. Message text is never read.
 - **Backups:** see below. Turn on FileVault.
 
 ## Web app
@@ -219,8 +220,8 @@ days or until `crm serve` restarts. So far it has:
   Approved messages due today have **Send now**.
 - **Bulk approve / skip** by holiday, tag and source, always with a preview first.
 - **Check for new drafts** (the same as `crm plan`).
-- **Contacts:** search, filter by tag, sort by last in touch or most in touch (3 months),
-  add a contact. Adding a
+- **Contacts:** search, filter by tag, sort by last in touch or most in touch over the last
+  7 or 30 days or 3, 6 or 12 months, add a contact. Adding a
   group chat lists your Messages group chats (searchable by name, member or number);
   pick one and its id and name are filled in.
 - **A contact's page:** edit their details and tags, add, edit and remove occasions, see

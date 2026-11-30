@@ -6,7 +6,7 @@ columns are never selected.
 
 - sync_stats: last-sent / last-received dates per contact, and which service
   (iMessage / SMS / RCS) each conversation uses.
-- sync_activity: how many messages you sent and received per contact per month.
+- sync_activity: how many messages you sent and received per contact per day and month.
 - verify_outbox: after sending, find the outgoing message in chat.db to settle
   'unknown' sends and catch "Not Delivered" errors.
 """
@@ -51,17 +51,17 @@ ORDER BY m.date
 # Months of activity refilled on each sync; older months are kept as they were.
 ACTIVITY_MONTHS = 36
 
-# Messages per conversation per month, in local time. Never selects message text.
+# Messages per conversation per day, in local time. Never selects message text.
 _ACTIVITY_SQL = """
 SELECT c.chat_identifier AS identifier, c.guid AS guid,
-       strftime('%Y-%m', (CASE WHEN m.date > 1000000000000 THEN m.date / 1000000000
-                               ELSE m.date END) + 978307200, 'unixepoch', 'localtime') AS month,
+       strftime('%Y-%m-%d', (CASE WHEN m.date > 1000000000000 THEN m.date / 1000000000
+                                  ELSE m.date END) + 978307200, 'unixepoch', 'localtime') AS day,
        SUM(m.is_from_me = 1) AS sent, SUM(m.is_from_me = 0) AS received
 FROM message m
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
 JOIN chat c ON c.ROWID = cmj.chat_id
 WHERE m.date >= ?
-GROUP BY c.chat_identifier, c.guid, month
+GROUP BY c.chat_identifier, c.guid, day
 """
 
 
@@ -154,11 +154,17 @@ def _month_start(today: date, months_back: int) -> date:
     return date(index // 12, index % 12 + 1, 1)
 
 
+def chat_key(chat_id: str) -> str:
+    """What identifies a chat across Messages' two id styles: "iMessage;+;chat123",
+    "any;+;chat123" and "chat123" all -> "chat123"."""
+    return (chat_id or "").rsplit(";", 1)[-1]
+
+
 def sync_activity(conn, settings: Settings, today: date | None = None,
                   months: int = ACTIVITY_MONTHS) -> int:
-    """Refill monthly sent/received counts for the last `months` months (this month
-    included). People get their one-to-one conversation; group-chat contacts get their
-    chat. Returns how many contacts have activity in that window."""
+    """Refill daily and monthly sent/received counts for the last `months` months (this
+    month included). People get their one-to-one conversation; group-chat contacts get
+    their chat. Returns how many contacts have activity in that window."""
     today = today or date.today()
     start = _month_start(today, months - 1)
     src = _open(settings)
@@ -170,31 +176,42 @@ def sync_activity(conn, settings: Settings, today: date | None = None,
     finally:
         src.close()
 
-    first_month = start.strftime("%Y-%m")
-    people: dict[str, dict[str, list[int]]] = {}   # normalized handle -> month -> [sent, received]
-    groups: dict[str, dict[str, list[int]]] = {}   # chat guid -> month -> [sent, received]
-    for identifier, guid, month, sent, received in rows:
-        if not month or month < first_month:
+    first_day = start.isoformat()
+    people: dict[str, dict[str, list[int]]] = {}   # normalized handle -> day -> [sent, received]
+    groups: dict[str, dict[str, list[int]]] = {}   # chat key -> day -> [sent, received]
+    for identifier, guid, day, sent, received in rows:
+        if not day or day < first_day:
             continue
         if identifier and not identifier.startswith("chat"):
             bucket = people.setdefault(normalize_handle(identifier), {})
         else:
-            bucket = groups.setdefault(guid, {})
-        counts = bucket.setdefault(month, [0, 0])  # one person can have an SMS and an iMessage chat
+            bucket = groups.setdefault(chat_key(guid or identifier), {})
+        counts = bucket.setdefault(day, [0, 0])  # one person can have an SMS and an iMessage chat
         counts[0] += sent or 0
         counts[1] += received or 0
 
     active = 0
     for contact in conn.execute("SELECT id, kind, handle FROM contacts"):
-        found = (groups.get(contact["handle"]) if contact["kind"] == "group"
-                 else people.get(normalize_handle(contact["handle"]))) or {}
+        days = (groups.get(chat_key(contact["handle"])) if contact["kind"] == "group"
+                else people.get(normalize_handle(contact["handle"]))) or {}
+        by_month: dict[str, list[int]] = {}
+        for day, (s, r) in days.items():
+            m = by_month.setdefault(day[:7], [0, 0])
+            m[0] += s
+            m[1] += r
+        conn.execute("DELETE FROM contact_activity_days WHERE contact_id = ? AND day >= ?",
+                     (contact["id"], first_day))
         conn.execute("DELETE FROM contact_activity WHERE contact_id = ? AND month >= ?",
-                     (contact["id"], first_month))
+                     (contact["id"], first_day[:7]))
+        conn.executemany(
+            "INSERT INTO contact_activity_days (contact_id, day, sent, received) VALUES (?, ?, ?, ?)",
+            [(contact["id"], day, s, r) for day, (s, r) in days.items() if s or r],
+        )
         conn.executemany(
             "INSERT INTO contact_activity (contact_id, month, sent, received) VALUES (?, ?, ?, ?)",
-            [(contact["id"], month, s, r) for month, (s, r) in found.items() if s or r],
+            [(contact["id"], month, s, r) for month, (s, r) in by_month.items() if s or r],
         )
-        active += bool(found)
+        active += bool(days)
     conn.commit()
     return active
 
@@ -202,8 +219,8 @@ def sync_activity(conn, settings: Settings, today: date | None = None,
 # ---------- verify sends ----------
 
 def _matches(kind: str, handle: str, guid: str, chat_identifier: str) -> bool:
-    if kind == "group":
-        return guid == handle
+    if kind == "group":  # "any;+;chat1" (what Messages reports today) is "iMessage;+;chat1"
+        return chat_key(guid) == chat_key(handle)
     # Group chats' identifiers look like "chat1234...": never match them to a person.
     if not chat_identifier or chat_identifier.startswith("chat"):
         return False

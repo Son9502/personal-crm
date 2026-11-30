@@ -120,11 +120,21 @@ def build_parser() -> argparse.ArgumentParser:
     cl = _command(csub, "list", "show all contacts with their ids and tags",
                   examples=["crm contact list", "crm contact list --tag family",
                             "crm contact list --sort recent",
-                            "crm contact list --sort frequent --tag family"])
+                            "crm contact list --sort frequent --tag family",
+                            "crm contact list --sort frequent --days 30",
+                            "crm contact list --months 12"])
     cl.add_argument("--tag", help="only contacts with this tag")
-    cl.add_argument("--sort", choices=["name", "id", "recent", "frequent"], default="name",
+    cl.add_argument("--sort", choices=["name", "id", "recent", "frequent"], default=None,
                     help="name (default), id, recent = last in touch first, or frequent = "
-                         "most messages in the last 3 months first (both from crm sync-stats)")
+                         "most messages first, over --days / --months (default the last 3 "
+                         "months). Both use crm sync-stats")
+    window = cl.add_mutually_exclusive_group()
+    window.add_argument("--days", type=int, metavar="N",
+                        help="count messages over the last N days (today included); "
+                             "implies --sort frequent unless you pick another sort")
+    window.add_argument("--months", type=int, metavar="N",
+                        help="count messages over the last N months (this month included); "
+                             "implies --sort frequent unless you pick another sort")
     ca = _command(csub, "add", "add a person or a group chat",
                   "Prints the new contact's id; use it to add occasions.",
                   ['crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"',
@@ -696,6 +706,8 @@ def _dispatch(args, conn, settings, today) -> int:
 
 def _contact(args, conn, today) -> int:
     if args.action == "list":
+        if args.sort is None:  # a timeframe on its own means "most in touch over it"
+            args.sort = "frequent" if (args.days or args.months) else "name"
         by_contact = tags.tags_by_contact(conn)
         only = {c["id"] for c in tags.members(conn, args.tag)} if args.tag else None
         rows = manage.list_contacts(conn)  # by name
@@ -704,8 +716,12 @@ def _contact(args, conn, today) -> int:
         elif args.sort == "recent":  # stable sort: ties stay alphabetical
             rows.sort(key=lambda r: r["last_contact"] or "", reverse=True)
         elif args.sort == "frequent":
-            counts = activity.recent_totals(conn, today)
+            counts = activity.window_totals(conn, today, days=args.days, months=args.months)
+            span = activity.window_label(args.days, args.months)
             rows.sort(key=lambda r: counts.get(r["id"], 0), reverse=True)
+            if args.days and not activity.has_daily(conn):
+                print("Note: daily counts fill in at the next crm sync-stats (or morning run)",
+                      file=sys.stderr)
         for r in rows:
             if only is not None and r["id"] not in only:
                 continue
@@ -720,7 +736,7 @@ def _contact(args, conn, today) -> int:
             if args.sort == "recent":
                 tz += f"  last {r['last_contact'][:10] if r['last_contact'] else 'never'}"
             elif args.sort == "frequent":
-                tz += f"  {counts.get(r['id'], 0)} message(s) in 3 months"
+                tz += f"  {counts.get(r['id'], 0)} message(s) in {span}"
             shown = f"{r['name']} ({r['nickname']})" if r["nickname"] else r["name"]
             print(f"#{r['id']:<4} {shown:<24} {r['kind']:<6} {r['handle']:<28} {via:<14} "
                   f"{r['occasions']} occasion(s){tag_text}{tz}{notes}")

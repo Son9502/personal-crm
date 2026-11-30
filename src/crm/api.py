@@ -383,10 +383,12 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     # ----- contacts -----
 
     @app.get("/contacts", dependencies=guarded)
-    def contacts(conn=Depends(get_conn)):
-        """recent_messages: sent + received in the last 3 months (from crm sync-stats)."""
+    def contacts(days: int | None = None, months: int | None = None,
+                 today: date | None = None, conn=Depends(get_conn)):
+        """recent_messages: sent + received over the last `days` days or `months` months
+        (default the last 3 months), from crm sync-stats."""
         by_contact = tags.tags_by_contact(conn)
-        recent = activity.recent_totals(conn, date.today())
+        recent = activity.window_totals(conn, today or date.today(), days=days, months=months)
         return [{**dict(r), "tags": by_contact.get(r["id"], []),
                  "recent_messages": recent.get(r["id"], 0)}
                 for r in manage.list_contacts(conn)]

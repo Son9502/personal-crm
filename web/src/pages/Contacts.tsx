@@ -8,6 +8,15 @@ import { useAction } from '../useAction.ts'
 
 type Sort = 'name' | 'recent' | 'frequent'
 
+/** Timeframes for "most in touch": the API's days / months parameter, and how to say it. */
+const WINDOWS = [
+  { key: 'd7', query: 'days=7', label: 'the last 7 days' },
+  { key: 'd30', query: 'days=30', label: 'the last 30 days' },
+  { key: 'm3', query: 'months=3', label: 'the last 3 months' },
+  { key: 'm6', query: 'months=6', label: 'the last 6 months' },
+  { key: 'm12', query: 'months=12', label: 'the last 12 months' },
+]
+
 function lastContact(c: Contact): string {
   return c.last_contact ? c.last_contact.slice(0, 10) : 'never'
 }
@@ -18,13 +27,15 @@ export default function Contacts() {
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState('')
   const [sort, setSort] = useState<Sort>('name')
+  const [windowKey, setWindowKey] = useState('m3')
   const [adding, setAdding] = useState(false)
+  const span = WINDOWS.find((w) => w.key === windowKey) ?? WINDOWS[2]
 
   useEffect(() => {
-    get<Contact[]>('/contacts')
+    get<Contact[]>(`/contacts?${span.query}`)
       .then(setContacts)
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load contacts'))
-  }, [])
+  }, [span.query])
 
   const allTags = useMemo(
     () => [...new Set((contacts ?? []).flatMap((c) => c.tags))].sort((a, b) => a.localeCompare(b)),
@@ -72,9 +83,17 @@ export default function Contacts() {
           <select id="contact-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
             <option value="name">Name</option>
             <option value="recent">Last in touch</option>
-            <option value="frequent">Most in touch (3 months)</option>
+            <option value="frequent">Most in touch</option>
           </select>
         </div>
+        {sort === 'frequent' && (
+          <div className="field">
+            <label htmlFor="contact-window">Over</label>
+            <select id="contact-window" value={windowKey} onChange={(e) => setWindowKey(e.target.value)}>
+              {WINDOWS.map((w) => <option key={w.key} value={w.key}>{w.label.replace('the l', 'L')}</option>)}
+            </select>
+          </div>
+        )}
       </div>
 
       {error && <p className="error">{error}</p>}
@@ -98,7 +117,7 @@ export default function Contacts() {
                 {c.tags.map((t) => <span key={t} className="badge">{t}</span>)}
                 <span className="muted">{c.occasions} occasion(s)</span>
                 {sort === 'frequent'
-                  ? <span className="muted">{c.recent_messages} message(s) in 3 months</span>
+                  ? <span className="muted">{c.recent_messages} message(s) in {span.label}</span>
                   : <span className="muted">last in touch {lastContact(c)}</span>}
               </div>
             </Link>
