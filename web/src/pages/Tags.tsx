@@ -1,0 +1,77 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { ApiError, get, post } from '../api.ts'
+import { enc } from '../format.ts'
+import ContactPicker from '../components/ContactPicker.tsx'
+import type { Contact, Tag } from '../types.ts'
+import { useAction } from '../useAction.ts'
+
+export default function Tags() {
+  const [rows, setRows] = useState<Tag[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+
+  useEffect(() => {
+    get<Tag[]>('/tags').then(setRows)
+      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load tags'))
+  }, [])
+
+  return (
+    <main className="page">
+      <div className="page-head">
+        <h1>Tags</h1>
+        <button className="primary" onClick={() => setAdding((v) => !v)}>{adding ? 'Cancel' : 'New tag'}</button>
+      </div>
+      <p className="muted small">
+        Group people (family, coworkers) to give them holidays and write one message for all of them.
+      </p>
+      {adding && <NewTag />}
+      {error && <p className="error">{error}</p>}
+      {rows === null && !error && <p className="muted">Loading…</p>}
+      {rows?.length === 0 && <p className="muted empty">No tags yet.</p>}
+      <ul className="contact-list">
+        {rows?.map((t) => (
+          <li key={t.id}>
+            <Link to={`/tags/${enc(t.name)}`} className="card contact-row">
+              <strong>{t.name}</strong>
+              <div className="row-meta small">
+                {t.holidays.map((h) => <span key={h} className="badge">{h}</span>)}
+                <span className="muted">{t.members} member(s)</span>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </main>
+  )
+}
+
+function NewTag() {
+  const navigate = useNavigate()
+  const { run, busy, error } = useAction()
+  const [name, setName] = useState('')
+  const [contacts, setContacts] = useState<Contact[]>([])
+  const [picked, setPicked] = useState<number[]>([])
+  useEffect(() => { get<Contact[]>('/contacts').then(setContacts).catch(() => {}) }, [])
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const r = await run(() => post(`/tags/${enc(name.trim())}/contacts`, { contact_ids: picked }))
+    if (r) navigate(`/tags/${enc(name.trim())}`)
+  }
+
+  return (
+    <form className="card stack" onSubmit={submit}>
+      <div className="field">
+        <label htmlFor="nt-name">Name</label>
+        <input id="nt-name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="family" />
+      </div>
+      <ContactPicker contacts={contacts} picked={picked} onChange={setPicked}
+        label="Members (a tag needs at least one)" />
+      {error && <p className="error">{error}</p>}
+      <div className="actions">
+        <button className="primary" disabled={busy || !name.trim() || picked.length === 0}>Create</button>
+      </div>
+    </form>
+  )
+}

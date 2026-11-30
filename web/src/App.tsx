@@ -4,7 +4,11 @@ import { del, get, setUnauthorizedHandler } from './api.ts'
 import Contact from './pages/Contact.tsx'
 import Contacts from './pages/Contacts.tsx'
 import Drafts from './pages/Drafts.tsx'
+import Holiday from './pages/Holiday.tsx'
+import Holidays from './pages/Holidays.tsx'
 import Login from './pages/Login.tsx'
+import Tag from './pages/Tag.tsx'
+import Tags from './pages/Tags.tsx'
 import { StatusContext } from './status.ts'
 import type { SendStatus } from './types.ts'
 
@@ -40,6 +44,8 @@ export default function App() {
         <nav>
           <NavLink to="/drafts">Drafts</NavLink>
           <NavLink to="/contacts">Contacts</NavLink>
+          <NavLink to="/holidays">Holidays</NavLink>
+          <NavLink to="/tags">Tags</NavLink>
         </nav>
         {status.paused && <span className="pill warn" title="CRM_PAUSE=1 in .env">Sending paused</span>}
         {status.dry_run && !status.paused && (
@@ -52,6 +58,10 @@ export default function App() {
         <Route path="/drafts" element={<Drafts />} />
         <Route path="/contacts" element={<Contacts />} />
         <Route path="/contacts/:id" element={<Contact />} />
+        <Route path="/holidays" element={<Holidays />} />
+        <Route path="/holidays/:id" element={<Holiday />} />
+        <Route path="/tags" element={<Tags />} />
+        <Route path="/tags/:name" element={<Tag />} />
         <Route path="*" element={<main className="page"><h1>Not found</h1></main>} />
       </Routes>
     </StatusContext.Provider>

@@ -105,7 +105,8 @@ def test_messages_and_redraft(env):
     assert _ok(client.post(f"/outbox/{draft}/redraft", headers=H))["body"] == "For Sam"
 
     edited = _ok(client.patch(f"/messages/{made['id']}", json={"body": "Hi {first}"}, headers=H))
-    assert edited["body"] == "Hi {first}" and edited["stale_drafts"] == []
+    assert edited["body"] == "Hi {first}" and edited["stale_drafts"] == [draft]  # old wording
+    assert _ok(client.post(f"/outbox/{draft}/redraft", headers=H))["body"] == "Hi Sam"
     assert [m["scope"] for m in _ok(client.get("/messages", params={"holiday": "Christmas"},
                                                headers=H))] == ["personal"]
     bad = client.post("/messages", json={"holiday": "Christmas", "body": "{frist}", "pool": True},

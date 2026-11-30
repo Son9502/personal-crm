@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (322 tests)
+### What they cover (325 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -41,7 +41,7 @@ skipped where it isn't installed, such as in CI.
 | Database | `test_db.py` | 7 | New database gets the latest schema; reconnecting applies nothing; a pre-migration database is adopted and backed up (owner-only); a failing migration rolls back completely; a database newer than the code is refused; migration numbering has no gaps; **encrypted database** has no readable text and refuses a wrong key. |
 | Holidays | `test_holidays.py` | 47 | Weekday rules (Thanksgiving, Mother's Day, last Monday of May, months starting or ending mid-week); rule parsing and bad rules; listed holidays have no date in unlisted years; next date wraps into next year; **seeded Easter dates match the Easter algorithm**; migration 0003 links existing holiday occasions and turns unknown names into fixed holidays; add fixed / rule / listed holidays and every validation error; lookup by name ignores case and curly apostrophes; weekday holiday drafted on its date; **a listed holiday with no date isn't drafted and `plan` warns**; greetings; **changing a holiday's date skips pending messages for the old date and redrafts**, edits that keep the date leave them alone; rename carries to contacts; remove needs `--force` when in use and keeps sent history; CSV import by any holiday name; CLI commands, `--sort` on `holiday list` and `occasion list`, and `plan` warnings. |
 | Tags | `test_tags.py` | 19 | Tag and untag (names case-insensitive, no duplicates); name validation; unknown contact creates nothing; rename and delete; **a holiday given to a tag reaches everyone with it, including people tagged later**, drafted with the holiday's greeting; someone in two tags gets it once; **untagging takes it back and skips pending messages, sent history kept**; direct holidays never touched by tags; adding a tag-given holiday directly keeps it after the tag goes; **exclusions** hold even when another tag gives the holiday, and `include` undoes them; removing a tag-given occasion excludes instead of coming back; holiday default lead days, per-person overrides survive a default change; CSV `tags` column, re-import removes nothing; CLI round trip; `contact list --sort` by name, id or most recently in touch. |
-| Holiday messages | `test_messages.py` | 29 | Default when nothing is written; **priority personal > tag > pool**; an occasion's own template counts as personal; a year-specific message wins that year only, other years' messages ignored; messages reused every year and edits apply to new drafts only; pool picks stay within the holiday; **only default drafts are reworded by the LLM**; birthdays unchanged; **tag tie uses the alphabetical first and flags it; `choose` switches the draft and is remembered next year**, with its validation; **wants-personal flag** until a personal message is written, then redraft clears it; redraft rules; stale-draft detection (pool picks still in the pool aren't stale); write validation (who it's for, empty, unknown placeholder, stray brace, unknown tag/contact, year); one personal/tag message per holiday and year; literal braces; deleting a tag or contact removes its messages; CLI round trip. |
+| Holiday messages | `test_messages.py` | 32 | Default when nothing is written; **priority personal > tag > pool**; an occasion's own template counts as personal; a year-specific message wins that year only, other years' messages ignored; messages reused every year; **editing a message flags drafts made from the older wording** (tag and pool; approving doesn't settle it, redrafting or a hand edit does; new drafts record the version); pool picks stay within the holiday; **only default drafts are reworded by the LLM**; birthdays unchanged; **tag tie uses the alphabetical first and flags it; `choose` switches the draft and is remembered next year**, with its validation; **wants-personal flag** until a personal message is written, then redraft clears it; redraft rules; stale-draft detection (pool picks still in the pool aren't stale); write validation (who it's for, empty, unknown placeholder, stray brace, unknown tag/contact, year); one personal/tag message per holiday and year; literal braces; deleting a tag or contact removes its messages; CLI round trip. |
 | Smarter pools | `test_pools.py` | 12 | **No repeats until the pool runs out, then the oldest comes back**; skipped and failed messages don't count as received; new pool messages go first; **people sharing a tag get different messages** whatever the random tie-break, and share evenly when the tag outnumbers the pool; only shared tags, this holiday and this year count; **reroll** swaps for a different pool message (back to draft) and refuses non-pool drafts or a pool of one; import skips comments, blanks and duplicates, and is all-or-nothing on a bad line; CLI import from a file and from pasted text, reroll. |
 | Bulk approval | `test_bulk.py` | 8 | Holiday, tag and source filters combine; **bulk approve leaves flagged drafts out** unless `--include-flagged`; only drafts are bulk-approved (failed ones stay for `retry`); bulk skip also covers approved and failed; **confirmation required** (refused when not a terminal, `n` cancels, `y` applies); ids and filters can't be mixed, unknown tag, nothing matching; approve by id unchanged. |
 | Export | `test_export.py` | 5 | All five files written, **folder 700 and files 600**; contents (nicknames, dates with and without year, direct vs tag-given holidays, tags, notes with commas, templates, listed dates, holiday tags and exclusions, messages with quotes and commas, outbox); **exported contacts.csv imports into a fresh database** with occasions and tags; a non-empty folder is refused and left alone; CLI default folder and the unencrypted warning. |
@@ -83,6 +83,7 @@ These depend on the real Mac and are covered by the manual tests below:
 | M10 | v2 API: contacts, occasions, plan | No |
 | M11 | Web app: login and drafts | No |
 | M12 | Web app: contacts and one-off messages | **Yes, to you** |
+| M13 | Web app: holidays, tags and written messages | No |
 
 ### M1. Setup and encryption
 
@@ -403,6 +404,34 @@ contact that is you.
 | 12.12 | In Terminal: `crm write <Me Test id> "M12 CLI test"`, `crm approve <id>`, `crm send-now <id>` | `#…: sent`; your phone gets it | |
 | 12.13 | In `.env` set `CRM_PAUSE=1`, restart `crm serve`, reload Me Test's page | `Sending paused` pill; Send now buttons are disabled with a note | |
 | 12.14 | Clean up: remove `CRM_PAUSE=1` and restart `crm serve`; on Me Test's page **Remove** and confirm; `crm tag delete crmme` | Back on Contacts without Me Test | |
+
+### M13. Web app: holidays, tags and written messages
+
+About 15 minutes, nothing is sent. Uses a throwaway holiday `Test Fest`, a tag
+`crmtest13` and one existing contact of yours (call them P). Run `crm init` first
+(migration 0008 makes a backup), rebuild the app (`cd web && npm run build && cd ..`)
+and restart `crm serve`.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 13.1 | **Holidays** | Every holiday with its rule, contact count, tags and next date; Sort switches between next date and name | |
+| 13.2 | **Add holiday**: `Test Fest`, “Different date each year”, dates `2027-03-03, 2028-03-08`, Add | Opens Test Fest: “listed for 2027-2028”, next Wed, Mar 3 | |
+| 13.3 | **Edit**: greeting `Happy Test Fest 🎉`, days ahead `5`, add date `2029-03-07`, tick `2027-03-03` under Remove years, Save | `Saved.`; listed dates `2028-03-08, 2029-03-07`; greeting and days ahead updated | |
+| 13.4 | Given to tags → or a new tag `crmtest13` → Give | `Given to crmtest13.` (nobody has it yet) | |
+| 13.5 | **Tags** → crmtest13 → **Add people** → tick P → Add | `Added 1. Gave 1 holiday occasion(s).`; Holidays it gives lists Test Fest | |
+| 13.6 | Back to Test Fest | Who gets it: P through a tag | |
+| 13.7 | P's **×** (Exclude), confirm | `P no longer gets Test Fest`; P listed under Excluded | |
+| 13.8 | **Include** | P is back under Through a tag | |
+| 13.9 | Written messages → **Write one**: pool, `Happy Test Fest, {first}!` | `Added message #…` | |
+| 13.10 | **Import pool**: two lines plus a `# comment` line | `Added 2 pool message(s).` | |
+| 13.11 | Write one with `Hi {frist}` | Error about the unknown placeholder; nothing added | |
+| 13.12 | In Terminal: `crm --today 2028-03-03 plan` | A Test Fest draft for P | |
+| 13.13 | On Test Fest's page, edit the pool message whose wording matches P's draft (the draft is in **Drafts → To review**), Save | `1 unsent draft(s) were made before this change` with **Redraft them** | |
+| 13.14 | **Redraft them** | `Redrafted 1 draft(s)`; `crm outbox --status draft` shows the new wording | |
+| 13.15 | crmtest13's page → Write one: Holiday Test Fest, `Test Fest from the crew, {first}!` | Listed under Holiday messages for crmtest13 | |
+| 13.16 | P's contact page → Personal holiday messages → Write one: Test Fest, `Just for you` | Listed there, and on Test Fest's page as personal | |
+| 13.17 | crmtest13 → **Rename** to `crmtest13b` | Page and address change; Test Fest's tags show the new name | |
+| 13.18 | Clean up: skip P's Test Fest draft (`crm skip <id>`), crmtest13b → **Delete** and confirm, Test Fest → **Remove** and confirm | Gone from Tags and Holidays; P's personal Test Fest message is deleted with the holiday | |
 
 ---
 

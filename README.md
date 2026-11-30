@@ -206,6 +206,15 @@ days or until `crm serve` restarts. So far it has:
   what's waiting to send and their history, and **Write a message**: save it as a draft,
   approve it for a later date, or send it now. Every send shows the exact text and asks
   first, and the top bar says when sending is paused or in dry run.
+  Their personal holiday messages are listed and written there too.
+- **Holidays:** every holiday with its next date; add one (same date every year, a weekday
+  rule, or a date per year); on its page, edit the name, greeting, days ahead and date
+  rule, add or remove listed dates, give it to tags, exclude or include people, see who
+  gets it, and write its messages (personal, tag, pool) or import a pool.
+- **Tags:** create one with its first members, add and remove people, rename, delete, see
+  the holidays it gives, and write its holiday messages.
+- **Editing a written message** lists the unsent drafts that still use the old wording,
+  with a **Redraft them** button (the terminal prints the matching `crm redraft` ids).
 
 Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
 http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.

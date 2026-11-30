@@ -99,8 +99,8 @@ def test_messages_are_reused_every_year_and_edits_apply_to_new_drafts(env):
     first = _draft(conn, settings, cid)
     messages.edit(conn, mid, "Merry Christmas again, {first}!")
     assert service.get_message(conn, first["id"])["body"] == "Merry Christmas, Sam!"  # kept
-    # Same message, new text: the draft still came from it, so it isn't listed as stale
-    assert messages.stale_drafts(conn, manage.get_holiday(conn, "Christmas").id) == []
+    # Same message, new text: the draft isn't changed, but it's offered for redraft
+    assert messages.stale_drafts(conn, manage.get_holiday(conn, "Christmas").id) == [first["id"]]
     assert _draft(conn, settings, cid, date(2027, 12, 22))["body"] == "Merry Christmas again, Sam!"
 
 
@@ -223,6 +223,48 @@ def test_stale_drafts_ignore_a_pool_pick_still_in_the_pool(env):
     assert messages.stale_drafts(conn, hid) == [row["id"]]
 
 
+def test_editing_a_message_flags_drafts_that_used_it(env):
+    """Same message, new wording: drafts made before the edit are offered for redraft;
+    redrafting or editing the draft by hand settles it; approving doesn't."""
+    settings, conn = env
+    cid = _person(conn, "Sam", "+1001", "family")
+    mid = messages.add(conn, "Christmas", "Old {first}", tag="family")
+    row = _draft(conn, settings, cid)
+    hid = manage.get_holiday(conn, "Christmas").id
+    assert messages.stale_drafts(conn, hid) == []
+
+    messages.edit(conn, mid, "New {first}")
+    assert messages.stale_drafts(conn, hid) == [row["id"]]
+    assert service.set_status(conn, row["id"], "approved")
+    assert messages.stale_drafts(conn, hid) == [row["id"]]  # approving old text doesn't settle it
+    assert messages.redraft(conn, row["id"], settings) == "New Sam"
+    assert messages.stale_drafts(conn, hid) == []
+
+    messages.edit(conn, mid, "Newer {first}")
+    assert service.edit_body(conn, row["id"], "My own words")
+    assert messages.stale_drafts(conn, hid) == []  # you wrote it after the edit: left alone
+
+
+def test_editing_a_pool_message_flags_drafts_that_picked_it(env):
+    settings, conn = env
+    cid = _person(conn, "Sam", "+1001")
+    mid = messages.add(conn, "Christmas", "Pool one", pool=True)
+    row = _draft(conn, settings, cid)
+    hid = manage.get_holiday(conn, "Christmas").id
+    messages.edit(conn, mid, "Pool one, reworded")
+    assert messages.stale_drafts(conn, hid) == [row["id"]]
+
+
+def test_drafts_remember_the_message_version(env):
+    settings, conn = env
+    cid = _person(conn, "Sam", "+1001", "family")
+    mid = messages.add(conn, "Christmas", "Old {first}", tag="family")
+    messages.edit(conn, mid, "Newer {first}")
+    row = _draft(conn, settings, cid)
+    assert (row["body"], row["message_version"]) == ("Newer Sam", 2)
+    assert messages.stale_drafts(conn, manage.get_holiday(conn, "Christmas").id) == []
+
+
 # ---------- writing messages ----------
 
 @pytest.mark.parametrize("kwargs, error", [
@@ -308,3 +350,4 @@ def test_cli_messages_round_trip(env, capsys):
     other = manage.add_contact(conn, "Pat", "+1002")
     assert cli.main(["message", "add", "Christmas", "For Pat", "--contact", str(other)]) == 0
     assert "doesn't get this holiday yet" in capsys.readouterr().out
+

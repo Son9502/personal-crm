@@ -100,10 +100,11 @@ def plan_drafts(conn, settings: Settings, today: date, rng=random) -> list[int]:
             continue
         choice, body = messages.compose(conn, row, when, settings, rng)
         cur = conn.execute(
-            """INSERT INTO outbox (contact_id, occasion_id, send_on, body, source, message_id, note)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            """INSERT INTO outbox (contact_id, occasion_id, send_on, body, source, message_id, note,
+                                  message_version)
+               VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT version FROM messages WHERE id = ?))""",
             (row["contact_id"], row["id"], when.isoformat(), body, choice.source,
-             choice.message_id, choice.note),
+             choice.message_id, choice.note, choice.message_id),
         )
         created.append(cur.lastrowid)
     conn.commit()
@@ -219,7 +220,8 @@ def resolve_unknown(conn, outbox_id: int, outcome: str) -> bool:
 def edit_body(conn, outbox_id: int, body: str) -> bool:
     """Editing an approved message sends it back to draft so you re-approve what's actually sent."""
     cur = conn.execute(
-        """UPDATE outbox SET body = ?, status = 'draft', error = NULL, updated_at = datetime('now')
+        """UPDATE outbox SET body = ?, status = 'draft', error = NULL, updated_at = datetime('now'),
+             message_version = (SELECT version FROM messages WHERE id = outbox.message_id)
            WHERE id = ? AND status IN ('draft', 'approved', 'failed')""",
         (body, outbox_id),
     )
