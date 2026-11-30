@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
-from . import activity, config, db, holidays, manage, messages, occasions, service, tags
+from . import activity, chats, config, db, holidays, manage, messages, occasions, service, tags
 from .config import Settings
 from .errors import UserError
 
@@ -387,6 +387,12 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         by_contact = tags.tags_by_contact(conn)
         return [{**dict(r), "tags": by_contact.get(r["id"], [])}
                 for r in manage.list_contacts(conn)]
+
+    @app.get("/chats", dependencies=guarded)
+    def chats_list(name: str | None = None, all: bool = False, conn=Depends(get_conn)):
+        """Messages chats to add as group contacts: id, name, members, last activity, and
+        the contact it already is. Metadata only, never message text."""
+        return chats.find(conn, settings, name=name, include_direct=all)
 
     @app.get("/contacts/stale", dependencies=guarded)
     def stale(days: int = 90, conn=Depends(get_conn)):

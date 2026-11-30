@@ -9,7 +9,7 @@ import textwrap
 from datetime import date, datetime
 from pathlib import Path
 
-from . import (activity, chatdb, config, db, drafts, holidays, manage, messages, occasions,
+from . import (activity, chatdb, chats, config, db, drafts, holidays, manage, messages, occasions,
                sender, service, tags)
 
 
@@ -88,9 +88,17 @@ def build_parser() -> argparse.ArgumentParser:
               ["crm export", "crm export ~/Documents/crm-backup-2026-12"])
     exp.add_argument("folder", nargs="?", type=Path,
                      help="new or empty folder (default ~/.personal-crm/exports/<date-time>)")
-    top("chats", "list your Messages group chats with their ids",
-        "Use an id as the handle of a group contact (crm contact add ... --group).",
-        ["crm chats"])
+    ch = top("chats", "find your Messages group chats and their ids",
+             "One chat per entry, most recently active first: its name (or who's in it, for "
+             "unnamed groups), the people in it (your contacts' names where known), when it "
+             "was last active, its id, and whether it's already a contact. Use the id to add "
+             "it: crm contact add \"Name\" \"<id>\" --group. Reads chat names, members and "
+             "dates only, never message text.",
+             ["crm chats", "crm chats --name family", "crm chats --name Sam",
+              "crm chats --all --name +1206"])
+    ch.add_argument("--name", metavar="TEXT",
+                    help="only chats whose name, members or id contain this (any case)")
+    ch.add_argument("--all", action="store_true", help="include one-to-one chats too")
 
     # ----- people and dates -----
     contact = top("contact", "list, add, edit or remove contacts",
@@ -542,8 +550,7 @@ def main(argv: list[str] | None = None) -> int:
     today = date.fromisoformat(args.today) if args.today else date.today()
 
     if args.cmd == "chats":
-        print(sender.list_chats())
-        return 0
+        return _chats(args, settings)
     if args.cmd == "send-test":
         return _send_test(args, settings)
     if args.cmd == "api-token":
@@ -991,6 +998,37 @@ def _send_test(args, settings) -> int:
                   "for this Mac.", file=sys.stderr)
         return 1
     print("Handed to Messages. Check that it arrived; `crm verify` can't track test messages.")
+    return 0
+
+
+def _chats(args, settings) -> int:
+    conn = db.connect(settings)
+    try:
+        found = chats.find(conn, settings, name=args.name, include_direct=args.all)
+    finally:
+        conn.close()
+    rows = found["chats"]
+    what = "chats" if args.all else "group chats"
+    match = f' matching "{args.name}"' if args.name else ""
+    print(f"{len(rows)} {what}{match}, most recent first" if rows else f"No {what}{match}.")
+    for c in rows:
+        last = f"last {c['last'][:10]}" if c["last"] else "no messages"
+        n = len(c["members"])
+        people = f"   {n} {'person' if n == 1 else 'people'}" if c["group"] and n else ""
+        print(f"\n  {c['name']}" + ("" if c["named"] else "   (unnamed)"))
+        print(f"    {last}{people}")
+        if c["group"] and c["members"] and c["named"]:
+            shown = ", ".join(c["members"][:6]) + (" …" if len(c["members"]) > 6 else "")
+            print(f"    with {shown}")
+        print(f"    id: {c['id']}")
+        if c["contact"]:
+            print(f"    already contact #{c['contact']['id']} {c['contact']['name']}")
+    new = next((c for c in rows if c["group"] and not c["contact"]), None)
+    if new:
+        label = new["name"] if new["named"] else "Group name"
+        print(f'\nAdd one: crm contact add "{label}" "{new["id"]}" --group')
+    for problem in found["problems"]:
+        print(f"Note: {problem}", file=sys.stderr)
     return 0
 
 

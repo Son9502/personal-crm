@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError, get, post } from '../api.ts'
 import type { Contact, ContactDetail } from '../types.ts'
+import ChatPicker from '../components/ChatPicker.tsx'
 import { splitTags } from '../format.ts'
 import { useAction } from '../useAction.ts'
 
@@ -136,9 +137,15 @@ function AddContact() {
           </select>
         </div>
       </div>
+      {kind === 'group' && (
+        <ChatPicker selected={handle} onPick={(c) => {
+          setHandle(c.id)
+          if (c.named && !name.trim()) setName(c.name)
+        }} />
+      )}
       <div className="filters">
         <div className="field grow">
-          <label htmlFor="new-handle">{kind === 'group' ? 'Chat id (from crm chats)' : 'Phone or email'}</label>
+          <label htmlFor="new-handle">{kind === 'group' ? 'Chat id (filled in when you pick a chat)' : 'Phone or email'}</label>
           <input id="new-handle" required value={handle} onChange={(e) => setHandle(e.target.value)}
             placeholder={kind === 'group' ? 'iMessage;+;chat…' : '+12065550100'} />
         </div>

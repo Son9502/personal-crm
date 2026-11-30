@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (345 tests)
+### What they cover (357 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -50,6 +50,7 @@ skipped where it isn't installed, such as in CI.
 | Web app | `test_web.py` | 18 | **Login sets a random HttpOnly, SameSite=Strict cookie (never the token itself)**; wrong token sets nothing; cookie works like the token; a wrong header isn't rescued by the cookie; made-up, logged-out and expired sessions refused; **sessions don't survive a restart**; login from another site rejected; `/` goes to `/app/`; app pages get `index.html` with CSP, `nosniff`, `no-store`; built files served; **files outside the build never served**; app loads without a token but data doesn't; unbuilt app says how to build; app routes stay out of `/docs`; outbox has contact id, filled-in notes and tag choices (none once skipped); unskip and resolve only from the right states. |
 | One-off messages and Send now | `test_one_off.py` | 19 | `write` makes a draft with no occasion (label, source personal, trimmed text); later date and custom label; empty text, past date and unknown contact refused; can't be redrafted but can be edited; `plan` leaves them alone; the daily send sends them; export shows the label. **Send now**: sends one; **never twice** (and the daily run then sends nothing); needs approval; **respects pause**; dry run only prints and stays approved; won't send early or more than a day late; failure and timeout recorded (timeout stays unknown); **claims the message before sending, so a second sender finds nothing**. API write/send/status; CLI `write` and `send-now`. |
 | Activity and reports | `test_activity.py` | 19 | Against a fake chat.db: monthly sent/received per contact; **group chats count for the group, never the person**; a person's SMS and iMessage chats merge; non-contacts ignored; only the sync window is refilled (older months kept) and re-syncing doesn't double; **the query never selects message text**; removing a contact removes their activity. Months across a year boundary; report totals and trend, **longest silence first (not a ranking)**, one tag, unknown tag; tag report (in touch, last 30 days, quiet); quiet months filled with zeros; CLI views; API endpoints need the token. **Ollama stays on this Mac**: cloud models and remote URLs refused unless allowed, and a refused model is never called. |
+| Finding chats | `test_chats.py` | 12 | Messages faked, fake chat.db: group chats most recent first, with members as contact names, the id sending uses, last activity, and the contact a chat already is (matched although the id prefix differs); one-to-one only with `--all`; **filter by chat name, member name, number or id, any case**; without Automation permission the database's ids are used, with a note; without Full Disk Access it still lists from Messages; **never selects message text**; CLI output; API needs the token. |
 | Daily run | `test_run_daily.py` | 4 | Each run starts with a dated header (dry run / live, paused); **a missing or unreadable chat.db is skipped, not fatal** (e.g. no Full Disk Access); the digest is texted to `CRM_MY_HANDLE`; paused runs text nothing; no digest when there's nothing new. |
 | Contacts and occasions | `test_manage.py` | 26 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive; **nicknames** fill `{first}` (two-word nicknames, groups too), clear with `""`, CSV column (blank clears, missing keeps). |
 | Local API | `test_api.py` | 9 | Token required (missing / wrong -> 401); right token works; approve through the API; **DNS-rebinding Host rejected**; **cross-origin request rejected before it changes anything**; same-origin allowed; token from `CRM_API_TOKEN` or else the Keychain. |
@@ -85,7 +86,7 @@ These depend on the real Mac and are covered by the manual tests below:
 | M11 | Web app: login and drafts | No |
 | M12 | Web app: contacts and one-off messages | **Yes, to you** |
 | M13 | Web app: holidays, tags and written messages | No |
-| M14 | Activity history and reports | No |
+| M14 | Activity history, reports and finding chats | No |
 
 ### M1. Setup and encryption
 
@@ -435,7 +436,7 @@ and restart `crm serve`.
 | 13.17 | crmtest13 → **Rename** to `crmtest13b` | Page and address change; Test Fest's tags show the new name | |
 | 13.18 | Clean up: skip P's Test Fest draft (`crm skip <id>`), crmtest13b → **Delete** and confirm, Test Fest → **Remove** and confirm | Gone from Tags and Holidays; P's personal Test Fest message is deleted with the holiday | |
 
-### M14. Activity history and reports
+### M14. Activity history, reports and finding chats
 
 About 10 minutes, nothing is sent, nothing is changed in Messages. Uses your real
 Messages history (counts only). Run `crm init` first (migration 0009 makes a backup).
@@ -456,6 +457,10 @@ Messages history (counts only). Run `crm init` first (migration 0009 makes a bac
 | 14.12 | Open a busy contact's page | **Activity, last 12 months** chart: received (orange) under sent (blue), busiest month labelled; hovering or tabbing to a month shows its numbers | |
 | 14.13 | **Show as table** | The same numbers as a table; Show chart brings it back | |
 | 14.14 | Optional, Ollama guard: in `.env` set `CRM_OLLAMA_MODEL=gpt-oss:120b-cloud`, run `crm run-daily` with `CRM_DRY_RUN=1 CRM_PAUSE=1` in front | The digest says it's a cloud model and drafts aren't reworded. Then set `CRM_OLLAMA_MODEL=` back to empty | |
+| 14.15 | `crm chats` (allow Terminal to control Messages if asked) | Your group chats, most recent first: name (or who's in it, marked unnamed), last active, people, `id: …`, and `already contact #…` for ones you've added | |
+| 14.16 | `crm chats --name <part of a group's name>`, then `--name <a friend's first name>` | Only matching chats; the second finds groups that friend is in | |
+| 14.17 | `crm chats --all --name <a friend's number>` | Includes your one-to-one chat with them | |
+| 14.18 | Web app: Contacts → Add contact → Kind: Group chat; type in **Find the group chat**; click one (don't press Add) | The list narrows as you type; clicking fills Chat id (and Name, for named groups); chats already added are greyed out. Cancel | |
 
 ---
 

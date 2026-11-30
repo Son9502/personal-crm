@@ -171,3 +171,13 @@ export interface TagReport {
   tags: { name: string; members: number; in_touch: number; reached_30d: number; quiet: string[];
     sent: number; received: number }[]
 }
+
+export interface Chat {
+  id: string
+  group: boolean
+  name: string
+  named: boolean
+  members: string[]
+  last: string | null
+  contact: { id: number; name: string } | null
+}

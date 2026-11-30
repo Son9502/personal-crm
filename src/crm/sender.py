@@ -74,10 +74,3 @@ def send(kind: str, handle: str, body: str, *, dry_run: bool, service: str = "im
         ) from None
     if result.returncode != 0:
         raise SendError(result.stderr.strip() or "osascript failed")
-
-
-def list_chats() -> str:
-    """Print Messages chat ids + names, to find group ids for your CSV."""
-    script = 'tell application "Messages" to get {id, name} of every chat'
-    result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
-    return result.stdout or result.stderr
