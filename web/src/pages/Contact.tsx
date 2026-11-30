@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, del, get, patch } from '../api.ts'
+import ActivityChart from '../components/ActivityChart.tsx'
 import Composer from '../components/Composer.tsx'
 import DraftCard from '../components/DraftCard.tsx'
 import MessagesSection from '../components/MessagesSection.tsx'
 import Occasions from '../components/Occasions.tsx'
 import { enc, splitTags } from '../format.ts'
-import type { ContactDetail, OutboxItem } from '../types.ts'
+import type { ActivityMonth, ContactDetail, OutboxItem } from '../types.ts'
 import { useAction } from '../useAction.ts'
 
 const UNSENT = ['draft', 'approved', 'failed', 'unknown']
@@ -20,6 +21,7 @@ export default function Contact() {
   const navigate = useNavigate()
   const [contact, setContact] = useState<ContactDetail | null>(null)
   const [outbox, setOutbox] = useState<OutboxItem[]>([])
+  const [act, setAct] = useState<{ months: ActivityMonth[]; last_synced: string | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -27,9 +29,11 @@ export default function Contact() {
 
   const load = useCallback(async () => {
     try {
-      const [c, all] = await Promise.all([
-        get<ContactDetail>(`/contacts/${id}`), get<OutboxItem[]>('/outbox')])
+      const [c, all, a] = await Promise.all([
+        get<ContactDetail>(`/contacts/${id}`), get<OutboxItem[]>('/outbox'),
+        get<{ months: ActivityMonth[]; last_synced: string | null }>(`/contacts/${id}/activity?months=12`)])
       setContact(c)
+      setAct(a)
       setOutbox(all.filter((x) => x.contact_id === id))
       setError(null)
     } catch (err) {
@@ -108,6 +112,17 @@ export default function Contact() {
               showName={false} onChanged={changed} />)}
           </section>
         )}
+
+        <section className="card stack">
+          <h2>Activity, last 12 months</h2>
+          {!act ? <p className="muted">Loading…</p>
+            : !act.last_synced ? (
+              <p className="muted">No Messages history yet: run <code>crm sync-stats</code> in Terminal.</p>
+            ) : act.months.every((m) => !m.sent && !m.received) ? (
+              <p className="muted">No messages with {contact.name} in the last 12 months
+                {contact.kind === 'person' ? ' (one-to-one; group chats count for the group)' : ''}.</p>
+            ) : <ActivityChart months={act.months} name={contact.name} />}
+        </section>
 
         <Occasions contactId={id} occasions={contact.occasions} onChanged={changed} />
 

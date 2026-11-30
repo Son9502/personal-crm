@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (325 tests)
+### What they cover (345 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -49,6 +49,7 @@ skipped where it isn't installed, such as in CI.
 | API for the web app (v2) | `test_api_v2.py` | 11 | Every new route needs the token; **add a contact with tags, nickname and wants-personal, and the tags' holidays arrive**; a bad tag name adds nobody; duplicate handle 400; edit fields and **replace the whole tag list**, empty edit 400; unknown contact 404 on every route; **removing a contact needs `confirm=true`**; occasions add (birthday with year, holiday by name), list with real `next` dates, edit (holiday date refused), delete; mixed fields refused; **removing a tag-given occasion excludes the person**; `POST /plan` drafts once and the contact page shows the draft. |
 | Web app | `test_web.py` | 18 | **Login sets a random HttpOnly, SameSite=Strict cookie (never the token itself)**; wrong token sets nothing; cookie works like the token; a wrong header isn't rescued by the cookie; made-up, logged-out and expired sessions refused; **sessions don't survive a restart**; login from another site rejected; `/` goes to `/app/`; app pages get `index.html` with CSP, `nosniff`, `no-store`; built files served; **files outside the build never served**; app loads without a token but data doesn't; unbuilt app says how to build; app routes stay out of `/docs`; outbox has contact id, filled-in notes and tag choices (none once skipped); unskip and resolve only from the right states. |
 | One-off messages and Send now | `test_one_off.py` | 19 | `write` makes a draft with no occasion (label, source personal, trimmed text); later date and custom label; empty text, past date and unknown contact refused; can't be redrafted but can be edited; `plan` leaves them alone; the daily send sends them; export shows the label. **Send now**: sends one; **never twice** (and the daily run then sends nothing); needs approval; **respects pause**; dry run only prints and stays approved; won't send early or more than a day late; failure and timeout recorded (timeout stays unknown); **claims the message before sending, so a second sender finds nothing**. API write/send/status; CLI `write` and `send-now`. |
+| Activity and reports | `test_activity.py` | 19 | Against a fake chat.db: monthly sent/received per contact; **group chats count for the group, never the person**; a person's SMS and iMessage chats merge; non-contacts ignored; only the sync window is refilled (older months kept) and re-syncing doesn't double; **the query never selects message text**; removing a contact removes their activity. Months across a year boundary; report totals and trend, **longest silence first (not a ranking)**, one tag, unknown tag; tag report (in touch, last 30 days, quiet); quiet months filled with zeros; CLI views; API endpoints need the token. **Ollama stays on this Mac**: cloud models and remote URLs refused unless allowed, and a refused model is never called. |
 | Daily run | `test_run_daily.py` | 4 | Each run starts with a dated header (dry run / live, paused); **a missing or unreadable chat.db is skipped, not fatal** (e.g. no Full Disk Access); the digest is texted to `CRM_MY_HANDLE`; paused runs text nothing; no digest when there's nothing new. |
 | Contacts and occasions | `test_manage.py` | 26 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive; **nicknames** fill `{first}` (two-word nicknames, groups too), clear with `""`, CSV column (blank clears, missing keeps). |
 | Local API | `test_api.py` | 9 | Token required (missing / wrong -> 401); right token works; approve through the API; **DNS-rebinding Host rejected**; **cross-origin request rejected before it changes anything**; same-origin allowed; token from `CRM_API_TOKEN` or else the Keychain. |
@@ -84,6 +85,7 @@ These depend on the real Mac and are covered by the manual tests below:
 | M11 | Web app: login and drafts | No |
 | M12 | Web app: contacts and one-off messages | **Yes, to you** |
 | M13 | Web app: holidays, tags and written messages | No |
+| M14 | Activity history and reports | No |
 
 ### M1. Setup and encryption
 
@@ -432,6 +434,28 @@ and restart `crm serve`.
 | 13.16 | P's contact page → Personal holiday messages → Write one: Test Fest, `Just for you` | Listed there, and on Test Fest's page as personal | |
 | 13.17 | crmtest13 → **Rename** to `crmtest13b` | Page and address change; Test Fest's tags show the new name | |
 | 13.18 | Clean up: skip P's Test Fest draft (`crm skip <id>`), crmtest13b → **Delete** and confirm, Test Fest → **Remove** and confirm | Gone from Tags and Holidays; P's personal Test Fest message is deleted with the holiday | |
+
+### M14. Activity history and reports
+
+About 10 minutes, nothing is sent, nothing is changed in Messages. Uses your real
+Messages history (counts only). Run `crm init` first (migration 0009 makes a backup).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 14.1 | `crm report` before syncing | The table (all zeros) and `No Messages history synced yet: run crm sync-stats` | |
+| 14.2 | `crm sync-stats` | `Updated stats for N contacts` and `Monthly activity: N contact(s) in touch in the last 36 months` | |
+| 14.3 | `crm report` | Everyone, **longest silence first** (never-in-touch at the top), with last in touch, sent, received, months and a trend | |
+| 14.4 | Pick someone you text a lot: does their trend look right? Open Messages and compare roughly with this month | Busy months tall, quiet months low; this month (the last bar) plausible | |
+| 14.5 | `crm report --contact <their id>` | 12 months, one bar each, `sent / received` | |
+| 14.6 | `crm report --by-tag` | One line per tag: in touch x/y, last 30 days x/y, sent, received, who you weren't in touch with | |
+| 14.7 | `crm report --quiet --months 12` | Only people with nothing in 12 months | |
+| 14.8 | If you have a group-chat contact: `crm report --contact <group id>` | The group's own counts; a friend in that group isn't credited with them | |
+| 14.9 | Rebuild the app, restart `crm serve`, open **Report** | Summary figures, the people table (longest silence first), trends, `From Messages as of …` | |
+| 14.10 | Period → Last 12 months; Tag → one of yours; tick "Only people I wasn't in touch with" | Table narrows each time | |
+| 14.11 | Show → Tags | Per-tag table with Last 30 days and Not in touch | |
+| 14.12 | Open a busy contact's page | **Activity, last 12 months** chart: received (orange) under sent (blue), busiest month labelled; hovering or tabbing to a month shows its numbers | |
+| 14.13 | **Show as table** | The same numbers as a table; Show chart brings it back | |
+| 14.14 | Optional, Ollama guard: in `.env` set `CRM_OLLAMA_MODEL=gpt-oss:120b-cloud`, run `crm run-daily` with `CRM_DRY_RUN=1 CRM_PAUSE=1` in front | The digest says it's a cloud model and drafts aren't reworded. Then set `CRM_OLLAMA_MODEL=` back to empty | |
 
 ---
 

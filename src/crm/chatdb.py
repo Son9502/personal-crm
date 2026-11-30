@@ -6,6 +6,7 @@ columns are never selected.
 
 - sync_stats: last-sent / last-received dates per contact, and which service
   (iMessage / SMS / RCS) each conversation uses.
+- sync_activity: how many messages you sent and received per contact per month.
 - verify_outbox: after sending, find the outgoing message in chat.db to settle
   'unknown' sends and catch "Not Delivered" errors.
 """
@@ -14,7 +15,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from .config import Settings
 
@@ -44,6 +45,23 @@ JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
 JOIN chat c ON c.ROWID = cmj.chat_id
 WHERE m.is_from_me = 1 AND m.date >= ?
 ORDER BY m.date
+"""
+
+
+# Months of activity refilled on each sync; older months are kept as they were.
+ACTIVITY_MONTHS = 36
+
+# Messages per conversation per month, in local time. Never selects message text.
+_ACTIVITY_SQL = """
+SELECT c.chat_identifier AS identifier, c.guid AS guid,
+       strftime('%Y-%m', (CASE WHEN m.date > 1000000000000 THEN m.date / 1000000000
+                               ELSE m.date END) + 978307200, 'unixepoch', 'localtime') AS month,
+       SUM(m.is_from_me = 1) AS sent, SUM(m.is_from_me = 0) AS received
+FROM message m
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+WHERE m.date >= ?
+GROUP BY c.chat_identifier, c.guid, month
 """
 
 
@@ -127,6 +145,58 @@ def sync_stats(conn, settings: Settings) -> int:
         updated += 1
     conn.commit()
     return updated
+
+
+# ---------- monthly activity ----------
+
+def _month_start(today: date, months_back: int) -> date:
+    index = today.year * 12 + today.month - 1 - months_back
+    return date(index // 12, index % 12 + 1, 1)
+
+
+def sync_activity(conn, settings: Settings, today: date | None = None,
+                  months: int = ACTIVITY_MONTHS) -> int:
+    """Refill monthly sent/received counts for the last `months` months (this month
+    included). People get their one-to-one conversation; group-chat contacts get their
+    chat. Returns how many contacts have activity in that window."""
+    today = today or date.today()
+    start = _month_start(today, months - 1)
+    src = _open(settings)
+    try:
+        newest = src.execute("SELECT MAX(date) FROM message").fetchone()[0] or 0
+        since = _to_apple(datetime(start.year, start.month, 1, tzinfo=timezone.utc)
+                          - timedelta(days=1), newest > 1e12)  # a day early: local time
+        rows = src.execute(_ACTIVITY_SQL, (since,)).fetchall()
+    finally:
+        src.close()
+
+    first_month = start.strftime("%Y-%m")
+    people: dict[str, dict[str, list[int]]] = {}   # normalized handle -> month -> [sent, received]
+    groups: dict[str, dict[str, list[int]]] = {}   # chat guid -> month -> [sent, received]
+    for identifier, guid, month, sent, received in rows:
+        if not month or month < first_month:
+            continue
+        if identifier and not identifier.startswith("chat"):
+            bucket = people.setdefault(normalize_handle(identifier), {})
+        else:
+            bucket = groups.setdefault(guid, {})
+        counts = bucket.setdefault(month, [0, 0])  # one person can have an SMS and an iMessage chat
+        counts[0] += sent or 0
+        counts[1] += received or 0
+
+    active = 0
+    for contact in conn.execute("SELECT id, kind, handle FROM contacts"):
+        found = (groups.get(contact["handle"]) if contact["kind"] == "group"
+                 else people.get(normalize_handle(contact["handle"]))) or {}
+        conn.execute("DELETE FROM contact_activity WHERE contact_id = ? AND month >= ?",
+                     (contact["id"], first_month))
+        conn.executemany(
+            "INSERT INTO contact_activity (contact_id, month, sent, received) VALUES (?, ?, ?, ?)",
+            [(contact["id"], month, s, r) for month, (s, r) in found.items() if s or r],
+        )
+        active += bool(found)
+    conn.commit()
+    return active
 
 
 # ---------- verify sends ----------

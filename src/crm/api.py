@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
-from . import config, db, holidays, manage, messages, occasions, service, tags
+from . import activity, config, db, holidays, manage, messages, occasions, service, tags
 from .config import Settings
 from .errors import UserError
 
@@ -441,6 +441,25 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     def status():
         """How sending is set up, so the web app can say so."""
         return {"paused": settings.paused, "dry_run": settings.dry_run}
+
+    @app.get("/contacts/{contact_id}/activity", dependencies=guarded)
+    def contact_activity(contact_id: int, months: int = 12, today: date | None = None,
+                         conn=Depends(get_conn)):
+        """Messages sent and received per month (counts from Messages, never text)."""
+        return {"months": activity.contact_months(conn, contact_id, today or date.today(), months),
+                "last_synced": activity.last_synced(conn)}
+
+    # ----- reports -----
+
+    @app.get("/report", dependencies=guarded)
+    def report(months: int = 6, tag: str | None = None, today: date | None = None,
+               conn=Depends(get_conn)):
+        """Everyone (or one tag) with sent/received totals over the last N months."""
+        return activity.report(conn, today or date.today(), months, tag)
+
+    @app.get("/report/tags", dependencies=guarded)
+    def report_tags(months: int = 6, today: date | None = None, conn=Depends(get_conn)):
+        return activity.tag_report(conn, today or date.today(), months)
 
     # ----- occasions -----
 

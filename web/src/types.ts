@@ -136,3 +136,38 @@ export interface SendResult {
   status: Status
   error: string | null
 }
+
+export interface ActivityMonth {
+  month: string
+  sent: number
+  received: number
+}
+
+export interface ReportPerson {
+  id: number
+  name: string
+  kind: 'person' | 'group'
+  tags: string[]
+  sent: number
+  received: number
+  total: number
+  active_months: number
+  trend: number[]
+  last_contact: string | null
+  days_since: number | null
+}
+
+export interface Report {
+  months: string[]
+  tag: string | null
+  last_synced: string | null
+  people: ReportPerson[]
+  totals: { contacts: number; in_touch: number; quiet: number; sent: number; received: number }
+}
+
+export interface TagReport {
+  months: string[]
+  last_synced: string | null
+  tags: { name: string; members: number; in_touch: number; reached_30d: number; quiet: string[];
+    sent: number; received: number }[]
+}

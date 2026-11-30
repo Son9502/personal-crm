@@ -9,7 +9,8 @@ import textwrap
 from datetime import date, datetime
 from pathlib import Path
 
-from . import chatdb, config, db, holidays, manage, messages, occasions, sender, service, tags
+from . import (activity, chatdb, config, db, drafts, holidays, manage, messages, occasions,
+               sender, service, tags)
 
 
 _RAW = argparse.RawDescriptionHelpFormatter
@@ -17,7 +18,8 @@ _RAW = argparse.RawDescriptionHelpFormatter
 # Top-level help, grouped by task. Each command's own --help has details and examples.
 _GROUPS = [
     ("Setup", ["init", "import", "export", "chats"]),
-    ("People and dates", ["contact", "tag", "occasion", "holiday", "stale", "sync-stats"]),
+    ("People and dates", ["contact", "tag", "occasion", "holiday", "report", "stale",
+                          "sync-stats"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
@@ -310,10 +312,28 @@ def build_parser() -> argparse.ArgumentParser:
     st = top("stale", "list people you haven't messaged or heard from in N days",
              "Uses the dates from crm sync-stats.", ["crm stale", "crm stale --days 30"])
     st.add_argument("--days", type=int, default=90, metavar="N", help="default 90")
-    top("sync-stats", "update last-contacted dates from your Messages history",
+    top("sync-stats", "update last-contacted dates and monthly activity from Messages",
         "Reads only timestamps, never message text, and opens Messages' database read-only. "
-        "Needs Full Disk Access for the app running it (Terminal or VS Code).",
+        "Also refills how many messages you sent and received per contact per month (the "
+        "last 36 months) for crm report. The daily run does this too. Needs Full Disk "
+        "Access for the app running it (Terminal or VS Code).",
         ["crm sync-stats"])
+    rp = top("report", "how often you're in touch with each person and each tag",
+             "Messages sent and received per month, from your Messages history (counts only, "
+             "never text; run crm sync-stats first, the daily run keeps it current). People "
+             "are counted on their one-to-one conversation; group chats count for the group "
+             "contact. Longest silence first; it shows drift, not rankings. Trend: one bar per "
+             "month, oldest first.",
+             ["crm report", "crm report --months 12", "crm report --tag family",
+              "crm report --by-tag", "crm report --contact 4", "crm report --quiet"])
+    rp.add_argument("--months", type=int, default=6, metavar="N",
+                    help="how many months back, this month included (default 6; 12 for --contact)")
+    rp.add_argument("--tag", help="only people with this tag")
+    view = rp.add_mutually_exclusive_group()
+    view.add_argument("--by-tag", action="store_true", help="one line per tag instead of per person")
+    view.add_argument("--contact", type=int, metavar="ID", help="one person, month by month")
+    view.add_argument("--quiet", action="store_true",
+                      help="only people you weren't in touch with at all in that time")
 
     # ----- messages -----
     msg = top("message", "write holiday messages: personal, for a tag, or a pool to pick from",
@@ -621,6 +641,10 @@ def _dispatch(args, conn, settings, today) -> int:
         print(service.send_due(conn, settings, today).summary(settings.dry_run))
     elif args.cmd == "sync-stats":
         print(f"Updated stats for {chatdb.sync_stats(conn, settings)} contacts")
+        print(f"Monthly activity: {chatdb.sync_activity(conn, settings, today)} contact(s) "
+              f"in touch in the last {chatdb.ACTIVITY_MONTHS} months")
+    elif args.cmd == "report":
+        return _report(args, conn, today)
     elif args.cmd == "stale":
         for r in service.stale_contacts(conn, args.days):
             print(f"{r['name']}: last sent {r['last_sent_at'] or 'never'}, last heard {r['last_received_at'] or 'never'}")
@@ -970,6 +994,68 @@ def _send_test(args, settings) -> int:
     return 0
 
 
+_BARS = " ▁▂▃▄▅▆▇█"
+
+
+def _spark(values: list[int]) -> str:
+    """One character per month, scaled to this row's busiest month (blank = none)."""
+    top = max(values, default=0)
+    if not top:
+        return "·" * len(values)
+    return "".join(_BARS[0] if not v else _BARS[max(1, round(v / top * 8))] for v in values)
+
+
+def _month_name(month: str) -> str:
+    return datetime.strptime(month, "%Y-%m").strftime("%b %Y")
+
+
+def _report(args, conn, today) -> int:
+    synced = activity.last_synced(conn)
+    if args.contact is not None:
+        months = 12 if args.months == 6 else args.months
+        rows = activity.contact_months(conn, args.contact, today, months)
+        name = manage.get_contact(conn, args.contact)["name"]
+        top = max((r["sent"] + r["received"] for r in rows), default=0) or 1
+        print(f"{name}, last {months} months (sent / received)")
+        for r in rows:
+            total = r["sent"] + r["received"]
+            bar = "█" * max(1, round(total / top * 30)) if total else ""
+            print(f"  {r['month']}  {bar:<30}  {r['sent']} / {r['received']}")
+    elif args.by_tag:
+        data = activity.tag_report(conn, today, args.months)
+        print(f"Tags, {_month_name(data['months'][0])} to {_month_name(data['months'][-1])}")
+        if not data["tags"]:
+            print("No tags yet: crm tag add <tag> <contact ids>")
+        for t in data["tags"]:
+            quiet = f"   quiet: {', '.join(t['quiet'])}" if t["quiet"] else ""
+            print(f"  {t['name']:<20} in touch {t['in_touch']}/{t['members']}   "
+                  f"last 30 days {t['reached_30d']}/{t['members']}   "
+                  f"sent {t['sent']:<5} received {t['received']:<5}{quiet}")
+    else:
+        data = activity.report(conn, today, args.months, args.tag)
+        who = f"{data['tag']}, " if data["tag"] else ""
+        print(f"{who}{_month_name(data['months'][0])} to {_month_name(data['months'][-1])}")
+        rows = [r for r in data["people"] if not r["total"]] if args.quiet else data["people"]
+        if rows and not args.quiet:
+            print(f"  {'':<24} {'last in touch':<15} {'sent':>5} {'recv':>5}  months  trend")
+        for r in rows:
+            if args.quiet:
+                last = r["last_contact"][:10] if r["last_contact"] else "never"
+                print(f"  #{r['id']:<4} {r['name']:<24} last in touch {last}")
+            else:
+                ago = (f"{r['days_since']} days ago" if r["days_since"] is not None else "never")
+                print(f"  {r['name'][:24]:<24} {ago:<15} {r['sent']:>5} {r['received']:>5}  "
+                      f"{r['active_months']:>2}/{len(data['months']):<2}   {_spark(r['trend'])}")
+        t = data["totals"]
+        print(f"In touch with {t['in_touch']} of {t['contacts']}"
+              + (f"; {t['quiet']} quiet (crm report --quiet)" if t["quiet"] and not args.quiet else ""))
+    if not synced:
+        print("No Messages history synced yet: run crm sync-stats (needs Full Disk Access)")
+    else:
+        print(f"From Messages as of {synced} UTC")
+    return 0
+
+
 def _run_daily(conn, settings, today) -> int:
     # Each run starts with a dated line so ~/.personal-crm/daily.log shows when it ran.
     mode = "dry run" if settings.dry_run else "live"
@@ -977,6 +1063,7 @@ def _run_daily(conn, settings, today) -> int:
     print(f"=== run-daily {datetime.now():%Y-%m-%d %H:%M} ({mode}{paused}) ===", flush=True)
     try:
         chatdb.sync_stats(conn, settings)
+        chatdb.sync_activity(conn, settings, today)
         checked = chatdb.verify_outbox(conn, settings)
     except Exception as exc:  # non-fatal: no Full Disk Access, not on a Mac, etc.
         print(f"chat.db sync/verify skipped: {exc}", file=sys.stderr)
@@ -985,6 +1072,8 @@ def _run_daily(conn, settings, today) -> int:
     report = service.send_due(conn, settings, today)
 
     notes = list(manage.holiday_warnings(conn, today))
+    if problem := drafts.llm_problem(settings):
+        notes.append(problem)
     if report.failed or (checked and checked["failed"]):
         notes.append("Some messages failed: run `crm outbox --status failed`.")
     unknown = conn.execute("SELECT COUNT(*) FROM outbox WHERE status = 'unknown'").fetchone()[0]

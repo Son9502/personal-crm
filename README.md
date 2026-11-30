@@ -116,8 +116,13 @@ crm verify                   # check Messages for what really happened (needs Fu
 crm resolve 4 sent           # settle an 'unknown' message yourself
 crm contact edit 4 --service sms   # Android contact: send as SMS via your iPhone
 
-crm sync-stats               # last-contacted dates from chat.db (needs Full Disk Access)
+crm sync-stats               # last-contacted dates and monthly activity (needs Full Disk Access)
 crm stale --days 90          # who you haven't talked to in a while
+crm report                   # last 6 months per person, longest silence first, with a trend
+crm report --tag family --months 12
+crm report --by-tag          # per tag: in touch, last 30 days, who you weren't in touch with
+crm report --contact 4       # one person, month by month
+crm report --quiet           # only people you weren't in touch with at all
 crm serve                    # local API at http://127.0.0.1:8765/docs
 ```
 
@@ -175,7 +180,12 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
   read (HttpOnly), that other sites never send (SameSite=Strict), and that lives only in
   the `crm serve` process. The app's pages may only load their own files and talk only to
   this server (Content-Security-Policy), and can't be framed by another site.
-- **LLM is opt-in and local** (Ollama). Only first name, occasion and notes are sent.
+- **LLM is opt-in and local** (Ollama). Only first name, occasion and notes are sent, and
+  only to Ollama on this Mac: an Ollama cloud model (`…-cloud`) or a `CRM_OLLAMA_URL` on
+  another machine is refused (drafts keep their text, and the daily digest says why)
+  unless you set `CRM_OLLAMA_ALLOW_REMOTE=1`.
+- **Activity is counts only:** `sync-stats` stores how many messages you sent and received
+  per contact per month. Message text is never read.
 - **Backups:** see below. Turn on FileVault.
 
 ## Web app
@@ -215,6 +225,10 @@ days or until `crm serve` restarts. So far it has:
   the holidays it gives, and write its holiday messages.
 - **Editing a written message** lists the unsent drafts that still use the old wording,
   with a **Redraft them** button (the terminal prints the matching `crm redraft` ids).
+- **Report:** everyone (or one tag) over the last 3 to 24 months, longest silence first:
+  messages sent and received, months in touch, a monthly trend, last in touch; summary
+  figures; a per-tag view. Each contact's page has a 12-month activity chart (with a
+  table view).
 
 Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
 http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.
