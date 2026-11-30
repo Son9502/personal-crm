@@ -108,6 +108,8 @@ export interface Contact {
   occasions: number
   last_contact: string | null
   tags: string[]
+  /** Sent + received over the timeframe asked for (default the last 3 months). */
+  recent_messages: number
 }
 
 export type OccasionKind = 'birthday' | 'anniversary' | 'holiday' | 'custom'
@@ -125,7 +127,7 @@ export interface Occasion {
   source: 'direct' | 'tag'
 }
 
-export interface ContactDetail extends Omit<Contact, 'occasions'> {
+export interface ContactDetail extends Omit<Contact, 'occasions' | 'recent_messages'> {
   last_sent_at: string | null
   last_received_at: string | null
   occasions: Occasion[]
@@ -135,4 +137,51 @@ export interface SendResult {
   outcome: 'sent' | 'dry run' | 'failed' | 'unknown'
   status: Status
   error: string | null
+}
+
+export interface ActivityMonth {
+  month: string
+  sent: number
+  received: number
+}
+
+export interface ReportPerson {
+  id: number
+  name: string
+  kind: 'person' | 'group'
+  tags: string[]
+  sent: number
+  received: number
+  total: number
+  active_months: number
+  trend: number[]
+  last_contact: string | null
+  days_since: number | null
+}
+
+export interface Report {
+  months: string[]
+  tag: string | null
+  last_synced: string | null
+  people: ReportPerson[]
+  totals: { contacts: number; in_touch: number; quiet: number; sent: number; received: number }
+}
+
+export interface TagReport {
+  months: string[]
+  last_synced: string | null
+  tags: { name: string; members: number; in_touch: number; reached_30d: number; quiet: string[];
+    sent: number; received: number }[]
+}
+
+export interface Chat {
+  id: string
+  group: boolean
+  name: string
+  named: boolean
+  members: string[]
+  /** Members' phone numbers / emails as Messages has them. */
+  handles: string[]
+  last: string | null
+  contact: { id: number; name: string } | null
 }

@@ -47,6 +47,7 @@ class Settings:
     ollama_url: str
     api_token: str | None
     chat_db: Path
+    ollama_allow_remote: bool = False  # CRM_OLLAMA_ALLOW_REMOTE=1: let rewording leave this Mac
 
 
 def load() -> Settings:
@@ -64,6 +65,7 @@ def load() -> Settings:
         my_handle=os.environ.get("CRM_MY_HANDLE") or None,
         ollama_model=os.environ.get("CRM_OLLAMA_MODEL") or None,
         ollama_url=os.environ.get("CRM_OLLAMA_URL", "http://127.0.0.1:11434"),
+        ollama_allow_remote=_flag("CRM_OLLAMA_ALLOW_REMOTE", False),
         api_token=os.environ.get("CRM_API_TOKEN") or None,
         chat_db=Path(
             os.environ.get("CRM_CHAT_DB", Path.home() / "Library/Messages/chat.db")

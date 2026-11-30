@@ -21,12 +21,12 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response, Security
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response, Security
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
-from . import config, db, holidays, manage, messages, occasions, service, tags
+from . import activity, chats, config, db, holidays, manage, messages, occasions, service, tags
 from .config import Settings
 from .errors import UserError
 
@@ -383,10 +383,30 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     # ----- contacts -----
 
     @app.get("/contacts", dependencies=guarded)
-    def contacts(conn=Depends(get_conn)):
+    def contacts(days: int | None = None, months: int | None = None,
+                 today: date | None = None, conn=Depends(get_conn)):
+        """recent_messages: sent + received over the last `days` days or `months` months
+        (default the last 3 months), from crm sync-stats."""
         by_contact = tags.tags_by_contact(conn)
-        return [{**dict(r), "tags": by_contact.get(r["id"], [])}
+        recent = activity.window_totals(conn, today or date.today(), days=days, months=months)
+        return [{**dict(r), "tags": by_contact.get(r["id"], []),
+                 "recent_messages": recent.get(r["id"], 0)}
                 for r in manage.list_contacts(conn)]
+
+    @app.get("/chats", dependencies=guarded)
+    def chats_list(name: str | None = None, all: bool = False,
+                   number: list[str] = Query(default=[]), months: int | None = None,
+                   since: date | None = None, today: date | None = None,
+                   conn=Depends(get_conn)):
+        """Messages chats to add as group contacts: id, name, members, last activity, and
+        the contact it already is. Metadata only, never message text. Filters: name
+        (substring), number (repeat: chats with all of them), months or since."""
+        if months is not None and since is not None:
+            raise UserError("Give months or since, not both")
+        if months is not None:
+            since = chats.since_months(today or date.today(), months)
+        return chats.find(conn, settings, name=name, include_direct=all, numbers=number,
+                          since=since)
 
     @app.get("/contacts/stale", dependencies=guarded)
     def stale(days: int = 90, conn=Depends(get_conn)):
@@ -441,6 +461,27 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     def status():
         """How sending is set up, so the web app can say so."""
         return {"paused": settings.paused, "dry_run": settings.dry_run}
+
+    @app.get("/contacts/{contact_id}/activity", dependencies=guarded)
+    def contact_activity(contact_id: int, months: int = 12, today: date | None = None,
+                         conn=Depends(get_conn)):
+        """Messages sent and received per month (counts from Messages, never text)."""
+        return {"months": activity.contact_months(conn, contact_id, today or date.today(), months),
+                "last_synced": activity.last_synced(conn)}
+
+    # ----- reports -----
+
+    @app.get("/report", dependencies=guarded)
+    def report(months: int = 6, tag: str | None = None,
+               sort: Literal["silence", "most", "least", "name"] = "silence",
+               today: date | None = None, conn=Depends(get_conn)):
+        """Everyone (or one tag) with sent/received totals over the last N months. sort:
+        silence (longest first, default), most / least messages, or name."""
+        return activity.report(conn, today or date.today(), months, tag, sort)
+
+    @app.get("/report/tags", dependencies=guarded)
+    def report_tags(months: int = 6, today: date | None = None, conn=Depends(get_conn)):
+        return activity.tag_report(conn, today or date.today(), months)
 
     # ----- occasions -----
 

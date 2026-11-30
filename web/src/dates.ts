@@ -28,3 +28,10 @@ export function todayIso(): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
+
+/** "2026-11" -> "Nov" (or "Nov 2026" with the year). */
+export function monthLabel(month: string, withYear = false): string {
+  const [y, m] = month.split('-').map(Number)
+  return new Date(y, m - 1, 1).toLocaleDateString(undefined,
+    withYear ? { month: 'short', year: 'numeric' } : { month: 'short' })
+}

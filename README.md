@@ -50,7 +50,13 @@ crm help                                    # all commands, grouped by task
 crm help occasion add                       # details and examples for one command
 
 cp contacts.example.csv data/contacts.csv   # edit with real people (git-ignored)
-crm chats                                   # find group chat ids for the CSV
+crm chats                                   # your group chats: name, members, last active, id
+crm chats --name family                     # only chats whose name, members or id contain it
+crm chats --number 2065550101 --number 2065550102   # chats with all of these people (any format)
+crm chats --months 3                        # only chats active in the last 3 months
+crm chats --since 2026-06-01 --name trip    # filters combine
+crm chats --all --name +1206                # include one-to-one chats
+crm contact add "Family" "any;+;chat123..." --group   # paste the id crm chats shows
 crm import data/contacts.csv
 crm export                                  # readable CSV backup (unencrypted; see Backups)
 
@@ -116,8 +122,16 @@ crm verify                   # check Messages for what really happened (needs Fu
 crm resolve 4 sent           # settle an 'unknown' message yourself
 crm contact edit 4 --service sms   # Android contact: send as SMS via your iPhone
 
-crm sync-stats               # last-contacted dates from chat.db (needs Full Disk Access)
+crm sync-stats               # last-contacted dates and monthly activity (needs Full Disk Access)
 crm stale --days 90          # who you haven't talked to in a while
+crm report                   # last 6 months per person, longest silence first, with a trend
+crm report --tag family --months 12
+crm report --by-tag          # per tag: in touch, last 30 days, who you weren't in touch with
+crm report --sort most       # or least / name; the default is longest silence first
+crm contact list --sort frequent   # most messages in the last 3 months first
+crm contact list --days 30          # most in touch over the last 30 days (or --months 12)
+crm report --contact 4       # one person, month by month
+crm report --quiet           # only people you weren't in touch with at all
 crm serve                    # local API at http://127.0.0.1:8765/docs
 ```
 
@@ -175,7 +189,12 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
   read (HttpOnly), that other sites never send (SameSite=Strict), and that lives only in
   the `crm serve` process. The app's pages may only load their own files and talk only to
   this server (Content-Security-Policy), and can't be framed by another site.
-- **LLM is opt-in and local** (Ollama). Only first name, occasion and notes are sent.
+- **LLM is opt-in and local** (Ollama). Only first name, occasion and notes are sent, and
+  only to Ollama on this Mac: an Ollama cloud model (`…-cloud`) or a `CRM_OLLAMA_URL` on
+  another machine is refused (drafts keep their text, and the daily digest says why)
+  unless you set `CRM_OLLAMA_ALLOW_REMOTE=1`.
+- **Activity is counts only:** `sync-stats` stores how many messages you sent and received
+  per contact per day and per month. Message text is never read.
 - **Backups:** see below. Turn on FileVault.
 
 ## Web app
@@ -201,7 +220,10 @@ days or until `crm serve` restarts. So far it has:
   Approved messages due today have **Send now**.
 - **Bulk approve / skip** by holiday, tag and source, always with a preview first.
 - **Check for new drafts** (the same as `crm plan`).
-- **Contacts:** search, filter by tag, sort by last in touch, add a contact.
+- **Contacts:** search, filter by tag, sort by last in touch or most in touch over the last
+  7 or 30 days or 3, 6 or 12 months, add a contact. Adding a
+  group chat lists your Messages group chats (searchable by name, member or number);
+  pick one and its id and name are filled in.
 - **A contact's page:** edit their details and tags, add, edit and remove occasions, see
   what's waiting to send and their history, and **Write a message**: save it as a draft,
   approve it for a later date, or send it now. Every send shows the exact text and asks
@@ -215,6 +237,11 @@ days or until `crm serve` restarts. So far it has:
   the holidays it gives, and write its holiday messages.
 - **Editing a written message** lists the unsent drafts that still use the old wording,
   with a **Redraft them** button (the terminal prints the matching `crm redraft` ids).
+- **Report:** everyone (or one tag) over the last 3 to 24 months, longest silence first
+  (or most / fewest messages, or name):
+  messages sent and received, months in touch, a monthly trend, last in touch; summary
+  figures; a per-tag view. Each contact's page has a 12-month activity chart (with a
+  table view).
 
 Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
 http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.

@@ -8,7 +8,7 @@ import { defineConfig } from 'vite'
 // so the forwarder presents itself as that origin. Only for development, on this Mac.
 const API = 'http://127.0.0.1:8765'
 const API_PATHS = ['/session', '/outbox', '/contacts', '/occasions', '/holidays', '/tags',
-  '/messages', '/plan']
+  '/messages', '/plan', '/status', '/report', '/chats']
 
 export default defineConfig({
   base: '/app/',

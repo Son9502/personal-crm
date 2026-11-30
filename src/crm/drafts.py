@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import string
+import urllib.parse
 import urllib.request
 from datetime import date
 
@@ -71,13 +72,30 @@ def render(contact, occasion, occ_date: date) -> str:
     return fill(template, contact, occasion, occ_date)
 
 
+def llm_problem(settings: Settings) -> str | None:
+    """Why the configured model won't be used, or None. Rewording sends names and notes,
+    so it only goes to Ollama on this Mac, and never to an Ollama cloud model, unless
+    CRM_OLLAMA_ALLOW_REMOTE=1."""
+    if not settings.ollama_model or settings.ollama_allow_remote:
+        return None
+    host = urllib.parse.urlparse(settings.ollama_url).hostname or ""
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        return (f"CRM_OLLAMA_URL points away from this Mac ({host}); drafts aren't reworded. "
+                "Set CRM_OLLAMA_ALLOW_REMOTE=1 if that's really what you want")
+    name = settings.ollama_model.lower()
+    if name.endswith("-cloud") or name.endswith(":cloud") or ":cloud" in name:
+        return (f"{settings.ollama_model} is an Ollama cloud model (runs on Ollama's servers); "
+                "drafts aren't reworded. Use a local model, or set CRM_OLLAMA_ALLOW_REMOTE=1")
+    return None
+
+
 def polish_with_llm(draft: str, contact, occasion, settings: Settings) -> str:
     """Optionally rewrite the draft with a local Ollama model. Falls back to the template.
 
     Privacy: only first name, occasion label and your notes are sent, and only to
     localhost. Never message history.
     """
-    if not settings.ollama_model:
+    if not settings.ollama_model or llm_problem(settings):
         return draft
     prompt = (
         "Rewrite this short text message so it sounds warm, casual and personal. "
