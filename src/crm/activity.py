@@ -5,6 +5,7 @@ turned into reports per person and per tag. Counts only; message text is never r
 from __future__ import annotations
 
 from datetime import date, timedelta
+from statistics import median
 
 from . import manage, tags
 from .errors import UserError
@@ -45,6 +46,52 @@ def _days_since(last_contact: str | None, today: date) -> int | None:
     return (today - date.fromisoformat(last_contact[:10])).days if last_contact else None
 
 
+# ---------- usual rhythm ----------
+
+RHYTHM_DAYS = 365       # look back this far for someone's rhythm
+MIN_ACTIVE_DAYS = 4     # fewer days in touch than this: not enough to call it a rhythm
+SLIPPING_FLOOR = 7      # never "slipping" after less than a week, however often you talk
+
+
+def rhythms(conn, today: date, lookback: int = RHYTHM_DAYS) -> dict[int, dict]:
+    """Per contact with daily activity in the last `lookback` days:
+    - usual_gap: the median number of days between days you were in touch (None if
+      there are fewer than MIN_ACTIVE_DAYS such days)
+    - silence: days since the last of them
+    - slipping: it's been at least twice the usual gap, and at least a week
+    - overdue_by: days past the usual gap, when slipping
+    Counts only (from contact_activity_days); no scores."""
+    start = (today - timedelta(days=lookback - 1)).isoformat()
+    days: dict[int, list[date]] = {}
+    for r in conn.execute(
+        """SELECT contact_id, day FROM contact_activity_days
+           WHERE day BETWEEN ? AND ? AND (sent > 0 OR received > 0) ORDER BY contact_id, day""",
+        (start, today.isoformat()),
+    ):
+        days.setdefault(r["contact_id"], []).append(date.fromisoformat(r["day"]))
+    out = {}
+    for cid, active in days.items():
+        gaps = [(b - a).days for a, b in zip(active, active[1:])]
+        usual = max(1, round(median(gaps))) if len(active) >= MIN_ACTIVE_DAYS else None
+        silence = (today - active[-1]).days
+        slipping = usual is not None and silence >= max(2 * usual, SLIPPING_FLOOR)
+        out[cid] = {"usual_gap": usual, "active_days": len(active), "silence": silence,
+                    "slipping": slipping, "overdue_by": silence - usual if slipping else None}
+    return out
+
+
+def describe_rhythm(r: dict | None) -> str:
+    """"usually every 9 days; it's been 30", or why there's no rhythm yet."""
+    if not r:
+        return "no messages in the last year"
+    if r["usual_gap"] is None:
+        return f"not enough history yet ({r['active_days']} day(s) in touch this year)"
+    every = "every day" if r["usual_gap"] == 1 else f"every {r['usual_gap']} days"
+    since = {0: "you were in touch today", 1: "it's been a day"}.get(
+        r["silence"], f"it's been {r['silence']} days")
+    return f"usually {every}; {since}"
+
+
 SORTS = ("silence", "most", "least", "name")
 
 
@@ -65,11 +112,13 @@ def _sort(rows: list[dict], sort: str) -> None:
 
 
 def report(conn, today: date, count: int = 6, tag: str | None = None,
-           sort: str = "silence") -> dict:
+           sort: str = "silence", slipping_only: bool = False) -> dict:
     """Everyone (or one tag's members) with their totals over the last `count` months.
     Longest silence first by default (it points out drift); `sort` can also be most /
-    least messages or name. No scores. `trend` is the monthly total, oldest first."""
+    least messages or name. No scores. `trend` is the monthly total, oldest first.
+    slipping_only: just the people who are slipping, most overdue first."""
     months = months_back(today, count)
+    rhythm = rhythms(conn, today)
     counts = _counts(conn, months)
     by_contact = tags.tags_by_contact(conn)
     only = {r["id"] for r in tags.members(conn, tag)} if tag else None
@@ -88,8 +137,16 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
             "trend": [sum(mine.get(m, (0, 0))) for m in months],
             "last_contact": c["last_contact"] or None,
             "days_since": _days_since(c["last_contact"] or None, today),
+            "usual_gap": (rhythm.get(c["id"]) or {}).get("usual_gap"),
+            "slipping": bool((rhythm.get(c["id"]) or {}).get("slipping")),
+            "overdue_by": (rhythm.get(c["id"]) or {}).get("overdue_by"),
+            "rhythm": describe_rhythm(rhythm.get(c["id"])),
         })
     _sort(rows, sort)
+    if slipping_only:
+        rows = [r for r in rows if r["slipping"]]
+        if sort == "silence":
+            rows.sort(key=lambda r: (-r["overdue_by"], r["name"].lower()))
     in_touch = [r for r in rows if r["total"]]
     return {
         "months": months,
@@ -98,6 +155,7 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
         "people": rows,
         "totals": {
             "contacts": len(rows), "in_touch": len(in_touch), "quiet": len(rows) - len(in_touch),
+            "slipping": sum(1 for r in rows if r["slipping"]),
             "sent": sum(r["sent"] for r in rows), "received": sum(r["received"] for r in rows),
         },
     }
@@ -105,7 +163,8 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
 
 def tag_report(conn, today: date, count: int = 6) -> dict:
     """Per tag: members you were in touch with in the period and in the last 30 days,
-    total messages, and the members you weren't in touch with at all."""
+    total messages, the members you weren't in touch with at all, the median of the
+    members' usual gaps, and who's slipping."""
     people = {r["id"]: r for r in report(conn, today, count)["people"]}
     out = []
     for t in tags.list_tags(conn):
@@ -118,6 +177,9 @@ def tag_report(conn, today: date, count: int = 6) -> dict:
                                if m["days_since"] is not None and m["days_since"] <= 30),
             "sent": sum(m["sent"] for m in members),
             "received": sum(m["received"] for m in members),
+            "median_gap": (round(median(gaps)) if (gaps := [m["usual_gap"] for m in members
+                                                           if m["usual_gap"]]) else None),
+            "slipping": sorted((m["name"] for m in members if m["slipping"]), key=str.lower),
         })
     return {"months": months_back(today, count), "last_synced": last_synced(conn), "tags": out}
 

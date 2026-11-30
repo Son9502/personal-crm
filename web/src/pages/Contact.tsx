@@ -7,7 +7,7 @@ import DraftCard from '../components/DraftCard.tsx'
 import MessagesSection from '../components/MessagesSection.tsx'
 import Occasions from '../components/Occasions.tsx'
 import { enc, splitTags } from '../format.ts'
-import type { ActivityMonth, ContactDetail, OutboxItem } from '../types.ts'
+import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm } from '../types.ts'
 import { useAction } from '../useAction.ts'
 
 const UNSENT = ['draft', 'approved', 'failed', 'unknown']
@@ -21,7 +21,7 @@ export default function Contact() {
   const navigate = useNavigate()
   const [contact, setContact] = useState<ContactDetail | null>(null)
   const [outbox, setOutbox] = useState<OutboxItem[]>([])
-  const [act, setAct] = useState<{ months: ActivityMonth[]; last_synced: string | null } | null>(null)
+  const [act, setAct] = useState<{ months: ActivityMonth[]; last_synced: string | null; rhythm: Rhythm } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -31,7 +31,7 @@ export default function Contact() {
     try {
       const [c, all, a] = await Promise.all([
         get<ContactDetail>(`/contacts/${id}`), get<OutboxItem[]>('/outbox'),
-        get<{ months: ActivityMonth[]; last_synced: string | null }>(`/contacts/${id}/activity?months=12`)])
+        get<{ months: ActivityMonth[]; last_synced: string | null; rhythm: Rhythm }>(`/contacts/${id}/activity?months=12`)])
       setContact(c)
       setAct(a)
       setOutbox(all.filter((x) => x.contact_id === id))
@@ -121,7 +121,15 @@ export default function Contact() {
             ) : act.months.every((m) => !m.sent && !m.received) ? (
               <p className="muted">No messages with {contact.name} in the last 12 months
                 {contact.kind === 'person' ? ' (one-to-one; group chats count for the group)' : ''}.</p>
-            ) : <ActivityChart months={act.months} name={contact.name} />}
+            ) : (
+              <>
+                <p className={act.rhythm.slipping ? 'note' : 'muted'}>
+                  {act.rhythm.text.charAt(0).toUpperCase() + act.rhythm.text.slice(1)}.
+                  {act.rhythm.slipping && ' That\u2019s well past your usual: maybe reach out?'}
+                </p>
+                <ActivityChart months={act.months} name={contact.name} />
+              </>
+            )}
         </section>
 
         <Occasions contactId={id} occasions={contact.occasions} onChanged={changed} />

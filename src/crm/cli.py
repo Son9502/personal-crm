@@ -353,10 +353,13 @@ def build_parser() -> argparse.ArgumentParser:
              "never text; run crm sync-stats first, the daily run keeps it current). People "
              "are counted on their one-to-one conversation; group chats count for the group "
              "contact. Longest silence first by default, since it shows drift; --sort most or "
-             "least orders by messages instead. Trend: one bar per month, oldest first.",
+             "least orders by messages instead. Usually: the typical gap between days you're "
+             "in touch (from the last year; needs 4+ such days). Slipping: it's been at least "
+             "twice that, and at least a week. Trend: one bar per month, oldest first.",
              ["crm report", "crm report --months 12", "crm report --tag family",
               "crm report --sort most", "crm report --sort least --tag family",
-              "crm report --by-tag", "crm report --contact 4", "crm report --quiet"])
+              "crm report --by-tag", "crm report --contact 4", "crm report --quiet",
+              "crm report --slipping", "crm report --slipping --tag family"])
     rp.add_argument("--months", type=int, default=6, metavar="N",
                     help="how many months back, this month included (default 6; 12 for --contact)")
     rp.add_argument("--tag", help="only people with this tag")
@@ -368,6 +371,9 @@ def build_parser() -> argparse.ArgumentParser:
     view.add_argument("--contact", type=int, metavar="ID", help="one person, month by month")
     view.add_argument("--quiet", action="store_true",
                       help="only people you weren't in touch with at all in that time")
+    view.add_argument("--slipping", action="store_true",
+                      help="only people it's been at least twice their usual gap with (and at "
+                           "least a week), most overdue first")
 
     # ----- messages -----
     msg = top("message", "write holiday messages: personal, for a tag, or a pool to pick from",
@@ -1107,6 +1113,9 @@ def _report(args, conn, today) -> int:
         name = manage.get_contact(conn, args.contact)["name"]
         top = max((r["sent"] + r["received"] for r in rows), default=0) or 1
         print(f"{name}, last {months} months (sent / received)")
+        rhythm = activity.rhythms(conn, today).get(args.contact)
+        slipping = "  (slipping)" if rhythm and rhythm["slipping"] else ""
+        print(f"  {activity.describe_rhythm(rhythm).capitalize()}{slipping}")
         for r in rows:
             total = r["sent"] + r["received"]
             bar = "█" * max(1, round(total / top * 30)) if total else ""
@@ -1118,27 +1127,43 @@ def _report(args, conn, today) -> int:
             print("No tags yet: crm tag add <tag> <contact ids>")
         for t in data["tags"]:
             quiet = f"   quiet: {', '.join(t['quiet'])}" if t["quiet"] else ""
+            gap = f"every {t['median_gap']}d" if t["median_gap"] else "–"
+            slipping = f"   slipping: {', '.join(t['slipping'])}" if t["slipping"] else ""
             print(f"  {t['name']:<20} in touch {t['in_touch']}/{t['members']}   "
-                  f"last 30 days {t['reached_30d']}/{t['members']}   "
-                  f"sent {t['sent']:<5} received {t['received']:<5}{quiet}")
+                  f"last 30 days {t['reached_30d']}/{t['members']}   median gap {gap:<10} "
+                  f"sent {t['sent']:<5} received {t['received']:<5}{slipping}{quiet}")
     else:
-        data = activity.report(conn, today, args.months, args.tag, args.sort)
+        data = activity.report(conn, today, args.months, args.tag, args.sort,
+                               slipping_only=args.slipping)
         who = f"{data['tag']}, " if data["tag"] else ""
         print(f"{who}{_month_name(data['months'][0])} to {_month_name(data['months'][-1])}")
         rows = [r for r in data["people"] if not r["total"]] if args.quiet else data["people"]
-        if rows and not args.quiet:
-            print(f"  {'':<24} {'last in touch':<15} {'sent':>5} {'recv':>5}  months  trend")
+        if args.slipping and not rows:
+            print("  Nobody's slipping.")
+        if rows and not (args.quiet or args.slipping):
+            print(f"  {'':<24} {'last in touch':<15} {'usually':<12} {'sent':>5} {'recv':>5}"
+                  "  months  trend")
         for r in rows:
             if args.quiet:
                 last = r["last_contact"][:10] if r["last_contact"] else "never"
                 print(f"  #{r['id']:<4} {r['name']:<24} last in touch {last}")
+            elif args.slipping:
+                print(f"  #{r['id']:<4} {r['name']:<24} {r['rhythm']} ({r['overdue_by']} days past)")
             else:
                 ago = (f"{r['days_since']} days ago" if r["days_since"] is not None else "never")
-                print(f"  {r['name'][:24]:<24} {ago:<15} {r['sent']:>5} {r['received']:>5}  "
-                      f"{r['active_months']:>2}/{len(data['months']):<2}   {_spark(r['trend'])}")
+                usual = (("every day" if r["usual_gap"] == 1 else f"every {r['usual_gap']}d")
+                         if r["usual_gap"] else "–")
+                flag = "  slipping" if r["slipping"] else ""
+                print(f"  {r['name'][:24]:<24} {ago:<15} {usual:<12} {r['sent']:>5} "
+                      f"{r['received']:>5}  {r['active_months']:>2}/{len(data['months']):<2}   "
+                      f"{_spark(r['trend'])}{flag}")
         t = data["totals"]
-        print(f"In touch with {t['in_touch']} of {t['contacts']}"
-              + (f"; {t['quiet']} quiet (crm report --quiet)" if t["quiet"] and not args.quiet else ""))
+        if not args.slipping:
+            print(f"In touch with {t['in_touch']} of {t['contacts']}"
+                  + (f"; {t['quiet']} quiet (crm report --quiet)"
+                     if t["quiet"] and not args.quiet else "")
+                  + (f"; {t['slipping']} slipping (crm report --slipping)"
+                     if t["slipping"] and not args.quiet else ""))
     if not synced:
         print("No Messages history synced yet: run crm sync-stats (needs Full Disk Access)")
     else:

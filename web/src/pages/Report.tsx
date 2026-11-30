@@ -9,6 +9,11 @@ import type { Report as ReportData, ReportPerson, Tag, TagReport } from '../type
 type View = 'people' | 'tags'
 type Sort = 'silence' | 'most' | 'least' | 'name'
 
+function every(gap: number | null): string {
+  if (!gap) return '–'
+  return gap === 1 ? 'every day' : `every ${gap} days`
+}
+
 function ago(days: number | null): string {
   if (days === null) return 'never'
   if (days === 0) return 'today'
@@ -21,6 +26,7 @@ export default function Report() {
   const [view, setView] = useState<View>('people')
   const [sort, setSort] = useState<Sort>('silence')
   const [quietOnly, setQuietOnly] = useState(false)
+  const [slippingOnly, setSlippingOnly] = useState(false)
   const [data, setData] = useState<ReportData | null>(null)
   const [tagData, setTagData] = useState<TagReport | null>(null)
   const [tags, setTags] = useState<Tag[]>([])
@@ -38,8 +44,9 @@ export default function Report() {
 
   // The server sorts; this only hides people you were in touch with when asked.
   const people = useMemo(
-    () => (data?.people ?? []).filter((p: ReportPerson) => !quietOnly || !p.total),
-    [data, quietOnly])
+    () => (data?.people ?? []).filter((p: ReportPerson) =>
+      (!quietOnly || !p.total) && (!slippingOnly || p.slipping)),
+    [data, quietOnly, slippingOnly])
 
   const sortText: Record<Sort, string> = {
     silence: 'Longest silence first', most: 'Most messages first',
@@ -94,6 +101,8 @@ export default function Report() {
             </div>
             <label className="check"><input type="checkbox" checked={quietOnly}
               onChange={(e) => setQuietOnly(e.target.checked)} />Only people I wasn't in touch with</label>
+            <label className="check"><input type="checkbox" checked={slippingOnly}
+              onChange={(e) => setSlippingOnly(e.target.checked)} />Only people who are slipping</label>
           </>
         )}
       </div>
@@ -124,7 +133,7 @@ export default function Report() {
             <table className="data-table">
               <thead>
                 <tr><th>Name</th><th>Tags</th><th className="num">Sent</th><th className="num">Received</th>
-                  <th className="num">Months</th><th>Trend</th><th>Last in touch</th></tr>
+                  <th className="num">Months</th><th>Trend</th><th>Usually</th><th>Last in touch</th></tr>
               </thead>
               <tbody>
                 {people.map((p) => (
@@ -135,7 +144,11 @@ export default function Report() {
                     <td className="num">{p.received}</td>
                     <td className="num">{p.active_months}/{data.months.length}</td>
                     <td><Sparkline values={p.trend} months={data.months} /></td>
-                    <td className="muted" title={p.last_contact ?? undefined}>{ago(p.days_since)}</td>
+                    <td className="muted" title={p.rhythm}>{every(p.usual_gap)}</td>
+                    <td title={p.last_contact ?? undefined}>
+                      <span className="muted">{ago(p.days_since)}</span>
+                      {p.slipping && <span className="badge warn" title={p.rhythm}>slipping</span>}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -151,7 +164,7 @@ export default function Report() {
           <div className="table-scroll">
             <table className="data-table">
               <thead><tr><th>Tag</th><th className="num">In touch</th><th className="num">Last 30 days</th><th className="num">Sent</th>
-                <th className="num">Received</th><th>Not in touch</th></tr></thead>
+                <th className="num">Received</th><th>Median gap</th><th>Slipping</th><th>Not in touch</th></tr></thead>
               <tbody>
                 {tagData.tags.map((t) => (
                   <tr key={t.name}>
@@ -160,6 +173,8 @@ export default function Report() {
                     <td className="num">{t.reached_30d}/{t.members}</td>
                     <td className="num">{t.sent}</td>
                     <td className="num">{t.received}</td>
+                    <td className="muted">{every(t.median_gap)}</td>
+                    <td>{t.slipping.join(', ') || <span className="muted">—</span>}</td>
                     <td className="muted">{t.quiet.join(', ') || '—'}</td>
                   </tr>
                 ))}

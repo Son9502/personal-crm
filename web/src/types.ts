@@ -157,6 +157,12 @@ export interface ReportPerson {
   trend: number[]
   last_contact: string | null
   days_since: number | null
+  /** Typical days between days in touch (last year); null without enough history. */
+  usual_gap: number | null
+  slipping: boolean
+  overdue_by: number | null
+  /** "usually every 9 days; it's been 30 days" */
+  rhythm: string
 }
 
 export interface Report {
@@ -164,13 +170,15 @@ export interface Report {
   tag: string | null
   last_synced: string | null
   people: ReportPerson[]
-  totals: { contacts: number; in_touch: number; quiet: number; sent: number; received: number }
+  totals: { contacts: number; in_touch: number; quiet: number; slipping: number; sent: number;
+    received: number }
 }
 
 export interface TagReport {
   months: string[]
   last_synced: string | null
   tags: { name: string; members: number; in_touch: number; reached_30d: number; quiet: string[];
+    median_gap: number | null; slipping: string[];
     sent: number; received: number }[]
 }
 
@@ -184,4 +192,13 @@ export interface Chat {
   handles: string[]
   last: string | null
   contact: { id: number; name: string } | null
+}
+
+export interface Rhythm {
+  usual_gap?: number | null
+  active_days?: number
+  silence?: number
+  slipping?: boolean
+  overdue_by?: number | null
+  text: string
 }

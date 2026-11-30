@@ -466,18 +466,24 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     def contact_activity(contact_id: int, months: int = 12, today: date | None = None,
                          conn=Depends(get_conn)):
         """Messages sent and received per month (counts from Messages, never text)."""
-        return {"months": activity.contact_months(conn, contact_id, today or date.today(), months),
-                "last_synced": activity.last_synced(conn)}
+        today = today or date.today()
+        rhythm = activity.rhythms(conn, today).get(contact_id)
+        return {"months": activity.contact_months(conn, contact_id, today, months),
+                "last_synced": activity.last_synced(conn),
+                "rhythm": {**(rhythm or {}), "text": activity.describe_rhythm(rhythm)}}
 
     # ----- reports -----
 
     @app.get("/report", dependencies=guarded)
     def report(months: int = 6, tag: str | None = None,
                sort: Literal["silence", "most", "least", "name"] = "silence",
-               today: date | None = None, conn=Depends(get_conn)):
-        """Everyone (or one tag) with sent/received totals over the last N months. sort:
-        silence (longest first, default), most / least messages, or name."""
-        return activity.report(conn, today or date.today(), months, tag, sort)
+               slipping: bool = False, today: date | None = None, conn=Depends(get_conn)):
+        """Everyone (or one tag) with sent/received totals over the last N months, each
+        person's usual gap and whether they're slipping. sort: silence (longest first,
+        default), most / least messages, or name. slipping=true: only those, most overdue
+        first."""
+        return activity.report(conn, today or date.today(), months, tag, sort,
+                               slipping_only=slipping)
 
     @app.get("/report/tags", dependencies=guarded)
     def report_tags(months: int = 6, today: date | None = None, conn=Depends(get_conn)):
