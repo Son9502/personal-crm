@@ -58,6 +58,9 @@ crm chats --since 2026-06-01 --name trip    # filters combine
 crm chats --all --name +1206                # include one-to-one chats
 crm contact add "Family" "any;+;chat123..." --group   # paste the id crm chats shows
 crm import data/contacts.csv
+crm import-vcard ~/Desktop/Contacts.vcf     # from Apple / Google Contacts: shows, then asks
+crm import-vcard Contacts.vcf --months 6    # only people you've messaged in the last 6 months
+crm import-vcard Contacts.vcf --with-birthday --tag imported
 crm export                                  # readable CSV backup (unencrypted; see Backups)
 
 # or manage people directly (no CSV needed)
@@ -130,6 +133,8 @@ crm report --by-tag          # per tag: in touch, last 30 days, who you weren't 
 crm report --sort most       # or least / name; the default is longest silence first
 crm contact list --sort frequent   # most messages in the last 3 months first
 crm contact list --days 30          # most in touch over the last 30 days (or --months 12)
+crm report --slipping        # people it's been at least twice their usual gap with
+crm report --contact 4       # also says "usually every 9 days; it's been 30 days"
 crm report --contact 4       # one person, month by month
 crm report --quiet           # only people you weren't in touch with at all
 crm serve                    # local API at http://127.0.0.1:8765/docs
@@ -239,9 +244,12 @@ days or until `crm serve` restarts. So far it has:
   with a **Redraft them** button (the terminal prints the matching `crm redraft` ids).
 - **Report:** everyone (or one tag) over the last 3 to 24 months, longest silence first
   (or most / fewest messages, or name):
-  messages sent and received, months in touch, a monthly trend, last in touch; summary
-  figures; a per-tag view. Each contact's page has a 12-month activity chart (with a
-  table view).
+  messages sent and received, months in touch, a monthly trend, each person's usual
+  rhythm, last in touch with a **slipping** marker; summary figures; a per-tag view with
+  the median gap and who's slipping. Each contact's page says their rhythm ("usually every
+  9 days; it's been 30 days") above a 12-month activity chart (with a table view).
+- **Import contacts:** Contacts → Import from Contacts (.vcf): choose an exported vCard
+  file, narrow it (name, birthday, messaged recently), untick anyone, add tags, import.
 
 Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
 http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.

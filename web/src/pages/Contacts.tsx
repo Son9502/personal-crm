@@ -58,9 +58,12 @@ export default function Contacts() {
     <main className="page">
       <div className="page-head">
         <h1>Contacts</h1>
-        <button className="primary" onClick={() => setAdding((v) => !v)}>
-          {adding ? 'Cancel' : 'Add contact'}
-        </button>
+        <div className="actions">
+          <Link className="button-link" to="/contacts/import">Import from Contacts (.vcf)</Link>
+          <button className="primary" onClick={() => setAdding((v) => !v)}>
+            {adding ? 'Cancel' : 'Add contact'}
+          </button>
+        </div>
       </div>
 
       {adding && <AddContact />}

@@ -147,6 +147,22 @@ def sync_stats(conn, settings: Settings) -> int:
     return updated
 
 
+def last_seen_by_handle(settings: Settings) -> dict[str, str]:
+    """Normalized phone/email -> when you last messaged with them (either way), from
+    Messages' database. For filtering people to import; timestamps only."""
+    src = _open(settings)
+    try:
+        rows = src.execute(_STATS_SQL).fetchall()
+    finally:
+        src.close()
+    out: dict[str, str] = {}
+    for handle, _service, _sent, _received, last_any in rows:
+        key, when = normalize_handle(handle), apple_time_to_iso(last_any)
+        if when and when > out.get(key, ""):
+            out[key] = when
+    return out
+
+
 # ---------- monthly activity ----------
 
 def _month_start(today: date, months_back: int) -> date:

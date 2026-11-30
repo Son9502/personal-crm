@@ -223,3 +223,9 @@ a.badge { text-decoration: none; }
 
 .badge.warn { background: var(--note-bg); color: var(--note-text); border-color: transparent;
   margin-left: 0.4rem; }
+
+a.button-link { border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.8rem;
+  text-decoration: none; color: var(--text); background: var(--surface); }
+a.button-link:hover { border-color: var(--muted); }
+details.card summary { cursor: pointer; }
+details.card ul { margin: 0.5rem 0; padding-left: 1.2rem; }

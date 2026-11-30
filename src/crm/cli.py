@@ -10,14 +10,14 @@ from datetime import date, datetime
 from pathlib import Path
 
 from . import (activity, chatdb, chats, config, db, drafts, holidays, manage, messages, occasions,
-               sender, service, tags)
+               sender, service, tags, vcard)
 
 
 _RAW = argparse.RawDescriptionHelpFormatter
 
 # Top-level help, grouped by task. Each command's own --help has details and examples.
 _GROUPS = [
-    ("Setup", ["init", "import", "export", "chats"]),
+    ("Setup", ["init", "import", "import-vcard", "export", "chats"]),
     ("People and dates", ["contact", "tag", "occasion", "holiday", "report", "stale",
                           "sync-stats"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
@@ -88,6 +88,32 @@ def build_parser() -> argparse.ArgumentParser:
               ["crm export", "crm export ~/Documents/crm-backup-2026-12"])
     exp.add_argument("folder", nargs="?", type=Path,
                      help="new or empty folder (default ~/.personal-crm/exports/<date-time>)")
+    iv = top("import-vcard", "import people from a vCard file (Apple / Google Contacts export)",
+             "Export from Contacts: select the people (or All Contacts), then File > Export > "
+             "Export vCard. Google Contacts: Export > vCard. Shows what it would do first: new "
+             "contacts, gaps it would fill in ones you have (birthday, anniversary, nickname; "
+             "nothing is overwritten), and cards it skips. Filters narrow it to people you "
+             "care about; --months / --since use your Messages history (needs Full Disk "
+             "Access). Asks before importing unless --yes.",
+             ["crm import-vcard ~/Desktop/Contacts.vcf",
+              "crm import-vcard Contacts.vcf --months 6",
+              "crm import-vcard Contacts.vcf --with-birthday --tag imported",
+              "crm import-vcard Contacts.vcf --name Rivera --yes",
+              "crm import-vcard Family.vcf --groups-as-tags"])
+    iv.add_argument("file", type=Path, help="the .vcf file")
+    iv.add_argument("--name", metavar="TEXT", help="only people whose name or nickname contains this")
+    iv.add_argument("--with-birthday", action="store_true", help="only people with a birthday")
+    iwhen = iv.add_mutually_exclusive_group()
+    iwhen.add_argument("--months", type=int, metavar="N",
+                       help="only people you've messaged in the last N months (1 = this month)")
+    iwhen.add_argument("--since", metavar="YYYY-MM-DD",
+                       help="only people you've messaged on or after this day")
+    iv.add_argument("--tag", action="append", default=[], metavar="TAG",
+                    help="tag everyone imported (repeat for more)")
+    iv.add_argument("--groups-as-tags", action="store_true",
+                    help="turn the cards' groups (CATEGORIES) into tags")
+    iv.add_argument("--yes", action="store_true", help="import without asking")
+
     ch = top("chats", "find your Messages group chats and their ids",
              "One chat per entry, most recently active first: its name (or who's in it, for "
              "unnamed groups), the people in it (your contacts' names where known), when it "
@@ -626,6 +652,8 @@ def _dispatch(args, conn, settings, today) -> int:
               "not a shared folder), and delete old ones you don't need.")
     elif args.cmd == "import":
         print(f"Imported {service.import_csv(conn, args.csv)} contacts")
+    elif args.cmd == "import-vcard":
+        return _import_vcard(args, conn, settings, today)
     elif args.cmd == "plan":
         ids = service.plan_drafts(conn, settings, today)
         print(service.digest(conn, ids) or "No new drafts.")
@@ -1088,6 +1116,71 @@ def _chats(args, settings, today) -> int:
     for problem in found["problems"]:
         print(f"Note: {problem}", file=sys.stderr)
     return 0
+
+
+def _import_vcard(args, conn, settings, today) -> int:
+    try:
+        text = args.file.expanduser().read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        raise manage.UserError(f"Can't read {args.file}: {exc.strerror}") from None
+    since = None
+    if args.since:
+        try:
+            since = date.fromisoformat(args.since)
+        except ValueError:
+            raise manage.UserError(f"Bad date {args.since!r}: use YYYY-MM-DD") from None
+    elif args.months is not None:
+        since = chats.since_months(today, args.months)
+    last_seen = None
+    if since:
+        try:
+            last_seen = chatdb.last_seen_by_handle(settings)
+        except Exception as exc:
+            raise manage.UserError(f"--months / --since need your Messages history ({exc}); "
+                                   "give Terminal Full Disk Access, or drop the filter") from None
+    plan = vcard.preview(conn, text, name=args.name, with_birthday=args.with_birthday,
+                         last_seen=last_seen, since=since)
+    rows = plan["cards"]
+    filters = [f'name contains "{args.name}"' if args.name else "",
+               "with a birthday" if args.with_birthday else "",
+               f"messaged since {since}" if since else ""]
+    which = ", ".join(f for f in filters if f)
+    print(f"{args.file.name}: {plan['total']} card(s)"
+          + (f"; {plan['shown']} match ({which})" if which else ""))
+    marks = {"new": "+", "update": "~", "same": "=", "skip": "-"}
+    for r in rows:
+        who = r["name"] + (f" (#{r['contact']['id']})" if r["contact"] else "")
+        if r["status"] == "new":
+            extra = ", ".join(filter(None, [f"birthday {r['birthday']}" if r["birthday"] else "",
+                                            f"anniversary {r['anniversary']}" if r["anniversary"] else "",
+                                            f"nickname {r['nickname']}" if r["nickname"] else ""]))
+            what = f"{r['handle']}" + (f"   {extra}" if extra else "")
+        elif r["status"] == "update":
+            what = "adds " + ", ".join(r["changes"])
+        else:
+            what = r["reason"]
+        print(f"  {marks[r['status']]} {who[:30]:<30} {what}")
+    c = plan["counts"]
+    todo = [r["index"] for r in rows if r["status"] in ("new", "update")]
+    print(f"{c['new']} new, {c['update']} to update, {c['same']} already here, {c['skip']} skipped")
+    if not todo:
+        print("Nothing to import.")
+        return 0
+    if not args.yes:
+        if not sys.stdin.isatty():
+            raise manage.UserError("Not a terminal: add --yes to import")
+        answer = input(f"Import {c['new']} new and update {c['update']}? [y/N] ")
+        if answer.strip().lower() not in ("y", "yes"):
+            print("Cancelled")
+            return 1
+    done = vcard.apply(conn, text, todo, tag_names=args.tag, groups_as_tags=args.groups_as_tags)
+    print(f"Added {len(done['added'])}, updated {len(done['updated'])}"
+          + (f", skipped {len(done['skipped'])}" if done["skipped"] else ""))
+    for e in done["errors"]:
+        print(f"  ! {e}", file=sys.stderr)
+    if done["added"]:
+        print("Next: crm contact list, or crm plan to draft anything coming up")
+    return 1 if done["errors"] else 0
 
 
 _BARS = " ▁▂▃▄▅▆▇█"

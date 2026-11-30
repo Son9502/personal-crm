@@ -26,7 +26,8 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
-from . import activity, chats, config, db, holidays, manage, messages, occasions, service, tags
+from . import (activity, chatdb, chats, config, db, holidays, manage, messages, occasions,
+               service, tags, vcard)
 from .config import Settings
 from .errors import UserError
 
@@ -95,6 +96,22 @@ class WriteIn(BaseModel):
     body: str
     send_on: date | None = None
     label: str | None = None
+
+
+class VcardPreview(BaseModel):
+    """text: the .vcf file's contents. Filters are optional and combine."""
+    text: str
+    name: str | None = None
+    with_birthday: bool = False
+    months: int | None = None
+    since: date | None = None
+
+
+class VcardImport(BaseModel):
+    text: str
+    indexes: list[int] = Field(min_length=1)
+    tags: list[str] = []
+    groups_as_tags: bool = False
 
 
 class PlanIn(BaseModel):
@@ -488,6 +505,33 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     @app.get("/report/tags", dependencies=guarded)
     def report_tags(months: int = 6, today: date | None = None, conn=Depends(get_conn)):
         return activity.tag_report(conn, today or date.today(), months)
+
+    # ----- importing from a vCard file -----
+
+    @app.post("/import/vcard/preview", dependencies=guarded)
+    def vcard_preview(payload: VcardPreview, conn=Depends(get_conn)):
+        """What importing would do, card by card (nothing is changed). months / since keep
+        people you've messaged since then (needs Messages' database)."""
+        if payload.months is not None and payload.since is not None:
+            raise UserError("Give months or since, not both")
+        since = payload.since or (chats.since_months(date.today(), payload.months)
+                                  if payload.months is not None else None)
+        last_seen = None
+        if since:
+            try:
+                last_seen = chatdb.last_seen_by_handle(settings)
+            except Exception as exc:
+                raise UserError(f"Filtering by when you last messaged needs your Messages "
+                                f"history ({exc}): give the app running crm serve Full Disk "
+                                "Access, or drop that filter") from None
+        return vcard.preview(conn, payload.text, name=payload.name,
+                             with_birthday=payload.with_birthday, last_seen=last_seen, since=since)
+
+    @app.post("/import/vcard", dependencies=guarded)
+    def vcard_import(payload: VcardImport, conn=Depends(get_conn)):
+        """Import the chosen cards (indexes from the preview)."""
+        return vcard.apply(conn, payload.text, payload.indexes, tag_names=payload.tags,
+                           groups_as_tags=payload.groups_as_tags)
 
     # ----- occasions -----
 
