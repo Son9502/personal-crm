@@ -555,7 +555,9 @@ after a backup).
 | 18.3 | `crm note add <id> "<something new with them>"`, then `crm note list <id>` | The note, dated today; `crm due` shows it as their latest note | |
 | 18.4 | `crm touched <someone due> --call`, then `crm due` | They're no longer due; `crm note list <id>` shows `[Call]` | |
 | 18.5 | `crm snooze <someone due> --days 7`; `crm due`; `crm due --all` | Gone from `crm due`; `--all` says "snoozed until …". `crm snooze <id> --off` brings them back | |
-| 18.6 | `crm contact edit <id> --every never`, then `crm due --all`; then `--every tags` | Gone entirely, then back to the tag's interval | |
+| 18.6 | Pick someone with a tag that has an interval (from 18.1). (a) `crm contact edit <id> --every 1w`, then `crm due` and their web page | Due with "every week" (no "from <tag>"); the page says "Reach out every week" | |
+| 18.6b | (b) `crm contact edit <id> --every never`, then `crm due --all` | They're not listed at all; the page says "No reach-out reminders for them." | |
+| 18.6c | (c) `crm contact edit <id> --every tags`, then `crm due --all` and their page | Back on the tag's interval: the page says "Reach out every month (from <tag>)", and `crm due --all` shows them as due or "due in N days" as before (a) | |
 | 18.7 | `crm remind add <id> "test reminder" --on <today>`; `crm remind list` | Listed as `(today)` | |
 | 18.8 | `crm run-daily` (live: texts you the digest) | The digest has **Reminders** (the test one) and **Reach out** (up to 5, each with its latest note) | |
 | 18.9 | `crm remind done <its id>`; `crm remind list --all` | Shown as done | |
