@@ -33,6 +33,7 @@ class FullChatDB:
                 balloon_bundle_id TEXT, cache_has_attachments INTEGER DEFAULT 0,
                 error INTEGER DEFAULT 0, is_sent INTEGER DEFAULT 1, is_delivered INTEGER DEFAULT 1);
             CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER);
+            CREATE TABLE chat_handle_join (chat_id INTEGER, handle_id INTEGER);
             CREATE TABLE attachment (ROWID INTEGER PRIMARY KEY, mime_type TEXT, is_sticker INTEGER);
             CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER);
         """)
@@ -41,14 +42,23 @@ class FullChatDB:
         return self.c.execute("INSERT INTO chat (guid, chat_identifier) VALUES (?, ?)",
                               (guid or f"iMessage;-;{ident}", ident)).lastrowid
 
+    def handle(self, ident):
+        row = self.c.execute("SELECT ROWID FROM handle WHERE id = ?", (ident,)).fetchone()
+        return row[0] if row else self.c.execute(
+            "INSERT INTO handle (id, service) VALUES (?, 'iMessage')", (ident,)).lastrowid
+
+    def member(self, chat_id, ident):
+        self.c.execute("INSERT INTO chat_handle_join VALUES (?, ?)", (chat_id, self.handle(ident)))
+
     def msg(self, chat_id, when, from_me, *, assoc=0, audio=0, item=0, bundle=None,
-            mime=None, sticker=0):
+            mime=None, sticker=0, sender=None):
         ns = int((when.replace(tzinfo=timezone.utc) - APPLE_EPOCH).total_seconds() * 1e9)
         mid = self.c.execute(
-            """INSERT INTO message (date, is_from_me, text, associated_message_type,
+            """INSERT INTO message (date, is_from_me, handle_id, text, associated_message_type,
                is_audio_message, item_type, balloon_bundle_id, cache_has_attachments)
-               VALUES (?, ?, 'secret words', ?, ?, ?, ?, ?)""",
-            (ns, int(from_me), assoc, audio, item, bundle, int(mime is not None))).lastrowid
+               VALUES (?, ?, ?, 'secret words', ?, ?, ?, ?, ?)""",
+            (ns, int(from_me), self.handle(sender) if sender else None, assoc, audio, item,
+             bundle, int(mime is not None))).lastrowid
         self.c.execute("INSERT INTO chat_message_join VALUES (?, ?)", (chat_id, mid))
         if mime:
             aid = self.c.execute("INSERT INTO attachment (mime_type, is_sticker) VALUES (?, ?)",
@@ -256,6 +266,67 @@ def test_cli_patterns_and_report_column(env, capsys):
     assert "No summary from Ollama" in capsys.readouterr().out
     cli.main(["--today", "2026-11-29", "report", "--months", "1"])
     assert "80%" in capsys.readouterr().out
+
+
+def _book_club(conn, fake):
+    """Book club with Ana (a contact) and +12065550177 (not one), who's in it now, and
+    +12065550188, who posted then left. Ana also texts you one-to-one."""
+    ana = manage.add_contact(conn, "Ana Silva", "+12065550111")
+    g = manage.add_contact(conn, "Book club", "any;+;chat9", kind="group")
+    c = fake.chat("chat9", guid="iMessage;+;chat9")
+    fake.member(c, "+12065550111")
+    fake.member(c, "+12065550177")
+    for day in (2, 4, 6):                                  # Ana starts 3
+        fake.msg(c, at(day, 18), False, sender="+12065550111")
+        fake.msg(c, at(day, 18, 5), False, sender="+12065550177")
+    fake.msg(c, at(8, 9), True)                            # you start 1
+    fake.msg(c, at(8, 9, 1), False, sender="+12065550111", assoc=2000)  # Ana's ❤️: counted, not a start
+    fake.msg(c, at(10, 9), False, sender="+12065550188")   # someone who left starts 1
+    dm = fake.chat("+12065550111")
+    for day in (3, 5):
+        fake.msg(dm, at(day, 12), False, sender="+12065550111")
+        fake.msg(dm, at(day, 12, 1), True)
+    return ana, g
+
+
+def test_group_members_starts_and_messages(env):
+    settings, conn, fake = env
+    ana, g = _book_club(conn, fake)
+    chatdb.sync_patterns(conn, settings, TODAY)
+    p = patterns.load(conn, g)
+    assert p["starts"] == {"you": 1, "them": 4} and (p["sent"], p["received"]) == (1, 8)
+    rows = patterns.member_rows(conn, p)
+    assert [(m["handle"], m["starts"], m["messages"], m["current"]) for m in rows] == [
+        ("+12065550111", 3, 4, True), ("+12065550188", 1, 1, False), ("+12065550177", 0, 3, True)]
+    assert rows[0]["contact"] == {"id": ana, "name": "Ana Silva"} and rows[1]["contact"] is None
+    assert "Of the others, Ana Silva starts most often (3 of 5)." in patterns.describe("everyone", p, rows)
+    assert "Ana" not in patterns.describe("everyone", p)   # what Ollama would get: no member names
+
+
+def test_group_and_one_to_one_numbers_stay_apart(env):
+    settings, conn, fake = env
+    ana, g = _book_club(conn, fake)
+    chatdb.sync_patterns(conn, settings, TODAY)
+    mine = patterns.load(conn, ana)
+    assert (mine["sent"], mine["received"], mine["starts"]) == (2, 2, {"you": 0, "them": 2})
+    assert "members" not in mine
+    assert patterns.load(conn, g)["received"] == 8          # the one-to-one 2 aren't in it
+
+
+def test_members_in_cli_and_api(env, capsys):
+    settings, conn, fake = env
+    ana, g = _book_club(conn, fake)
+    chatdb.sync_patterns(conn, settings, TODAY)
+    cli.main(["patterns", str(g)])
+    out = capsys.readouterr().out
+    assert "Members (2 besides you):" in out
+    assert f"Ana Silva        3    60%         4  #{ana}" in out
+    assert "+12065550188     1    20%         1  (left)" in out
+    assert "Overall          5                9" in out
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    r = client.get(f"/contacts/{g}/patterns", headers=H).json()
+    assert r["members"][0]["contact"]["name"] == "Ana Silva"
+    assert client.get(f"/contacts/{ana}/patterns", headers=H).json()["members"] == []
 
 
 def test_api_patterns(env):

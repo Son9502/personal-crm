@@ -10,7 +10,9 @@
 
 Computed by chatdb.sync_patterns over the last PATTERN_DAYS days and stored per contact as
 totals only. Group chats get everything except reply speed (one person vs a whole group
-isn't a reply).
+isn't a reply), plus each member's share: who's in it, how many conversations each one
+started and how many messages each sent. A group's numbers come only from that group and
+a person's only from your one-to-one chats with them; they're never added together.
 """
 
 from __future__ import annotations
@@ -27,15 +29,30 @@ PERIODS = (("night", range(0, 5)), ("morning", range(5, 12)), ("afternoon", rang
            ("evening", range(17, 22)), ("night", range(22, 24)))
 
 
-def compute(messages, *, group: bool = False) -> dict:
-    """messages: (unix seconds, from_me, kind) sorted by time. Returns the totals."""
+def compute(messages, *, group: bool = False, members=()) -> dict:
+    """messages: (unix seconds, from_me, kind[, sender handle]) sorted by time. members:
+    a group chat's current members' handles. Returns the totals."""
     kinds = {k: [0, 0] for k in KINDS}
     hours, weekdays = [0] * 24, [0] * 7
     starts = [0, 0]                    # [mine, theirs]
     replies: list[list[float]] = [[], []]   # [my reply times, their reply times], seconds
+    by_member: dict[str, dict] = {}    # normalized handle -> {handle, starts, messages, current}
+
+    def member(handle: str | None) -> dict:
+        from .chatdb import normalize_handle
+        key = normalize_handle(handle) if handle else ""
+        return by_member.setdefault(key, {"handle": handle or "unknown", "starts": 0,
+                                          "messages": 0, "current": False})
+
+    if group:
+        for h in members:
+            member(h)["current"] = True
     prev = None                        # (time, from_me) of the previous non-reaction message
-    for when, from_me, kind in messages:
+    for when, from_me, kind, *rest in messages:
+        sender = rest[0] if rest else None
         kinds.setdefault(kind, [0, 0])[0 if from_me else 1] += 1
+        if group and not from_me:
+            member(sender)["messages"] += 1
         if kind == "reaction":         # a tapback isn't a start or a reply
             continue
         local = datetime.fromtimestamp(when)
@@ -43,12 +60,14 @@ def compute(messages, *, group: bool = False) -> dict:
         weekdays[local.weekday()] += 1
         if prev is None or when - prev[0] >= CONVERSATION_GAP:
             starts[0 if from_me else 1] += 1
+            if group and not from_me:
+                member(sender)["starts"] += 1
         elif from_me != prev[1] and not group:
             replies[0 if from_me else 1].append(when - prev[0])
         prev = (when, from_me)
     sent = sum(v[0] for v in kinds.values())
     received = sum(v[1] for v in kinds.values())
-    return {
+    out = {
         "sent": sent, "received": received,
         "starts": {"you": starts[0], "them": starts[1]},
         "reply_minutes": {
@@ -59,6 +78,25 @@ def compute(messages, *, group: bool = False) -> dict:
         "kinds": {k: {"sent": s, "received": r} for k, (s, r) in kinds.items()},
         "group": group,
     }
+    if group:  # most conversations started first, then most messages
+        out["members"] = sorted(({"key": k, **v} for k, v in by_member.items()),
+                                key=lambda m: (-m["starts"], -m["messages"], m["handle"]))
+    return out
+
+
+def member_rows(conn, p: dict | None) -> list[dict]:
+    """A group's members with the contact each one is (if any), looked up now so people
+    added since the last sync are linked: [{handle, contact, starts, messages, current}]."""
+    if not p or not p.get("group"):
+        return []
+    from .chatdb import normalize_handle
+    from .manage import all_handles
+    names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM contacts")}
+    known = {normalize_handle(h): cid for cid, hs in all_handles(conn).items() for h in hs}
+    return [{**{k: m[k] for k in ("handle", "starts", "messages", "current")},
+             "contact": ({"id": known[m["key"]], "name": names[known[m["key"]]]}
+                         if m["key"] in known else None)}
+            for m in p.get("members", [])]
 
 
 def load(conn, contact_id: int) -> dict | None:
@@ -121,7 +159,7 @@ _KIND_WORDS = {"text": "texts", "photo": "photos", "video": "videos", "voice": "
                "app": "app messages", "file": "files"}
 
 
-def describe(name: str, p: dict | None) -> str:
+def describe(name: str, p: dict | None, members: list[dict] | None = None) -> str:
     """A plain summary from the numbers, e.g. 'You start most conversations with Bo (85%,
     17 of 20). Bo usually replies in about 20 min; you in about 2 h. Mostly evenings,
     30% at weekends. Mostly texts and links. You send 1.4× as many messages as you get.'"""
@@ -141,6 +179,10 @@ def describe(name: str, p: dict | None) -> str:
                      f"{starts['them']} of {total}).")
     else:
         parts.append(f"You and {name} start conversations about equally ({share}% you).")
+    top = next((m for m in members or [] if m["starts"]), None)
+    if p["group"] and top and share is not None:
+        who = top["contact"]["name"] if top["contact"] else top["handle"]
+        parts.append(f"Of the others, {who} starts most often ({top['starts']} of {total}).")
     r = p["reply_minutes"]
     if r["them"] is not None or r["you"] is not None:
         bits = []

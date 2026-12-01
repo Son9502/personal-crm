@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { ApiError, get } from '../api.ts'
 import { useSendStatus } from '../status.ts'
-import type { PatternsResponse } from '../types.ts'
+import type { GroupMember, Patterns, PatternsResponse } from '../types.ts'
 import MiniColumns from './MiniColumns.tsx'
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -57,6 +58,8 @@ export default function PatternsSection({ contactId, firstName }: { contactId: n
     .sort((a, b) => (b[1].sent + b[1].received) - (a[1].sent + a[1].received)) : []
 
   return (
+    <>
+    {p?.group && <MembersSection p={p} members={data.members} />}
     <section className="card stack">
       <div className="section-head">
         <h2>Conversation patterns</h2>
@@ -150,6 +153,70 @@ export default function PatternsSection({ contactId, firstName }: { contactId: n
       )}
       {p && <p className="muted small">Counts only, never message text. Since {p.since}; a conversation starts after 12 hours of quiet.</p>}
     </section>
+    </>
+  )
+}
+
+/** Who's in a group chat, and who starts its conversations. Only this chat's messages:
+ *  one-to-one chats with the same people count on their own pages. */
+function MembersSection({ p, members }: { p: Patterns; members: GroupMember[] }) {
+  const total = p.starts.you + p.starts.them
+  const pct = (n: number) => (total ? Math.round((100 * n) / total) : 0)
+  const current = members.filter((m) => m.current).length
+  return (
+    <section className="card stack">
+      <h2>Members</h2>
+      <p className="muted small">
+        {current} {current === 1 ? 'person' : 'people'} besides you. Counts are from this chat only;
+        one-to-one chats with them count on their own pages.
+      </p>
+      <div className="table-scroll viz-root">
+        <table className="data-table small members-table">
+          <thead>
+            <tr><th>Member</th><th className="num">Started</th><th className="share">Share of starts</th>
+              <th className="num">Messages</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span className="swatch s1" /> You</td>
+              <td className="num">{p.starts.you}</td>
+              <td className="share"><ShareBar value={pct(p.starts.you)} you /></td>
+              <td className="num">{p.sent}</td>
+            </tr>
+            {members.map((m) => (
+              <tr key={m.handle} className={m.current ? undefined : 'quiet'}>
+                <td>
+                  <span className="swatch s2" />{' '}
+                  {m.contact ? <Link to={`/contacts/${m.contact.id}`}>{m.contact.name}</Link> : m.handle}
+                  {m.contact && <span className="muted"> {m.handle}</span>}
+                  {!m.current && <span className="muted"> (left)</span>}
+                </td>
+                <td className="num">{m.starts}</td>
+                <td className="share"><ShareBar value={pct(m.starts)} /></td>
+                <td className="num">{m.messages}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">Overall</th>
+              <td className="num">{total}</td>
+              <td className="share muted">you {pct(p.starts.you)}% · others {total ? 100 - pct(p.starts.you) : 0}%</td>
+              <td className="num">{p.sent + p.received}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+function ShareBar({ value, you = false }: { value: number; you?: boolean }) {
+  return (
+    <span className="share-bar" role="img" aria-label={`${value}%`}>
+      <span className="share-track"><span className={you ? 's1' : 's2'} style={{ width: `${value}%` }} /></span>
+      <span className="share-label">{value}%</span>
+    </span>
   )
 }
 

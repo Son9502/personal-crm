@@ -507,14 +507,18 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         """Who starts conversations, reply speed, when you talk, kinds of messages, balance
         (from Messages, never text). summary is built from the numbers; ai=true also asks
         the local Ollama model for a plain-words version (only the numbers and a first
-        name are sent, and only to this Mac)."""
+        name are sent, and only to this Mac). For a group chat, members lists who's in it
+        (linked to their contact when you have one) with the conversations each started
+        and the messages each sent there."""
         from . import drafts
         contact = manage.get_contact(conn, contact_id)
         first = drafts.first_name(contact)
         p = patterns.load(conn, contact_id)
+        members = patterns.member_rows(conn, p)
         return {
             "patterns": p,
-            "summary": patterns.describe(first, p),
+            "members": members,
+            "summary": patterns.describe(first, p, members),
             "ai_summary": patterns.describe_with_llm(first, p, settings) if (ai and p) else None,
             "you_start": patterns.start_share(p),
             "busiest_period": patterns.busiest_period(p) if p else None,

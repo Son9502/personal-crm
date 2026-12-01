@@ -1238,7 +1238,8 @@ def _patterns(args, conn, settings) -> int:
         print("  Nothing yet: run crm sync-stats (needs Full Disk Access), or there are no "
               "messages in the last year.")
         return 0
-    print(f"  {patterns.describe(first, p)}")
+    members = patterns.member_rows(conn, p)
+    print(f"  {patterns.describe(first, p, members)}")
     if args.ai:
         text = patterns.describe_with_llm(first, p, settings)
         print(f"  In plain words: {text}" if text else
@@ -1246,7 +1247,9 @@ def _patterns(args, conn, settings) -> int:
               "Ollama is running.)")
     s_, t_ = p["starts"]["you"], p["starts"]["them"]
     print(f"\n  Started by:   you {s_}, {'them' if p['group'] else first} {t_}")
-    if not p["group"]:
+    if p["group"]:
+        _print_members(p, members)
+    else:
         r = p["reply_minutes"]
         print(f"  Replies:      {first} {patterns.duration(r['them'])}, you {patterns.duration(r['you'])}")
     print(f"  Messages:     sent {p['sent']}, received {p['received']}")
@@ -1259,6 +1262,23 @@ def _patterns(args, conn, settings) -> int:
           + "   (sent/received)")
     print(f"  Since {p['since']}; updated {p['computed_at']} UTC")
     return 0
+
+
+def _print_members(p: dict, members: list[dict]) -> None:
+    """Who in a group chat starts conversations and sends messages there (only there:
+    your one-to-one chats with them are counted on their own pages)."""
+    total = p["starts"]["you"] + p["starts"]["them"]
+    pct = lambda n: f"{round(100 * n / total)}%" if total else "–"  # noqa: E731
+    rows = [("You", p["starts"]["you"], p["sent"], "")] + [
+        (m["contact"]["name"] if m["contact"] else m["handle"], m["starts"], m["messages"],
+         ("" if m["current"] else "  (left)") + (f"  #{m['contact']['id']}" if m["contact"] else ""))
+        for m in members]
+    width = max(len(r[0]) for r in rows)
+    print(f"  Members ({len([m for m in members if m['current']])} besides you):")
+    print(f"    {'':<{width}}  {'started':>11}  {'messages':>8}")
+    for name, starts, msgs, extra in rows:
+        print(f"    {name:<{width}}  {starts:>4} {pct(starts):>6}  {msgs:>8}{extra}")
+    print(f"    {'Overall':<{width}}  {total:>4} {'':>6}  {p['sent'] + p['received']:>8}")
 
 
 _BARS = " ▁▂▃▄▅▆▇█"

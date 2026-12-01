@@ -26,14 +26,18 @@ MATCH_WINDOW = timedelta(minutes=2)
 # Sent messages are checked for delivery errors for this long, then left alone.
 VERIFY_FOR = timedelta(days=7)
 
+# Per conversation, so a person's dates come only from your one-to-one chats with them:
+# what they post in a group chat counts for that group, not for them.
 _STATS_SQL = """
-SELECT h.id AS handle, h.service AS service,
+SELECT c.chat_identifier AS identifier, c.guid AS guid, h.service AS service,
        MAX(CASE WHEN m.is_from_me = 1 THEN m.date END) AS last_sent,
        MAX(CASE WHEN m.is_from_me = 0 THEN m.date END) AS last_received,
        MAX(m.date) AS last_any
 FROM message m
-JOIN handle h ON h.ROWID = m.handle_id
-GROUP BY h.id, h.service
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+LEFT JOIN handle h ON h.ROWID = m.handle_id
+GROUP BY c.chat_identifier, c.guid, h.service
 """
 
 _OUTGOING_SQL = """
@@ -107,64 +111,84 @@ def _open(settings: Settings) -> sqlite3.Connection:
 
 # ---------- last contacted + service ----------
 
-def sync_stats(conn, settings: Settings) -> int:
+def is_group_chat(identifier: str | None, guid: str | None) -> bool:
+    """Group chats' identifiers look like "chat1234..." (and their ids have ";+;"); a
+    one-to-one chat's identifier is the other person's number or email."""
+    return not identifier or identifier.startswith("chat") or ";+;" in (guid or "")
+
+
+def _conversation_dates(settings: Settings) -> tuple[dict[str, dict], dict[str, dict]]:
+    """Last sent / received / any per person (normalized handle, one-to-one chats only)
+    and per group chat (chat key), plus each person's most recently used service."""
     src = _open(settings)
     try:
         rows = src.execute(_STATS_SQL).fetchall()
     finally:
         src.close()
-
-    # One chat.db handle can appear once per service; merge them per normalized handle.
-    merged: dict[str, dict] = {}
-    for handle, service, last_sent, last_received, last_any in rows:
-        entry = merged.setdefault(
-            normalize_handle(handle),
-            {"sent": None, "received": None, "service": None, "service_at": -1},
-        )
+    people: dict[str, dict] = {}
+    groups: dict[str, dict] = {}
+    for identifier, guid, service, last_sent, last_received, last_any in rows:
+        if is_group_chat(identifier, guid):
+            bucket, key = groups, chat_key(guid or identifier)
+        else:
+            bucket, key = people, normalize_handle(identifier)
+        entry = bucket.setdefault(key, {"sent": None, "received": None, "service": None,
+                                        "service_at": -1})
         entry["sent"] = max(filter(None, (entry["sent"], last_sent)), default=None)
         entry["received"] = max(filter(None, (entry["received"], last_received)), default=None)
-        if (last_any or 0) > entry["service_at"]:  # the most recently used service wins
+        if service and (last_any or 0) > entry["service_at"]:  # the most recently used service wins
             entry["service"], entry["service_at"] = _service_name(service), last_any or 0
+    return people, groups
+
+
+def _save_stats(conn, contact_id: int, hit: dict) -> None:
+    conn.execute(
+        """INSERT INTO contact_stats (contact_id, last_sent_at, last_received_at, service, synced_at)
+           VALUES (?, ?, ?, ?, datetime('now'))
+           ON CONFLICT(contact_id) DO UPDATE SET
+             last_sent_at = excluded.last_sent_at,
+             last_received_at = excluded.last_received_at,
+             service = excluded.service,
+             synced_at = excluded.synced_at""",
+        (contact_id, apple_time_to_iso(hit["sent"]), apple_time_to_iso(hit["received"]),
+         hit["service"]),
+    )
+
+
+def sync_stats(conn, settings: Settings) -> int:
+    """Last sent / received per contact. People: their one-to-one chats, on every number
+    and email they use. Group chats: that chat. Never mixed."""
+    people, groups = _conversation_dates(settings)
 
     from .manage import all_handles
     updated = 0
     for contact_id, handles in all_handles(conn).items():
-        hits = [merged[k] for k in {normalize_handle(h) for h in handles} if k in merged]
+        hits = [people[k] for k in {normalize_handle(h) for h in handles} if k in people]
         if not hits:
             continue
-        hit = {  # every number and email they use, combined
+        _save_stats(conn, contact_id, {  # every number and email they use, combined
             "sent": max(filter(None, (h["sent"] for h in hits)), default=None),
             "received": max(filter(None, (h["received"] for h in hits)), default=None),
             "service": max(hits, key=lambda h: h["service_at"])["service"],
-        }
-        conn.execute(
-            """INSERT INTO contact_stats (contact_id, last_sent_at, last_received_at, service, synced_at)
-               VALUES (?, ?, ?, ?, datetime('now'))
-               ON CONFLICT(contact_id) DO UPDATE SET
-                 last_sent_at = excluded.last_sent_at,
-                 last_received_at = excluded.last_received_at,
-                 service = excluded.service,
-                 synced_at = excluded.synced_at""",
-            (contact_id, apple_time_to_iso(hit["sent"]), apple_time_to_iso(hit["received"]),
-             hit["service"]),
-        )
+        })
         updated += 1
+    for r in conn.execute("SELECT id, handle FROM contacts WHERE kind = 'group'").fetchall():
+        hit = groups.get(chat_key(r["handle"]))
+        if hit:
+            _save_stats(conn, r["id"], {**hit, "service": None})
+            updated += 1
     conn.commit()
     return updated
 
 
 def last_seen_by_handle(settings: Settings) -> dict[str, str]:
-    """Normalized phone/email -> when you last messaged with them (either way), from
-    Messages' database. For filtering people to import; timestamps only."""
-    src = _open(settings)
-    try:
-        rows = src.execute(_STATS_SQL).fetchall()
-    finally:
-        src.close()
+    """Normalized phone/email -> when you last messaged with them one-to-one (either
+    way), from Messages' database. For filtering people to import; timestamps only."""
+    people, _ = _conversation_dates(settings)
     out: dict[str, str] = {}
-    for handle, _service, _sent, _received, last_any in rows:
-        key, when = normalize_handle(handle), apple_time_to_iso(last_any)
-        if when and when > out.get(key, ""):
+    for key, e in people.items():
+        when = apple_time_to_iso(max(filter(None, (e["sent"], e["received"])), default=None))
+        if when:
             out[key] = when
     return out
 
@@ -204,7 +228,7 @@ def sync_activity(conn, settings: Settings, today: date | None = None,
     for identifier, guid, day, sent, received in rows:
         if not day or day < first_day:
             continue
-        if identifier and not identifier.startswith("chat"):
+        if not is_group_chat(identifier, guid):
             bucket = people.setdefault(normalize_handle(identifier), {})
         else:
             bucket = groups.setdefault(chat_key(guid or identifier), {})
@@ -269,14 +293,24 @@ def _pattern_sql(src) -> str:
     # Message text is never selected: only time, direction, chat and what kind it is.
     return f"""
 SELECT c.chat_identifier AS identifier, c.guid AS guid, m.date AS date, m.is_from_me AS from_me,
+       h.id AS sender,
        {col("associated_message_type", 0)}, {col("is_audio_message", 0)},
        {col("item_type", 0)}, {col("balloon_bundle_id", "NULL")},
        {attachment} AS attachment
 FROM message m
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
 JOIN chat c ON c.ROWID = cmj.chat_id
+LEFT JOIN handle h ON h.ROWID = m.handle_id
 WHERE m.date >= ?
 ORDER BY m.date
+"""
+
+# Who's in each group chat now (handles only).
+_GROUP_MEMBERS_SQL = """
+SELECT c.guid AS guid, c.chat_identifier AS identifier, h.id AS handle
+FROM chat_handle_join chj
+JOIN chat c ON c.ROWID = chj.chat_id
+JOIN handle h ON h.ROWID = chj.handle_id
 """
 
 
@@ -324,10 +358,15 @@ def sync_patterns(conn, settings: Settings, today: date | None = None,
         since = _to_apple(datetime(first.year, first.month, first.day, tzinfo=timezone.utc)
                           - timedelta(days=1), newest > 1e12)
         rows = src.execute(_pattern_sql(src), (since,)).fetchall()
+        members: dict[str, list[str]] = {}   # chat key -> current members' handles
+        if src.execute("SELECT 1 FROM sqlite_master WHERE name = 'chat_handle_join'").fetchone():
+            for r in src.execute(_GROUP_MEMBERS_SQL):
+                if is_group_chat(r["identifier"], r["guid"]):
+                    members.setdefault(chat_key(r["guid"] or r["identifier"]), []).append(r["handle"])
     finally:
         src.close()
 
-    people: dict[str, list] = {}     # normalized handle -> [(unix, from_me, kind)]
+    people: dict[str, list] = {}     # normalized handle -> [(unix, from_me, kind, sender)]
     groups: dict[str, list] = {}     # chat key -> [...]
     for r in rows:
         kind = message_kind(r)
@@ -337,23 +376,26 @@ def sync_patterns(conn, settings: Settings, today: date | None = None,
         if datetime.fromtimestamp(when).date() < first:
             continue
         ident = r["identifier"]
-        bucket = (people.setdefault(normalize_handle(ident), []) if ident and not ident.startswith("chat")
-                  else groups.setdefault(chat_key(r["guid"] or ident), []))
-        bucket.append((when, bool(r["from_me"]), kind))
+        bucket = (groups.setdefault(chat_key(r["guid"] or ident), [])
+                  if is_group_chat(ident, r["guid"]) else people.setdefault(normalize_handle(ident), []))
+        bucket.append((when, bool(r["from_me"]), kind, r["sender"]))
 
     handles = all_handles(conn)
     found = 0
     conn.execute("DELETE FROM contact_patterns")
     for contact in conn.execute("SELECT id, kind, handle FROM contacts"):
-        if contact["kind"] == "group":
+        group = contact["kind"] == "group"
+        if group:
             msgs = groups.get(chat_key(contact["handle"]), [])
+            current = members.get(chat_key(contact["handle"]), [])
         else:
             msgs = [m for key in {normalize_handle(h) for h in handles.get(contact["id"], [contact["handle"]])}
                     for m in people.get(key, [])]
-        if not msgs:
+            current = []
+        if not msgs and not current:
             continue
         msgs.sort(key=lambda m: m[0])
-        data = patterns.compute(msgs, group=contact["kind"] == "group")
+        data = patterns.compute(msgs, group=group, members=current)
         conn.execute("INSERT INTO contact_patterns (contact_id, since, data) VALUES (?, ?, ?)",
                      (contact["id"], first.isoformat(), json.dumps(data)))
         found += 1

@@ -110,6 +110,22 @@ def test_sync_counts_each_month(env):
     assert _months(conn, cy) == {}
 
 
+def test_last_contact_keeps_groups_and_people_apart(env):
+    """A message someone posts in a group chat dates the group, not them."""
+    settings, conn, fake = env
+    ada, bo, _, group = _people(conn, fake)
+    g = fake.chat("chat77", guid="any;+;chat77")
+    manage.add_contact(conn, "Bo and Ada", "iMessage;+;chat77", kind="group")
+    fake.messages(g, "2026-11-20", received=2, handle_id=fake.handle("+12065550102"))
+    chatdb.sync_stats(conn, settings)
+    stats = {r["contact_id"]: r for r in conn.execute("SELECT * FROM contact_stats")}
+    assert stats[bo]["last_received_at"].startswith("2026-03-15")   # not the group's Nov 20
+    assert stats[ada]["last_received_at"].startswith("2026-11-16")
+    assert stats[group]["last_received_at"].startswith("2026-11-10")
+    assert stats[group]["service"] is None
+    assert chatdb.last_seen_by_handle(settings)[chatdb.normalize_handle("+12065550102")].startswith("2026-03-15")
+
+
 def test_group_chats_count_for_the_group_not_the_person(env):
     settings, conn, fake = env
     ada, _, _, group = _people(conn, fake)
@@ -163,7 +179,7 @@ def test_report_totals_trend_and_order(env):
             by["Ada Lovelace"]["active_months"], by["Ada Lovelace"]["trend"]) == (7, 8, 3, [5, 1, 9])
     # Longest silence first, never-in-touch at the top; not ordered by how much you talk
     assert [(p["name"], p["days_since"]) for p in data["people"]] == [
-        ("Book club", None), ("Cy", None), ("Bo", 259), ("Ada Lovelace", 13)]
+        ("Cy", None), ("Bo", 259), ("Book club", 19), ("Ada Lovelace", 13)]
     assert data["totals"] == {"contacts": 4, "in_touch": 2, "quiet": 2, "slipping": 0,
                               "sent": 8, "received": 13}
 
@@ -216,7 +232,7 @@ def test_cli_report_views(env, capsys, monkeypatch):
     assert "Sep 2026 to Nov 2026" in out and "In touch with 2 of 4; 2 quiet" in out
     assert "Ada Lovelace             13 days ago     every 30d    75%            7     8   3/3    ▄▁█" in out
     order = [line.split()[0] for line in out.splitlines()[2:6]]
-    assert order == ["Book", "Cy", "Bo", "Ada"]  # longest silence first
+    assert order == ["Cy", "Bo", "Book", "Ada"]  # longest silence first
 
     cli.main(["--today", "2026-11-29", "report", "--quiet", "--months", "3"])
     out = capsys.readouterr().out
@@ -278,7 +294,7 @@ def test_cloud_model_is_never_called(env, monkeypatch):
 # ---------- sorting by how often you're in touch ----------
 
 @pytest.mark.parametrize("sort,order", [
-    ("silence", ["Book club", "Cy", "Bo", "Ada Lovelace"]),   # default: longest silence first
+    ("silence", ["Cy", "Bo", "Book club", "Ada Lovelace"]),   # default: longest silence first
     ("most", ["Ada Lovelace", "Book club", "Bo", "Cy"]),      # 15, 6, 1, 0
     ("least", ["Cy", "Bo", "Book club", "Ada Lovelace"]),
     ("name", ["Ada Lovelace", "Bo", "Book club", "Cy"]),

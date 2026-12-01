@@ -224,8 +224,18 @@ export interface Patterns {
   computed_at: string
 }
 
+/** Someone in a group chat: what they did in that chat only. */
+export interface GroupMember {
+  handle: string
+  contact: { id: number; name: string } | null
+  starts: number
+  messages: number
+  current: boolean
+}
+
 export interface PatternsResponse {
   patterns: Patterns | null
+  members: GroupMember[]
   summary: string
   ai_summary: string | null
   you_start: number | null

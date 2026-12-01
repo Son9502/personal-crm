@@ -240,6 +240,17 @@ details.card ul { margin: 0.5rem 0; padding-left: 1.2rem; }
 .mini-cols .s1 { fill: var(--series-1); }
 .mini-labels { display: flex; font-size: 0.7rem; color: var(--muted); }
 .mini-labels span { text-align: left; white-space: nowrap; overflow: visible; }
+.members-table td .swatch { vertical-align: middle; }
+.members-table .share { min-width: 9rem; }
+.members-table tfoot th, .members-table tfoot td { border-top: 2px solid var(--line); font-weight: 600; }
+.members-table tfoot th { text-align: left; border-bottom: none; }
+.members-table tfoot td { border-bottom: none; }
+.share-bar { display: flex; align-items: center; gap: 0.4rem; }
+.share-track { display: inline-block; width: 6rem; height: 10px; }
+.share-track > span { display: block; height: 100%; border-radius: 2px; }
+.share-track .s1 { background: var(--series-1); }
+.share-track .s2 { background: var(--series-2); }
+.share-label { font-variant-numeric: tabular-nums; color: var(--muted); }
 .hours-table caption { text-align: left; padding-bottom: 0.25rem; }
 .hours-table th[scope="row"] { color: var(--muted); font-weight: 500; text-align: left; }
 .hours-table th[scope="col"] { font-weight: 500; }
