@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (455 tests)
+### What they cover (505 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -53,6 +53,7 @@ skipped where it isn't installed, such as in CI.
 | Importing from vCard | `test_vcard.py` | 23 | **Apple export** (folded lines, item groups, anniversary as `X-ABDATE`, birthday without a year as 1604, company cards, photos), Google / vCard 4.0 and old vCard 2.1 quoted-printable; date and phone formats; preview marks new / fills gaps / already here / skipped (company, no number, duplicate in the file), matched on any number or email; filters by name, birthday and **last messaged**; not a vCard refused; **import only fills gaps, never overwrites**, never imports notes, tags and groups-as-tags, only the chosen cards, repeatable; a bad tag stops before anything is added; CLI preview, confirm and `--yes`; API needs the token. |
 | More numbers per person, syncing new people | `test_handles.py` | 11 | Extra numbers / emails per person: blank and main dropped, promoted to main, **one person per number or email in any format** (nothing half-added), none for groups; **activity and last contact count every handle** (a friend who iMessages from their email); adding someone (CLI, API, vCard import) **syncs their Messages history right away**, or says why it couldn't; the report **warns about contacts added since the last sync**; `--also` / `--drop`; imports keep every handle and match on them; tests never read this Mac's real Messages history (shared `conftest.py`). |
 | Conversation patterns | `test_patterns.py` | 17 | Against a fake chat.db with reactions, attachments, links, voice notes, stickers and system events: **message kinds** (reactions taken back and system events left out); **the query never selects message text**; who starts (a new conversation after 12 hours), **reply times each way** (reactions aren't replies), hours and weekdays, kinds and balance; group chats have no reply speed; **group members**: who's in it now, who left, conversations each started and messages each sent (reactions counted, not starts), linked to contacts, the "starts most often" sentence (left out of what Ollama gets); **a group's numbers and the one-to-one numbers with its members stay apart**; every handle counted, messages older than a year left out; **older Messages databases** without the newer columns still work; the plain summary (most / equal / too few, durations, balance); **Ollama summary off by default, refused for cloud models, and given only the numbers** (never text); CLI, report column, API, `/status` says whether Ollama is set up. |
+| Notes and reminders | `test_reminders.py` | 35 | Intervals (`30d`, `3w`, `2m`, off; out of range refused), calendar months for `--in 1m`, how intervals read; **the most frequent tag wins and a person's own setting beats tags**; **who's due** by interval and by usual rhythm, most overdue first, never-in-touch at the top, due-in for the rest; **a logged call counts as being in touch**; snooze (and it running out), never; nobody listed without an interval or rhythm; the notes timeline with touches, latest note, editing, no future notes; removing a contact removes their notes and reminders; follow-ups (soonest first, due only, done / undo, edit, no past days); the digest's Reminders and Reach out sections (top 5, then a count); run-daily includes them; CLI and API end to end, the latest note in `/report`. |
 | Finding chats | `test_chats.py` | 29 | Messages faked, fake chat.db: group chats most recent first, with members as contact names, the id sending uses, last activity, and the contact a chat already is (matched although the id prefix differs); one-to-one only with `--all`; **filter by chat name, member name, number or id, any case**; **filter by phone numbers or emails in any format (chats with all of them)**, one-to-one included with `--all`, blank refused; **filter by timeframe** (`--months` counts this month as 1, `--since`), not possible without Full Disk Access (says so), filters combine; without Automation permission the database's ids are used, with a note; without Full Disk Access it still lists from Messages; **never selects message text**; CLI output; API needs the token. |
 | Daily run | `test_run_daily.py` | 4 | Each run starts with a dated header (dry run / live, paused); **a missing or unreadable chat.db is skipped, not fatal** (e.g. no Full Disk Access); the digest is texted to `CRM_MY_HANDLE`; paused runs text nothing; no digest when there's nothing new. |
 | Contacts and occasions | `test_manage.py` | 26 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive; **nicknames** fill `{first}` (two-word nicknames, groups too), clear with `""`, CSV column (blank clears, missing keeps). |
@@ -539,6 +540,34 @@ About 10 minutes, nothing is sent. Run `crm init` (migration 0012), `crm sync-st
 | 17.10 | Web: that group's page | A **Members** card above Conversation patterns: the same table with a bar per person (blue for you, orange for others); names you have are links to their pages | |
 | 17.11 | Click a member's link, look at their **Conversation patterns** and **Last sent / last heard from** | Only your one-to-one chats with them: their messages in the group aren't in these numbers (compare with the group's Messages column) | |
 | 17.12 | Web: Contacts, sorted by **Last in touch** | The group chat has a real last-in-touch date now, not "never" | |
+
+---
+
+### M18. Notes and reminders
+
+About 15 minutes. Nothing goes to your contacts; 18.8 texts the digest to you. Run `make restart` (migration 0013 runs on its own,
+after a backup).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 18.1 | `crm tag edit <a tag of close friends> --every 30d`, then `crm due` | Members you haven't been in touch with for 30+ days, most overdue first, with why ("every month, from close-friends") | |
+| 18.2 | `crm due --all` | Also people not due yet ("due in 12 days"), and anyone whose usual rhythm has slipped even without a tag interval | |
+| 18.3 | `crm note add <id> "<something new with them>"`, then `crm note list <id>` | The note, dated today; `crm due` shows it as their latest note | |
+| 18.4 | `crm touched <someone due> --call`, then `crm due` | They're no longer due; `crm note list <id>` shows `[Call]` | |
+| 18.5 | `crm snooze <someone due> --days 7`; `crm due`; `crm due --all` | Gone from `crm due`; `--all` says "snoozed until …". `crm snooze <id> --off` brings them back | |
+| 18.6 | Pick someone with a tag that has an interval (from 18.1). (a) `crm contact edit <id> --every 1w`, then `crm due` and their web page | Due with "every week" (no "from <tag>"); the page says "Reach out every week" | |
+| 18.6b | (b) `crm contact edit <id> --every never`, then `crm due --all` | They're not listed at all; the page says "No reach-out reminders for them." | |
+| 18.6c | (c) `crm contact edit <id> --every tags`, then `crm due --all` and their page | Back on the tag's interval: the page says "Reach out every month (from <tag>)", and `crm due --all` shows them as due or "due in N days" as before (a) | |
+| 18.7 | `crm remind add <id> "test reminder" --on <today>`; `crm remind list` | Listed as `(today)` | |
+| 18.8 | `crm run-daily` (live: texts you the digest) | The digest has **Reminders** (the test one) and **Reach out** (up to 5, each with its latest note) | |
+| 18.9 | `crm remind done <its id>`; `crm remind list --all` | Shown as done | |
+| 18.10 | Web: **Reach out** in the top bar | Reminders due, and who's due with the reason, latest note, and Called / Saw them / Snooze a week | |
+| 18.11 | **Called** on someone | A note says so; they leave the list | |
+| 18.12 | Web: a contact's page | **Keep in touch** (their interval and where it comes from, due or next due, snooze buttons), **Notes** (add, edit, delete; log a call or catch-up), **Reminders** (add with When, Done, Show done) | |
+| 18.13 | **Keep in touch → Change** → Every 2 weeks; then Go by their tags | The line updates both times | |
+| 18.14 | Web: a tag's page → **Keep in touch** | Set an interval; Reach out picks it up | |
+| 18.15 | Web: Report | Each person's latest note under their name | |
+| 18.16 | Clean-up: delete the test note, the call and the test reminder | Gone from their page | |
 
 ---
 

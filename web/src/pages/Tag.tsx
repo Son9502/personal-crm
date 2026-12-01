@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, del, get, patch, post } from '../api.ts'
 import ContactPicker from '../components/ContactPicker.tsx'
 import MessagesSection from '../components/MessagesSection.tsx'
-import { describeChanges, enc } from '../format.ts'
+import { describeChanges, enc, INTERVALS } from '../format.ts'
 import type { Contact, Holiday, Tag as TagRow } from '../types.ts'
 import { useAction } from '../useAction.ts'
 
@@ -95,6 +95,8 @@ export default function Tag() {
       {flash && <p className="ok" role="status">{flash}</p>}
 
       <div className="stack">
+        <TagInterval tag={tag} onSaved={changed} />
+
         <section className="card stack">
           <div className="section-head">
             <h2>Members ({members.length})</h2>
@@ -132,5 +134,47 @@ export default function Tag() {
         <MessagesSection tag={tag.name} />
       </div>
     </main>
+  )
+}
+
+/** Reach out to everyone with this tag at least this often. */
+function TagInterval({ tag, onSaved }: { tag: TagRow; onSaved: (m: string) => void }) {
+  const preset = tag.every_days === null ? '' : INTERVALS.some(([d]) => d === tag.every_days)
+    ? String(tag.every_days) : 'custom'
+  const [choice, setChoice] = useState(preset)
+  const [custom, setCustom] = useState(tag.every_days && preset === 'custom' ? String(tag.every_days) : '')
+  const act = useAction()
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    const every = choice === '' ? null : choice === 'custom' ? Number(custom) : Number(choice)
+    const r = await act.run(() => patch(`/tags/${enc(tag.name)}`, { every_days: every }))
+    if (r) onSaved(every ? 'Saved: members show up in Reach out once it\u2019s been longer than that.' : 'Interval off.')
+  }
+
+  return (
+    <section className="card stack">
+      <h2>Keep in touch</h2>
+      <form className="filters" onSubmit={save}>
+        <div className="field">
+          <label htmlFor="tag-every">Reach out to everyone here</label>
+          <select id="tag-every" value={choice} onChange={(e) => setChoice(e.target.value)}>
+            <option value="">No interval</option>
+            {INTERVALS.map(([d, label]) => <option key={d} value={String(d)}>{label}</option>)}
+            <option value="custom">Every … days</option>
+          </select>
+        </div>
+        {choice === 'custom' && (
+          <div className="field">
+            <label htmlFor="tag-days">Days</label>
+            <input id="tag-days" type="number" min={1} max={3650} required value={custom}
+              onChange={(e) => setCustom(e.target.value)} />
+          </div>
+        )}
+        <button className="primary" disabled={act.busy}>Save</button>
+      </form>
+      <p className="muted small">With several tags the most frequent wins; a person’s own setting beats both.</p>
+      {act.error && <p className="error">{act.error}</p>}
+    </section>
   )
 }

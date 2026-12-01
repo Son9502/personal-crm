@@ -61,6 +61,8 @@ export interface Tag {
   name: string
   members: number
   holidays: string[]
+  /** Reach out to members at least this often (days); null = not set. */
+  every_days: number | null
 }
 
 export interface TagChanges {
@@ -135,6 +137,70 @@ export interface ContactDetail extends Omit<Contact, 'occasions' | 'recent_messa
   last_sent_at: string | null
   last_received_at: string | null
   occasions: Occasion[]
+  keep_in_touch: KeepInTouch
+  latest_note: NoteRef | null
+}
+
+export interface KeepInTouch {
+  /** Their own interval: 0 = never remind me, null = go by their tags. */
+  own_every_days: number | null
+  /** The interval in effect, and where it comes from ("their own" or a tag's name). */
+  every_days: number | null
+  every_from: string | null
+  every_text: string
+  snoozed_until: string | null
+  due: boolean
+  summary: string | null
+  due_in: number | null
+}
+
+export interface NoteRef {
+  id: number
+  day: string
+  body: string
+}
+
+/** A note, or a logged call / catch-up (type: touch). */
+export interface TimelineItem {
+  type: 'note' | 'touch'
+  id: number
+  day: string
+  body: string | null
+  kind: 'call' | 'in-person' | 'other' | null
+}
+
+export interface Reminder {
+  id: number
+  contact_id: number
+  name: string
+  body: string
+  due_on: string
+  done_at: string | null
+  /** Negative: overdue. */
+  days_left: number
+}
+
+export interface DueRow {
+  id: number
+  name: string
+  kind: 'person' | 'group'
+  tags: string[]
+  due: boolean
+  reasons: string[]
+  never_in_touch: boolean
+  days_since: number | null
+  last_in_touch: string | null
+  overdue_by: number | null
+  due_in: number | null
+  every_days: number | null
+  every_from: string | null
+  usual_gap: number | null
+  snoozed_until: string | null
+  latest_note: NoteRef | null
+  you_start: number | null
+  who_starts: string | null
+  open_reminders: number
+  summary: string | null
 }
 
 export interface SendResult {
@@ -169,6 +235,7 @@ export interface ReportPerson {
   rhythm: string
   /** Percent of conversations you started; null with too few to tell. */
   you_start: number | null
+  latest_note: NoteRef | null
 }
 
 export interface Report {

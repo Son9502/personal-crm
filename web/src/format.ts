@@ -26,3 +26,24 @@ export function describeChanges(c: Partial<TagChanges>): string {
 
 /** Holidays and tags are addressed by name in the API; names can hold spaces and '. */
 export const enc = encodeURIComponent
+
+/** A day n days from today, as YYYY-MM-DD in local time. Call from event handlers. */
+export function daysFromToday(n: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + n)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** "today", "tomorrow", "in 5 days", "yesterday", "4 days overdue". */
+export function whenText(daysLeft: number): string {
+  if (daysLeft === 0) return 'today'
+  if (daysLeft === 1) return 'tomorrow'
+  if (daysLeft > 1) return `in ${daysLeft} days`
+  return daysLeft === -1 ? 'yesterday' : `${-daysLeft} days overdue`
+}
+
+/** Interval choices for reaching out, in days. */
+export const INTERVALS: [number, string][] = [
+  [7, 'Every week'], [14, 'Every 2 weeks'], [30, 'Every month'], [60, 'Every 2 months'],
+  [90, 'Every 3 months'], [180, 'Every 6 months'], [365, 'Every year'],
+]

@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 import secrets
 import time
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -26,8 +26,8 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
-from . import (activity, chatdb, chats, config, db, holidays, manage, messages, occasions,
-               patterns, service, tags, vcard)
+from . import (activity, chatdb, chats, config, db, holidays, manage, messages, notes,
+               occasions, patterns, reminders, service, tags, vcard)
 from .config import Settings
 from .errors import UserError
 
@@ -159,7 +159,46 @@ class ContactId(BaseModel):
 
 
 class TagRename(BaseModel):
-    name: str
+    """Rename the tag (name) and/or set how often to reach out to its members
+    (every_days; null turns it off)."""
+    name: str | None = None
+    every_days: int | None = None
+
+
+class NoteIn(BaseModel):
+    body: str
+    day: date | None = None
+
+
+class NoteEdit(BaseModel):
+    body: str | None = None
+    day: date | None = None
+
+
+class TouchIn(BaseModel):
+    kind: Literal["call", "in-person", "other"] = "other"
+    day: date | None = None
+    note: str | None = None
+
+
+class ReminderIn(BaseModel):
+    """Give due_on, or in_days from today."""
+    body: str
+    due_on: date | None = None
+    in_days: int | None = None
+
+
+class ReminderEdit(BaseModel):
+    body: str | None = None
+    due_on: date | None = None
+    done: bool | None = None
+
+
+class KeepInTouch(BaseModel):
+    """every_days: their own interval (0 = never remind me, null = go by their tags).
+    snoozed_until: no reach-out reminder before this day (null = not snoozed)."""
+    every_days: int | None = None
+    snoozed_until: date | None = None
 
 
 class MessageIn(BaseModel):
@@ -236,7 +275,22 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
            FROM outbox x LEFT JOIN occasions o ON o.id = x.occasion_id
            WHERE x.contact_id = ? ORDER BY x.send_on DESC, x.id DESC LIMIT 20""",
         (contact_id,)).fetchall()
+    keep = conn.execute("SELECT every_days, snoozed_until FROM contacts WHERE id = ?",
+                        (contact_id,)).fetchone()
+    every = reminders.intervals(conn).get(contact_id)
+    due_row = next((r for r in reminders.due(conn, today, everyone=True) if r["id"] == contact_id), None)
     return {**dict(row), "tags": tags.tags_by_contact(conn).get(contact_id, []),
+            "keep_in_touch": {
+                "own_every_days": keep["every_days"],
+                "every_days": every[0] if every else None,
+                "every_from": every[1] if every else None,
+                "every_text": reminders.describe_every(every[0] if every else None),
+                "snoozed_until": keep["snoozed_until"] if (keep["snoozed_until"] or "") > today.isoformat() else None,
+                "due": bool(due_row and due_row["due"]),
+                "summary": reminders.describe_due(due_row) if due_row and due_row["due"] else None,
+                "due_in": due_row["due_in"] if due_row else None,
+            },
+            "latest_note": notes.latest_notes(conn).get(contact_id),
             "other_handles": manage.extra_handles(conn, contact_id),
             "last_sent_at": stats["last_sent_at"] if stats else None,
             "last_received_at": stats["last_received_at"] if stats else None,
@@ -525,6 +579,101 @@ def create_app(settings: Settings, token: str) -> FastAPI:
             "weekend_share": patterns.weekend_share(p) if p else None,
         }
 
+    # ----- notes, reminders, reaching out -----
+
+    @app.get("/contacts/{contact_id}/notes", dependencies=guarded)
+    def notes_list(contact_id: int, conn=Depends(get_conn)):
+        """Notes and logged calls / catch-ups, newest first (type: note or touch)."""
+        return notes.timeline(conn, contact_id)
+
+    @app.post("/contacts/{contact_id}/notes", dependencies=guarded, status_code=201)
+    def note_add(contact_id: int, payload: NoteIn, today: date | None = None, conn=Depends(get_conn)):
+        return {"id": notes.add_note(conn, contact_id, payload.body, today or date.today(), payload.day)}
+
+    @app.patch("/notes/{note_id}", dependencies=guarded)
+    def note_edit(note_id: int, payload: NoteEdit, today: date | None = None, conn=Depends(get_conn)):
+        notes.edit_note(conn, note_id, today or date.today(), body=payload.body, day=payload.day)
+        return dict(notes.get_note(conn, note_id))
+
+    @app.delete("/notes/{note_id}", dependencies=guarded)
+    def note_remove(note_id: int, conn=Depends(get_conn)):
+        notes.remove_note(conn, note_id)
+        return {"removed": note_id}
+
+    @app.post("/contacts/{contact_id}/touches", dependencies=guarded, status_code=201)
+    def touch_add(contact_id: int, payload: TouchIn, today: date | None = None, conn=Depends(get_conn)):
+        """Log a call, a catch-up in person or another contact Messages can't see; it
+        counts as being in touch for reach-out reminders."""
+        return {"id": notes.add_touch(conn, contact_id, today or date.today(), payload.kind,
+                                      payload.day, payload.note)}
+
+    @app.delete("/touches/{touch_id}", dependencies=guarded)
+    def touch_remove(touch_id: int, conn=Depends(get_conn)):
+        notes.remove_touch(conn, touch_id)
+        return {"removed": touch_id}
+
+    @app.get("/reminders", dependencies=guarded)
+    def reminders_list(contact_id: int | None = None, done: bool = False, due: bool = False,
+                       today: date | None = None, conn=Depends(get_conn)):
+        """Open follow-up reminders soonest first (days_left < 0: overdue). done=true adds
+        the finished ones; due=true only those due today or earlier."""
+        return reminders.list_reminders(conn, today or date.today(), contact_id=contact_id,
+                                        include_done=done, due_only=due)
+
+    @app.post("/contacts/{contact_id}/reminders", dependencies=guarded, status_code=201)
+    def reminder_add(contact_id: int, payload: ReminderIn, today: date | None = None,
+                     conn=Depends(get_conn)):
+        today = today or date.today()
+        if (payload.due_on is None) == (payload.in_days is None):
+            raise UserError("Give due_on or in_days")
+        if payload.in_days is not None and payload.in_days < 0:
+            raise UserError("in_days can't be negative")
+        on = payload.due_on or today + timedelta(days=payload.in_days)
+        rid = reminders.add(conn, contact_id, payload.body, on, today)
+        return next(r for r in reminders.list_reminders(conn, today, contact_id=contact_id)
+                    if r["id"] == rid)
+
+    @app.patch("/reminders/{reminder_id}", dependencies=guarded)
+    def reminder_edit(reminder_id: int, payload: ReminderEdit, today: date | None = None,
+                      conn=Depends(get_conn)):
+        if payload.body is None and payload.due_on is None and payload.done is None:
+            raise UserError("Nothing to change")
+        if payload.body is not None or payload.due_on is not None:
+            reminders.edit(conn, reminder_id, body=payload.body, due_on=payload.due_on)
+        if payload.done is not None:
+            reminders.mark_done(conn, [reminder_id], undo=not payload.done)
+        row = reminders.get(conn, reminder_id)
+        return {**dict(row), "days_left": (date.fromisoformat(row["due_on"]) - (today or date.today())).days}
+
+    @app.delete("/reminders/{reminder_id}", dependencies=guarded)
+    def reminder_remove(reminder_id: int, conn=Depends(get_conn)):
+        reminders.remove(conn, reminder_id)
+        return {"removed": reminder_id}
+
+    @app.get("/due", dependencies=guarded)
+    def due_list(all: bool = False, tag: str | None = None, today: date | None = None,
+                 conn=Depends(get_conn)):
+        """Who's due a message (past their interval, or well past their usual rhythm),
+        most overdue first, each with the reasons, latest note and who usually starts.
+        all=true: everyone with an interval or rhythm, with due_in and snoozed_until."""
+        rows = reminders.due(conn, today or date.today(), everyone=all, tag=tag)
+        return [{**r, "summary": reminders.describe_due(r) if r["due"] else None,
+                 "who_starts": reminders.who_starts(r["you_start"])} for r in rows]
+
+    @app.patch("/contacts/{contact_id}/keep-in-touch", dependencies=guarded)
+    def keep_in_touch(contact_id: int, payload: KeepInTouch, today: date | None = None,
+                      conn=Depends(get_conn)):
+        fields = payload.model_dump(exclude_unset=True)
+        if not fields:
+            raise UserError("Nothing to change")
+        if "every_days" in fields:
+            reminders.set_contact_every(conn, contact_id, payload.every_days)
+        if "snoozed_until" in fields:
+            if payload.snoozed_until and payload.snoozed_until <= (today or date.today()):
+                raise UserError("Pick a day after today")
+            reminders.snooze(conn, contact_id, payload.snoozed_until)
+        return _contact_detail(conn, contact_id, today or date.today())
+
     # ----- reports -----
 
     @app.get("/report", dependencies=guarded)
@@ -684,7 +833,9 @@ def create_app(settings: Settings, token: str) -> FastAPI:
 
     @app.get("/tags", dependencies=guarded)
     def tags_list(conn=Depends(get_conn)):
-        return [{**dict(r), "holidays": r["holidays"].split(", ") if r["holidays"] else []}
+        every = {r["id"]: r["every_days"] for r in conn.execute("SELECT id, every_days FROM tags")}
+        return [{**dict(r), "holidays": r["holidays"].split(", ") if r["holidays"] else [],
+                 "every_days": every.get(r["id"])}
                 for r in tags.list_tags(conn)]
 
     @app.get("/tags/{tag}/contacts", dependencies=guarded)
@@ -701,8 +852,15 @@ def create_app(settings: Settings, token: str) -> FastAPI:
 
     @app.patch("/tags/{tag}", dependencies=guarded)
     def tag_rename(tag: str, payload: TagRename, conn=Depends(get_conn)):
-        tags.rename(conn, tag, payload.name)
-        return {"name": payload.name}
+        fields = payload.model_dump(exclude_unset=True)
+        if not fields:
+            raise UserError("Nothing to change")
+        if "every_days" in fields:
+            reminders.set_tag_every(conn, tag, reminders.parse_every(payload.every_days))
+        if payload.name is not None:
+            tags.rename(conn, tag, payload.name)
+        row = tags.get(conn, payload.name or tag)
+        return {"name": row["name"], "every_days": row["every_days"]}
 
     @app.delete("/tags/{tag}", dependencies=guarded)
     def tag_delete(tag: str, conn=Depends(get_conn)):
