@@ -83,6 +83,7 @@ def refresh_messages(conn, settings: Settings, today: date) -> str | None:
     try:
         chatdb.sync_stats(conn, settings)
         chatdb.sync_activity(conn, settings, today)
+        chatdb.sync_patterns(conn, settings, today)
     except Exception as exc:  # no Full Disk Access, not on a Mac, ...
         return (f"couldn't read your Messages history yet ({exc}); their activity shows after "
                 "crm sync-stats or the morning run")

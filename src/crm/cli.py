@@ -12,7 +12,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from . import (activity, chatdb, chats, config, db, drafts, holidays, manage, messages, occasions,
-               sender, service, tags, vcard)
+               patterns, sender, service, tags, vcard)
 
 
 _RAW = argparse.RawDescriptionHelpFormatter
@@ -20,8 +20,8 @@ _RAW = argparse.RawDescriptionHelpFormatter
 # Top-level help, grouped by task. Each command's own --help has details and examples.
 _GROUPS = [
     ("Setup", ["init", "import", "import-vcard", "export", "chats"]),
-    ("People and dates", ["contact", "tag", "occasion", "holiday", "report", "stale",
-                          "sync-stats"]),
+    ("People and dates", ["contact", "tag", "occasion", "holiday", "report", "patterns",
+                          "stale", "sync-stats"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
@@ -383,6 +383,18 @@ def build_parser() -> argparse.ArgumentParser:
         "last 36 months) for crm report. The daily run does this too. Needs Full Disk "
         "Access for the app running it (Terminal or VS Code).",
         ["crm sync-stats"])
+    pt = top("patterns", "who starts conversations with someone, reply speed, when you talk",
+             "From your Messages history over the last year (never message text): who starts "
+             "conversations (one starts after 12 hours of quiet), how quickly replies come "
+             "back each way, messages by time of day and weekday, the kinds of messages "
+             "(photos, links, reactions, ...), and sent vs received. Updated by crm "
+             "sync-stats and the daily run. --ai asks your local Ollama model to put it in "
+             "plain words (it sees only these numbers and their first name).",
+             ["crm patterns 4", "crm patterns 4 --ai"])
+    pt.add_argument("id", type=int, help="contact id (from crm contact list)")
+    pt.add_argument("--ai", action="store_true",
+                    help="also a plain-words summary from your local Ollama model")
+
     rp = top("report", "how often you're in touch with each person and each tag",
              "Messages sent and received per month, from your Messages history (counts only, "
              "never text; run crm sync-stats first, the daily run keeps it current). People "
@@ -725,8 +737,11 @@ def _dispatch(args, conn, settings, today) -> int:
         print(f"Updated stats for {chatdb.sync_stats(conn, settings)} contacts")
         print(f"Monthly activity: {chatdb.sync_activity(conn, settings, today)} contact(s) "
               f"in touch in the last {chatdb.ACTIVITY_MONTHS} months")
+        print(f"Conversation patterns: {chatdb.sync_patterns(conn, settings, today)} contact(s)")
     elif args.cmd == "report":
         return _report(args, conn, today)
+    elif args.cmd == "patterns":
+        return _patterns(args, conn, settings)
     elif args.cmd == "stale":
         for r in service.stale_contacts(conn, args.days):
             print(f"{r['name']}: last sent {r['last_sent_at'] or 'never'}, last heard {r['last_received_at'] or 'never'}")
@@ -1214,6 +1229,38 @@ def _import_vcard(args, conn, settings, today) -> int:
     return 1 if done["errors"] else 0
 
 
+def _patterns(args, conn, settings) -> int:
+    contact = manage.get_contact(conn, args.id)
+    first = drafts.first_name(contact)
+    p = patterns.load(conn, args.id)
+    print(f"{contact['name']}, conversation patterns")
+    if not p:
+        print("  Nothing yet: run crm sync-stats (needs Full Disk Access), or there are no "
+              "messages in the last year.")
+        return 0
+    print(f"  {patterns.describe(first, p)}")
+    if args.ai:
+        text = patterns.describe_with_llm(first, p, settings)
+        print(f"  In plain words: {text}" if text else
+              "  (No summary from Ollama: set CRM_OLLAMA_MODEL to a local model and make sure "
+              "Ollama is running.)")
+    s_, t_ = p["starts"]["you"], p["starts"]["them"]
+    print(f"\n  Started by:   you {s_}, {'them' if p['group'] else first} {t_}")
+    if not p["group"]:
+        r = p["reply_minutes"]
+        print(f"  Replies:      {first} {patterns.duration(r['them'])}, you {patterns.duration(r['you'])}")
+    print(f"  Messages:     sent {p['sent']}, received {p['received']}")
+    print("  By hour:      " + _spark(p["hours"]) + "   (midnight to 11pm)")
+    print("  By weekday:   " + "  ".join(f"{d} {n}" for d, n in
+                                       zip(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
+                                           p["weekdays"])))
+    kinds = [(k, v) for k, v in p["kinds"].items() if v["sent"] or v["received"]]
+    print("  Kinds:        " + ", ".join(f"{k} {v['sent']}/{v['received']}" for k, v in kinds)
+          + "   (sent/received)")
+    print(f"  Since {p['since']}; updated {p['computed_at']} UTC")
+    return 0
+
+
 _BARS = " ▁▂▃▄▅▆▇█"
 
 
@@ -1265,8 +1312,8 @@ def _report(args, conn, today) -> int:
         if args.slipping and not rows:
             print("  Nobody's slipping.")
         if rows and not (args.quiet or args.slipping):
-            print(f"  {'':<24} {'last in touch':<15} {'usually':<12} {'sent':>5} {'recv':>5}"
-                  "  months  trend")
+            print(f"  {'':<24} {'last in touch':<15} {'usually':<12} {'you start':<10} {'sent':>5}"
+                  f" {'recv':>5}  months  trend")
         for r in rows:
             if args.quiet:
                 last = r["last_contact"][:10] if r["last_contact"] else "never"
@@ -1278,7 +1325,8 @@ def _report(args, conn, today) -> int:
                 usual = (("every day" if r["usual_gap"] == 1 else f"every {r['usual_gap']}d")
                          if r["usual_gap"] else "–")
                 flag = "  slipping" if r["slipping"] else ""
-                print(f"  {r['name'][:24]:<24} {ago:<15} {usual:<12} {r['sent']:>5} "
+                starts = f"{r['you_start']}%" if r["you_start"] is not None else "–"
+                print(f"  {r['name'][:24]:<24} {ago:<15} {usual:<12} {starts:<10} {r['sent']:>5} "
                       f"{r['received']:>5}  {r['active_months']:>2}/{len(data['months']):<2}   "
                       f"{_spark(r['trend'])}{flag}")
         t = data["totals"]
@@ -1331,6 +1379,7 @@ def _run_daily(conn, settings, today) -> int:
     try:
         chatdb.sync_stats(conn, settings)
         chatdb.sync_activity(conn, settings, today)
+        chatdb.sync_patterns(conn, settings, today)
         checked = chatdb.verify_outbox(conn, settings)
     except Exception as exc:  # non-fatal: no Full Disk Access, not on a Mac, etc.
         print(f"chat.db sync/verify skipped: {exc}", file=sys.stderr)

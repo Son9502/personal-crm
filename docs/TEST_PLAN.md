@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (436 tests)
+### What they cover (451 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -52,6 +52,7 @@ skipped where it isn't installed, such as in CI.
 | Activity and reports | `test_activity.py` | 45 | Against a fake chat.db: daily and monthly sent/received per contact (months are the days summed); **group contacts match either chat id style** (`any;+;chat…` or `iMessage;+;chat…`, for activity and send checks); **group chats count for the group, never the person**; a person's SMS and iMessage chats merge; non-contacts ignored; only the sync window is refilled (older months kept) and re-syncing doesn't double; **the query never selects message text**; removing a contact removes their activity. Months across a year boundary; report totals and trend, **longest silence first by default; sort by most / least messages or name**, unknown sort refused, one tag, unknown tag; tag report (in touch, last 30 days, quiet); quiet months filled with zeros; CLI views; `contact list --sort frequent` and **`--days` / `--months` timeframes** (a timeframe alone sorts by frequency, an explicit sort wins, both together refused, a note until daily counts are synced); window totals at day boundaries; **usual rhythm**: median gap (one long break doesn't skew it), not enough history under 4 days, older than a year ignored, **slipping at twice the gap but never under a week**, `--slipping` most overdue first, tag median gap and slipping, the rhythm sentence, API; API endpoints need the token, `/report?sort=`, `/contacts?days=|months=` carries `recent_messages` for that timeframe. **Ollama stays on this Mac**: cloud models and remote URLs refused unless allowed, and a refused model is never called. |
 | Importing from vCard | `test_vcard.py` | 23 | **Apple export** (folded lines, item groups, anniversary as `X-ABDATE`, birthday without a year as 1604, company cards, photos), Google / vCard 4.0 and old vCard 2.1 quoted-printable; date and phone formats; preview marks new / fills gaps / already here / skipped (company, no number, duplicate in the file), matched on any number or email; filters by name, birthday and **last messaged**; not a vCard refused; **import only fills gaps, never overwrites**, never imports notes, tags and groups-as-tags, only the chosen cards, repeatable; a bad tag stops before anything is added; CLI preview, confirm and `--yes`; API needs the token. |
 | More numbers per person, syncing new people | `test_handles.py` | 11 | Extra numbers / emails per person: blank and main dropped, promoted to main, **one person per number or email in any format** (nothing half-added), none for groups; **activity and last contact count every handle** (a friend who iMessages from their email); adding someone (CLI, API, vCard import) **syncs their Messages history right away**, or says why it couldn't; the report **warns about contacts added since the last sync**; `--also` / `--drop`; imports keep every handle and match on them; tests never read this Mac's real Messages history (shared `conftest.py`). |
+| Conversation patterns | `test_patterns.py` | 14 | Against a fake chat.db with reactions, attachments, links, voice notes, stickers and system events: **message kinds** (reactions taken back and system events left out); **the query never selects message text**; who starts (a new conversation after 12 hours), **reply times each way** (reactions aren't replies), hours and weekdays, kinds and balance; group chats have no reply speed; every handle counted, messages older than a year left out; **older Messages databases** without the newer columns still work; the plain summary (most / equal / too few, durations, balance); **Ollama summary off by default, refused for cloud models, and given only the numbers** (never text); CLI, report column, API, `/status` says whether Ollama is set up. |
 | Finding chats | `test_chats.py` | 29 | Messages faked, fake chat.db: group chats most recent first, with members as contact names, the id sending uses, last activity, and the contact a chat already is (matched although the id prefix differs); one-to-one only with `--all`; **filter by chat name, member name, number or id, any case**; **filter by phone numbers or emails in any format (chats with all of them)**, one-to-one included with `--all`, blank refused; **filter by timeframe** (`--months` counts this month as 1, `--since`), not possible without Full Disk Access (says so), filters combine; without Automation permission the database's ids are used, with a note; without Full Disk Access it still lists from Messages; **never selects message text**; CLI output; API needs the token. |
 | Daily run | `test_run_daily.py` | 4 | Each run starts with a dated header (dry run / live, paused); **a missing or unreadable chat.db is skipped, not fatal** (e.g. no Full Disk Access); the digest is texted to `CRM_MY_HANDLE`; paused runs text nothing; no digest when there's nothing new. |
 | Contacts and occasions | `test_manage.py` | 26 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive; **nicknames** fill `{first}` (two-word nicknames, groups too), clear with `""`, CSV column (blank clears, missing keeps). |
@@ -91,6 +92,7 @@ These depend on the real Mac and are covered by the manual tests below:
 | M14 | Activity history, reports and finding chats | No |
 | M15 | Usual rhythm and importing contacts | No |
 | M16 | Daily job on its own Python, private log | Digest to you |
+| M17 | Conversation patterns | No |
 
 ### M1. Setup and encryption
 
@@ -516,6 +518,23 @@ About 10 minutes. Sends nothing new unless something is due (the job runs as usu
 | 16.5 | `ls -l ~/.personal-crm/daily.log` | `-rw-------` (owner only) | |
 | 16.6 | `grep -c "=== run-daily" ~/.personal-crm/daily.log` | 30 or fewer, once it's been running a while | |
 | 16.7 | `crm report --months 1` | Recent activity counted (the job's sync worked) | |
+
+### M17. Conversation patterns
+
+About 10 minutes, nothing is sent. Run `crm init` (migration 0012), `crm sync-stats`
+(it now prints `Conversation patterns: N contact(s)`), rebuild the app
+(`cd web && npm run build && cd ..`) and restart `crm serve`.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 17.1 | `crm patterns <someone you text a lot>` | A summary (who starts, replies, when, kinds, balance), then the details: started by, replies, by hour (a bar per hour), by weekday, kinds sent/received | |
+| 17.2 | Does it ring true? Who usually texts first, roughly when you talk, whether you send lots of photos or links | Matches your sense of it | |
+| 17.3 | `crm patterns <a group chat contact>` | Started by `you` / `them`, no reply line | |
+| 17.4 | `crm report --months 3` | A `you start` column (`–` for people with fewer than 3 conversations) | |
+| 17.5 | Web: that person's page → **Conversation patterns** | The summary, the who-starts bar with its legend, typical replies, hour and weekday charts (hover a bar for its number), kinds table | |
+| 17.6 | **Show as table** | The same numbers in tables | |
+| 17.7 | Web: Report | A **You start** column | |
+| 17.8 | Optional, with Ollama running and `CRM_OLLAMA_MODEL` set to a local model (restart `crm serve`): **Describe with Ollama** on the contact page, and `crm patterns <id> --ai` | A one- or two-sentence summary; it only restates the numbers | |
 
 ---
 

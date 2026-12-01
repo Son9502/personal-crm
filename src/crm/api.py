@@ -27,7 +27,7 @@ from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
 from . import (activity, chatdb, chats, config, db, holidays, manage, messages, occasions,
-               service, tags, vcard)
+               patterns, service, tags, vcard)
 from .config import Settings
 from .errors import UserError
 
@@ -488,7 +488,9 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     @app.get("/status", dependencies=guarded)
     def status():
         """How sending is set up, so the web app can say so."""
-        return {"paused": settings.paused, "dry_run": settings.dry_run}
+        from .drafts import llm_problem
+        return {"paused": settings.paused, "dry_run": settings.dry_run,
+                "llm": bool(settings.ollama_model) and not llm_problem(settings)}
 
     @app.get("/contacts/{contact_id}/activity", dependencies=guarded)
     def contact_activity(contact_id: int, months: int = 12, today: date | None = None,
@@ -499,6 +501,25 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         return {"months": activity.contact_months(conn, contact_id, today, months),
                 "last_synced": activity.last_synced(conn),
                 "rhythm": {**(rhythm or {}), "text": activity.describe_rhythm(rhythm)}}
+
+    @app.get("/contacts/{contact_id}/patterns", dependencies=guarded)
+    def contact_patterns(contact_id: int, ai: bool = False, conn=Depends(get_conn)):
+        """Who starts conversations, reply speed, when you talk, kinds of messages, balance
+        (from Messages, never text). summary is built from the numbers; ai=true also asks
+        the local Ollama model for a plain-words version (only the numbers and a first
+        name are sent, and only to this Mac)."""
+        from . import drafts
+        contact = manage.get_contact(conn, contact_id)
+        first = drafts.first_name(contact)
+        p = patterns.load(conn, contact_id)
+        return {
+            "patterns": p,
+            "summary": patterns.describe(first, p),
+            "ai_summary": patterns.describe_with_llm(first, p, settings) if (ai and p) else None,
+            "you_start": patterns.start_share(p),
+            "busiest_period": patterns.busiest_period(p) if p else None,
+            "weekend_share": patterns.weekend_share(p) if p else None,
+        }
 
     # ----- reports -----
 

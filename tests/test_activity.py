@@ -214,7 +214,7 @@ def test_cli_report_views(env, capsys, monkeypatch):
     cli.main(["--today", "2026-11-29", "report", "--months", "3"])
     out = capsys.readouterr().out
     assert "Sep 2026 to Nov 2026" in out and "In touch with 2 of 4; 2 quiet" in out
-    assert "Ada Lovelace             13 days ago     every 30d        7     8   3/3    ▄▁█" in out
+    assert "Ada Lovelace             13 days ago     every 30d    75%            7     8   3/3    ▄▁█" in out
     order = [line.split()[0] for line in out.splitlines()[2:6]]
     assert order == ["Book", "Cy", "Bo", "Ada"]  # longest silence first
 

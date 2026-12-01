@@ -247,6 +247,120 @@ def sync_activity(conn, settings: Settings, today: date | None = None,
     return active
 
 
+# ---------- conversation patterns ----------
+
+# Optional message columns (newer macOS); missing ones read as 0 / NULL.
+_PATTERN_COLUMNS = ("associated_message_type", "is_audio_message", "item_type",
+                    "balloon_bundle_id", "cache_has_attachments")
+
+
+def _pattern_sql(src) -> str:
+    have = {r[1] for r in src.execute("PRAGMA table_info(message)")}
+    col = lambda name, default: f"m.{name}" if name in have else f"{default} AS {name}"  # noqa: E731
+    att = {r[1] for r in src.execute("PRAGMA table_info(attachment)")} if src.execute(
+        "SELECT 1 FROM sqlite_master WHERE name = 'attachment'").fetchone() else set()
+    if {"mime_type", "is_sticker"} <= att and src.execute(
+            "SELECT 1 FROM sqlite_master WHERE name = 'message_attachment_join'").fetchone():
+        attachment = """(SELECT a.mime_type || '|' || IFNULL(a.is_sticker, 0)
+                          FROM message_attachment_join j JOIN attachment a ON a.ROWID = j.attachment_id
+                          WHERE j.message_id = m.ROWID LIMIT 1)"""
+    else:
+        attachment = "NULL"
+    # Message text is never selected: only time, direction, chat and what kind it is.
+    return f"""
+SELECT c.chat_identifier AS identifier, c.guid AS guid, m.date AS date, m.is_from_me AS from_me,
+       {col("associated_message_type", 0)}, {col("is_audio_message", 0)},
+       {col("item_type", 0)}, {col("balloon_bundle_id", "NULL")},
+       {attachment} AS attachment
+FROM message m
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+WHERE m.date >= ?
+ORDER BY m.date
+"""
+
+
+def message_kind(row) -> str | None:
+    """What kind of message a chat.db row is, or None for system events and removed
+    reactions (left out of every count)."""
+    if row["item_type"]:
+        return None                                   # renamed group, someone left, ...
+    assoc = row["associated_message_type"] or 0
+    if 2000 <= assoc < 3000:
+        return "reaction"
+    if assoc:
+        return None                                   # a reaction taken back, ...
+    if row["is_audio_message"]:
+        return "voice"
+    if row["attachment"]:
+        mime, _, sticker = row["attachment"].partition("|")
+        if sticker == "1":
+            return "sticker"
+        return ("photo" if mime.startswith("image/") else "video" if mime.startswith("video/")
+                else "voice" if mime.startswith("audio/") else "file")
+    bundle = row["balloon_bundle_id"] or ""
+    if "URLBalloonProvider" in bundle:
+        return "link"
+    if bundle:
+        return "app"                                  # games, payments, Fitness, ...
+    return "text"
+
+
+def sync_patterns(conn, settings: Settings, today: date | None = None,
+                  days: int | None = None) -> int:
+    """Recompute each contact's conversation patterns over the last `days` days (see
+    patterns.py). Returns how many contacts have any."""
+    import json
+
+    from . import patterns
+    from .manage import all_handles
+    today = today or date.today()
+    days = days or patterns.PATTERN_DAYS
+    first = today - timedelta(days=days - 1)
+    src = _open(settings)
+    try:
+        src.row_factory = sqlite3.Row
+        newest = src.execute("SELECT MAX(date) FROM message").fetchone()[0] or 0
+        since = _to_apple(datetime(first.year, first.month, first.day, tzinfo=timezone.utc)
+                          - timedelta(days=1), newest > 1e12)
+        rows = src.execute(_pattern_sql(src), (since,)).fetchall()
+    finally:
+        src.close()
+
+    people: dict[str, list] = {}     # normalized handle -> [(unix, from_me, kind)]
+    groups: dict[str, list] = {}     # chat key -> [...]
+    for r in rows:
+        kind = message_kind(r)
+        if kind is None:
+            continue
+        when = _from_apple(r["date"]).timestamp()
+        if datetime.fromtimestamp(when).date() < first:
+            continue
+        ident = r["identifier"]
+        bucket = (people.setdefault(normalize_handle(ident), []) if ident and not ident.startswith("chat")
+                  else groups.setdefault(chat_key(r["guid"] or ident), []))
+        bucket.append((when, bool(r["from_me"]), kind))
+
+    handles = all_handles(conn)
+    found = 0
+    conn.execute("DELETE FROM contact_patterns")
+    for contact in conn.execute("SELECT id, kind, handle FROM contacts"):
+        if contact["kind"] == "group":
+            msgs = groups.get(chat_key(contact["handle"]), [])
+        else:
+            msgs = [m for key in {normalize_handle(h) for h in handles.get(contact["id"], [contact["handle"]])}
+                    for m in people.get(key, [])]
+        if not msgs:
+            continue
+        msgs.sort(key=lambda m: m[0])
+        data = patterns.compute(msgs, group=contact["kind"] == "group")
+        conn.execute("INSERT INTO contact_patterns (contact_id, since, data) VALUES (?, ?, ?)",
+                     (contact["id"], first.isoformat(), json.dumps(data)))
+        found += 1
+    conn.commit()
+    return found
+
+
 # ---------- verify sends ----------
 
 def _matches(kind: str, handle: str, guid: str, chat_identifier: str) -> bool:

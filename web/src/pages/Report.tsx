@@ -137,7 +137,7 @@ export default function Report() {
             <table className="data-table">
               <thead>
                 <tr><th>Name</th><th>Tags</th><th className="num">Sent</th><th className="num">Received</th>
-                  <th className="num">Months</th><th>Trend</th><th>Usually</th><th>Last in touch</th></tr>
+                  <th className="num">Months</th><th>Trend</th><th>Usually</th><th className="num" title="Share of conversations you started (last year)">You start</th><th>Last in touch</th></tr>
               </thead>
               <tbody>
                 {people.map((p) => (
@@ -149,6 +149,7 @@ export default function Report() {
                     <td className="num">{p.active_months}/{data.months.length}</td>
                     <td><Sparkline values={p.trend} months={data.months} /></td>
                     <td className="muted" title={p.rhythm}>{every(p.usual_gap)}</td>
+                    <td className="num muted">{p.you_start === null ? '–' : `${p.you_start}%`}</td>
                     <td title={p.last_contact ?? undefined}>
                       <span className="muted">{ago(p.days_since)}</span>
                       {p.slipping && <span className="badge warn" title={p.rhythm}>slipping</span>}

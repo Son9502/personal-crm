@@ -135,6 +135,8 @@ crm report --by-tag          # per tag: in touch, last 30 days, who you weren't 
 crm report --sort most       # or least / name; the default is longest silence first
 crm contact list --sort frequent   # most messages in the last 3 months first
 crm contact list --days 30          # most in touch over the last 30 days (or --months 12)
+crm patterns 4               # who starts, reply speed, when you talk, kinds of messages
+crm patterns 4 --ai          # plus a plain-words summary from your local Ollama model
 crm report --slipping        # people it's been at least twice their usual gap with
 crm report --contact 4       # also says "usually every 9 days; it's been 30 days"
 crm report --contact 4       # one person, month by month
@@ -259,6 +261,10 @@ days or until `crm serve` restarts. So far it has:
   rhythm, last in touch with a **slipping** marker; summary figures; a per-tag view with
   the median gap and who's slipping. Each contact's page says their rhythm ("usually every
   9 days; it's been 30 days") above a 12-month activity chart (with a table view).
+- **Conversation patterns** on each contact's page: who starts conversations, typical
+  reply time each way, messages by hour and weekday, kinds of messages (photos, links,
+  reactions, ...), sent vs received, a plain summary, and **Describe with Ollama** when a
+  local model is set up. Report has a **You start** column.
 - **Import contacts:** Contacts → Import from Contacts (.vcf): choose an exported vCard
   file, narrow it (name, birthday, messaged recently), untick anyone, add tags, import.
 

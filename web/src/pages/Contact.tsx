@@ -6,6 +6,7 @@ import Composer from '../components/Composer.tsx'
 import DraftCard from '../components/DraftCard.tsx'
 import MessagesSection from '../components/MessagesSection.tsx'
 import Occasions from '../components/Occasions.tsx'
+import PatternsSection from '../components/PatternsSection.tsx'
 import { enc, splitTags } from '../format.ts'
 import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm } from '../types.ts'
 import { useAction } from '../useAction.ts'
@@ -132,6 +133,8 @@ export default function Contact() {
               </>
             )}
         </section>
+
+        <PatternsSection contactId={id} firstName={contact.nickname ?? contact.name.split(' ')[0]} />
 
         <Occasions contactId={id} occasions={contact.occasions} onChanged={changed} />
 
