@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { ApiError, get } from '../api.ts'
 import { useSendStatus } from '../status.ts'
 import type { PatternsResponse } from '../types.ts'
@@ -123,9 +123,23 @@ export default function PatternsSection({ contactId, firstName }: { contactId: n
               <tr><td>Sent / received</td><td className="num">{p.sent} / {p.received}</td></tr>
             </tbody>
           </table>
-          <table className="data-table small">
-            <thead><tr><th>Hour</th>{HOURS.map((h) => <th key={h} className="num">{h}</th>)}</tr></thead>
-            <tbody><tr><td>Messages</td>{p.hours.map((v, i) => <td key={HOURS[i]} className="num">{v}</td>)}</tr></tbody>
+          {/* Two halves of the day, one under the other, so all 24 hours fit the page width. */}
+          <table className="data-table small hours-table">
+            <caption className="muted small">Messages by hour</caption>
+            <tbody>
+              {[0, 12].map((start) => (
+                <Fragment key={start}>
+                  <tr className={start ? 'half-start' : undefined}>
+                    <th scope="row">Hour</th>
+                    {HOURS.slice(start, start + 12).map((h) => <th key={h} scope="col" className="num">{h}</th>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Messages</th>
+                    {p.hours.slice(start, start + 12).map((v, i) => <td key={HOURS[start + i]} className="num">{v}</td>)}
+                  </tr>
+                </Fragment>
+              ))}
+            </tbody>
           </table>
           <table className="data-table small">
             <thead><tr><th>Day</th>{WEEKDAYS.map((d) => <th key={d} className="num">{d}</th>)}</tr></thead>

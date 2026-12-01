@@ -240,3 +240,7 @@ details.card ul { margin: 0.5rem 0; padding-left: 1.2rem; }
 .mini-cols .s1 { fill: var(--series-1); }
 .mini-labels { display: flex; font-size: 0.7rem; color: var(--muted); }
 .mini-labels span { text-align: left; white-space: nowrap; overflow: visible; }
+.hours-table caption { text-align: left; padding-bottom: 0.25rem; }
+.hours-table th[scope="row"] { color: var(--muted); font-weight: 500; text-align: left; }
+.hours-table th[scope="col"] { font-weight: 500; }
+.hours-table tr.half-start th, .hours-table tr.half-start td { border-top: 2px solid var(--line); }
