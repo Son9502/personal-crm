@@ -229,6 +229,25 @@ cd ..
 crm serve          # restart it if it was already running
 ```
 
+Or let `make` run those steps and keep the server in the background, from the repo folder:
+
+```bash
+make up        # sync from Messages, build the web app, start crm serve in the background
+make down      # stop it
+make restart   # down, then up: after pulling changes
+make status    # is it running, and where
+make logs      # the last lines of its log (~/.personal-crm/serve.log, owner-only)
+```
+
+How it behaves:
+- **Messages sync:** `make up` skips it with a note if the terminal has no Full Disk Access.
+  The web app still starts, with the counts from the last sync.
+- **Already running:** `make up` says so instead of starting a second copy. If another
+  program holds port 8765, it refuses to start.
+- **What `make down` stops:** only `crm serve`, including one you started by hand. It
+  never touches the database, the Keychain or the daily job.
+- **The log:** it starts fresh on every `make up`.
+
 Open http://127.0.0.1:8765/app/, paste `crm api-token` once, and you stay logged in for 7
 days or until `crm serve` restarts. So far it has:
 
