@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (435 tests)
+### What they cover (436 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -90,6 +90,7 @@ These depend on the real Mac and are covered by the manual tests below:
 | M13 | Web app: holidays, tags and written messages | No |
 | M14 | Activity history, reports and finding chats | No |
 | M15 | Usual rhythm and importing contacts | No |
+| M16 | Daily job on its own Python, private log | Digest to you |
 
 ### M1. Setup and encryption
 
@@ -501,6 +502,20 @@ one you don't), File → Export → Export vCard, save as `~/Desktop/test.vcf`.
 | 15.15 | Add someone you text often: `crm contact add "Test Person" <their number>` (or import them) | `Added #…`; no note (or a note saying Messages history couldn't be read). `crm report --contact <id>` shows their months right away, not zeros | |
 | 15.16 | If a friend also iMessages from an email: `crm contact edit <id> --also <their email>`, then `crm report --contact <id>` | The counts go up to include the email conversation; the contact list shows `+1` after their number | |
 | 15.17 | Web: their page → Edit → Other numbers / emails; Report | The other handles show under their name; Report has no "added since the last sync" note after a sync. Remove Test Person afterwards | |
+
+### M16. Daily job on its own Python, private log
+
+About 10 minutes. Sends nothing new unless something is due (the job runs as usual).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 16.1 | `ops/install-daily.sh` | `Installed …`, then the job's Python path (`~/.personal-crm/runtime/bin/python`) and the shared one to remove | |
+| 16.2 | System Settings → Privacy & Security → Full Disk Access: **+**, Cmd+Shift+G, paste the job's path, Open; switch it on | It's listed and on | |
+| 16.3 | In the same list, find the older entry (`python3.12`, from the shared uv Python) and remove it (select, **−**) | Gone. (Keep Terminal or VS Code if you run `crm sync-stats` from them) | |
+| 16.4 | `launchctl kickstart gui/$(id -u)/com.personal-crm.daily`, wait a few seconds, then `tail -20 ~/.personal-crm/daily.log` | A new `=== run-daily …` header and **no** `chat.db sync/verify skipped` line | |
+| 16.5 | `ls -l ~/.personal-crm/daily.log` | `-rw-------` (owner only) | |
+| 16.6 | `grep -c "=== run-daily" ~/.personal-crm/daily.log` | 30 or fewer, once it's been running a while | |
+| 16.7 | `crm report --months 1` | Recent activity counted (the job's sync worked) | |
 
 ---
 

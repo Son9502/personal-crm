@@ -60,3 +60,25 @@ def test_paused_run_says_so_and_texts_nothing(env, capsys):
 def test_nothing_new_prints_no_digest(env, capsys):
     cli.main(["--today", "2027-06-02", "run-daily"])
     assert "New drafts" not in capsys.readouterr().out
+
+
+# ---------- the daily log stays short and private ----------
+
+def test_trim_log_keeps_the_last_runs_and_is_owner_only(tmp_path):
+    import os
+    import stat
+
+    from crm import cli
+    log = tmp_path / "daily.log"
+    runs = [f"=== run-daily 2026-11-{d:02d} 09:05 (live) ===\nNew drafts: #{d} Hi Sam\nSent 1\n"
+            for d in range(1, 31)]
+    log.write_text("chat.db sync/verify skipped: no access\n" + "".join(runs))
+    os.chmod(log, 0o644)
+    cli.trim_log(log, keep_runs=3)
+    text = log.read_text()
+    assert text.startswith("=== run-daily 2026-11-28")
+    assert text.count("=== run-daily") == 3 and "2026-11-27" not in text
+    assert stat.S_IMODE(os.stat(log).st_mode) == 0o600
+    cli.trim_log(log, keep_runs=3)          # nothing more to trim
+    assert log.read_text() == text
+    cli.trim_log(tmp_path / "missing.log")  # no log yet: fine

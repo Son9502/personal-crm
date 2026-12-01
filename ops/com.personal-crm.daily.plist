@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Runs `crm run-daily` every morning at 9:05 (once on wake if the Mac was asleep).
-     Template: install it with ops/install-daily.sh, which fills in your paths.
+<!-- Runs `crm run-daily` every morning at 9:05 (once on wake if the Mac was asleep),
+     with the job's own Python (~/.personal-crm/runtime), which is what gets Full Disk
+     Access. Template: install it with ops/install-daily.sh, which fills in your paths
+     and creates that Python.
      Logs: ~/.personal-crm/daily.log -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -9,7 +11,9 @@
     <string>com.personal-crm.daily</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/YOU/code/personal-crm/.venv/bin/crm</string>
+        <string>/Users/YOU/.personal-crm/runtime/bin/python</string>
+        <string>-m</string>
+        <string>crm.cli</string>
         <string>run-daily</string>
     </array>
     <key>WorkingDirectory</key>

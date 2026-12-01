@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import os
+import re
 import shutil
 import sys
 import textwrap
@@ -1296,7 +1298,32 @@ def _report(args, conn, today) -> int:
     return 0
 
 
+LOG_RUNS_KEPT = 30
+_RUN_HEADER = "=== run-daily "
+
+
+def trim_log(path: Path, keep_runs: int = LOG_RUNS_KEPT) -> None:
+    """Keep only the last `keep_runs` runs in the daily log and make it owner-only: it
+    holds names and message text. Trimmed in place, so launchd's open handle (which
+    appends) keeps working."""
+    if not path.exists():
+        return
+    os.chmod(path, 0o600)
+    with open(path, "r+", encoding="utf-8", errors="replace") as f:
+        text = f.read()
+        starts = [m.start() for m in re.finditer(rf"(?m)^{re.escape(_RUN_HEADER)}", text)]
+        if len(starts) <= keep_runs:
+            return
+        f.seek(0)
+        f.write(text[starts[-keep_runs]:])
+        f.truncate()
+
+
 def _run_daily(conn, settings, today) -> int:
+    try:
+        trim_log(settings.home / "daily.log")
+    except OSError as exc:
+        print(f"couldn't tidy daily.log: {exc}", file=sys.stderr)
     # Each run starts with a dated line so ~/.personal-crm/daily.log shows when it ran.
     mode = "dry run" if settings.dry_run else "live"
     paused = ", paused" if settings.paused else ""

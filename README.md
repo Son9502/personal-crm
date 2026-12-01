@@ -150,9 +150,13 @@ ops/install-daily.sh                 # fills in your paths and loads the launchd
 ops/install-daily.sh --uninstall     # stops and removes it
 ```
 
-Then give the Python it prints **Full Disk Access** (the job runs Python directly, not
-through Terminal, so Terminal's access doesn't count). Each run is logged with a dated
-header in `~/.personal-crm/daily.log`. A Mac asleep at 9:05 runs the job when it wakes;
+The job runs with **its own copy of Python** in `~/.personal-crm/runtime`. Give that
+copy **Full Disk Access** (the script prints its path; the job runs Python directly, not
+through Terminal, so Terminal's access doesn't count). Because macOS grants the
+permission per program file, no other Python script on this Mac gets it. Rerun the script
+after a dependency changes. Each run is logged with a dated header in
+`~/.personal-crm/daily.log`, which is owner-only and keeps the last 30 runs (it holds names
+and message text). A Mac asleep at 9:05 runs the job when it wakes;
 one that's shut down skips that day (and messages more than a day late aren't sent).
 While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go live.
 
@@ -204,6 +208,9 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
   per contact per day and per month. Message text is never read. A person's activity
   counts all their numbers and emails (`--also`), and people you add are synced straight
   away (when Messages history can be read).
+- **Full Disk Access goes to a private Python** (`~/.personal-crm/runtime`), not the shared
+  one, so other scripts can't read your files through it. The daily log is owner-only and
+  trimmed to the last 30 runs.
 - **Backups:** see below. Turn on FileVault.
 
 ## Web app
