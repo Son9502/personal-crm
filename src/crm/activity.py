@@ -125,9 +125,10 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
     Longest silence first by default (it points out drift); `sort` can also be most /
     least messages or name. No scores. `trend` is the monthly total, oldest first.
     slipping_only: just the people who are slipping, most overdue first."""
-    from . import patterns
+    from . import notes, patterns
     months = months_back(today, count)
     rhythm = rhythms(conn, today)
+    latest = notes.latest_notes(conn)
     convo = patterns.load_all(conn)
     counts = _counts(conn, months)
     by_contact = tags.tags_by_contact(conn)
@@ -152,6 +153,7 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
             "overdue_by": (rhythm.get(c["id"]) or {}).get("overdue_by"),
             "rhythm": describe_rhythm(rhythm.get(c["id"])),
             "you_start": patterns.start_share(convo.get(c["id"])),
+            "latest_note": latest.get(c["id"]),
         })
     _sort(rows, sort)
     if slipping_only:

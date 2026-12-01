@@ -8,6 +8,7 @@ import Holiday from './pages/Holiday.tsx'
 import Holidays from './pages/Holidays.tsx'
 import ImportContacts from './pages/ImportContacts.tsx'
 import Login from './pages/Login.tsx'
+import ReachOut from './pages/ReachOut.tsx'
 import Report from './pages/Report.tsx'
 import Tag from './pages/Tag.tsx'
 import Tags from './pages/Tags.tsx'
@@ -45,6 +46,7 @@ export default function App() {
         <span className="brand">personal-crm</span>
         <nav>
           <NavLink to="/drafts">Drafts</NavLink>
+          <NavLink to="/reach-out">Reach out</NavLink>
           <NavLink to="/contacts">Contacts</NavLink>
           <NavLink to="/holidays">Holidays</NavLink>
           <NavLink to="/tags">Tags</NavLink>
@@ -67,6 +69,7 @@ export default function App() {
         <Route path="/tags" element={<Tags />} />
         <Route path="/tags/:name" element={<Tag />} />
         <Route path="/report" element={<Report />} />
+        <Route path="/reach-out" element={<ReachOut />} />
         <Route path="*" element={<main className="page"><h1>Not found</h1></main>} />
       </Routes>
     </StatusContext.Provider>

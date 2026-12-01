@@ -8,11 +8,11 @@ import re
 import shutil
 import sys
 import textwrap
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import (activity, chatdb, chats, config, db, drafts, holidays, manage, messages, occasions,
-               patterns, sender, service, tags, vcard)
+from . import (activity, chatdb, chats, config, db, drafts, holidays, manage, messages, notes,
+               occasions, patterns, reminders, sender, service, tags, vcard)
 
 
 _RAW = argparse.RawDescriptionHelpFormatter
@@ -22,6 +22,7 @@ _GROUPS = [
     ("Setup", ["init", "import", "import-vcard", "export", "chats"]),
     ("People and dates", ["contact", "tag", "occasion", "holiday", "report", "patterns",
                           "stale", "sync-stats"]),
+    ("Keeping in touch", ["due", "note", "remind", "touched", "snooze"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
@@ -186,7 +187,8 @@ def build_parser() -> argparse.ArgumentParser:
                   "Pending messages go to the new handle.",
                   ["crm contact edit 4 --handle +12065550100", 'crm contact edit 4 --notes ""',
                    "crm contact edit 4 --service sms", "crm contact edit 4 --timezone Asia/Tokyo",
-                   "crm contact edit 4 --wants-personal", "crm contact edit 4 --nickname Rob"])
+                   "crm contact edit 4 --wants-personal", "crm contact edit 4 --nickname Rob",
+                   "crm contact edit 4 --every 3w", "crm contact edit 4 --every never"])
     ce.add_argument("id", type=int, help="contact id (from crm contact list)")
     ce.add_argument("--name")
     ce.add_argument("--handle")
@@ -200,6 +202,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="sms for Android; auto = use what sync-stats detected")
     ce.add_argument("--wants-personal", action=argparse.BooleanOptionalAction, default=None,
                     help="flag their holiday drafts when no personal message is written")
+    ce.add_argument("--every", metavar="INTERVAL",
+                    help="how often to reach out to them: e.g. 21d, 3w, 2m; never = no reach-out "
+                         "reminders; tags = go by their tags again")
     ce.add_argument("--timezone", metavar="ZONE",
                     help='e.g. Europe/London; "" clears it (stored only, not used for sending yet)')
     cr = _command(csub, "remove", "delete a contact",
@@ -231,10 +236,106 @@ def build_parser() -> argparse.ArgumentParser:
     tn = _command(tsub, "rename", "rename a tag", examples=['crm tag rename work coworkers'])
     tn.add_argument("tag")
     tn.add_argument("new_name")
+    tev = _command(tsub, "edit", "set how often to reach out to everyone with a tag",
+                   "Anyone with the tag shows up in crm due (and the daily digest) once it's "
+                   "been longer than this since you were in touch. With several tags, the most "
+                   "frequent wins; a person's own setting (crm contact edit --every) beats both.",
+                   ["crm tag edit close-friends --every 30d", "crm tag edit family --every 2w",
+                    "crm tag edit coworkers --every off"])
+    tev.add_argument("tag")
+    tev.add_argument("--every", required=True, metavar="INTERVAL",
+                     help="e.g. 30d, 2w, 3m (90 days), or off")
     td = _command(tsub, "delete", "delete a tag from every contact",
                   "Holidays it gave are taken back; unsent messages for them are skipped.",
                   ["crm tag delete gym"])
     td.add_argument("tag")
+
+    du = top("due", "who's due a message: past how often you want to talk, or well past your usual",
+             "Someone is due when it's been longer than their interval (crm tag edit --every, "
+             "or crm contact edit --every) or at least twice their usual gap (and a week). A "
+             "message either way, or a call or catch-up you logged with crm touched, counts as "
+             "being in touch. Snoozed people are left out. Each comes with their latest note "
+             "and who usually starts. Run crm sync-stats first if the counts look old.",
+             ["crm due", "crm due --tag close-friends", "crm due --all"])
+    du.add_argument("--tag", help="only people with this tag")
+    du.add_argument("--all", action="store_true",
+                    help="also people who aren't due yet (when they will be) and who's snoozed")
+
+    nt = top("note", "dated notes about people: what's new with them",
+             "Notes show on their page with your calls and catch-ups, newest first; the latest "
+             "one comes with their reach-out reminder, so a nudge has something to ask about. "
+             "Kept in the encrypted database.",
+             ['crm note add 4 "Started a new job at the library"', "crm note list 4"])
+    nsub = nt.add_subparsers(dest="action", metavar="<action>", required=True)
+    na = _command(nsub, "add", "add a note",
+                  examples=['crm note add 4 "Moving to Denver in March"',
+                            'crm note add 4 "Met her new dog" --on 2026-11-20'])
+    na.add_argument("id", type=int, help="contact id (from crm contact list)")
+    na.add_argument("text")
+    na.add_argument("--on", metavar="YYYY-MM-DD", help="the day it's about (default today)")
+    nl = _command(nsub, "list", "someone's notes, calls and catch-ups, newest first",
+                  examples=["crm note list 4"])
+    nl.add_argument("id", type=int, help="contact id")
+    ned = _command(nsub, "edit", "change a note's text or day",
+                   examples=['crm note edit 7 --text "Started at the library"', "crm note edit 7 --on yesterday"])
+    ned.add_argument("note_id", type=int, help="note id (from crm note list)")
+    ned.add_argument("--text")
+    ned.add_argument("--on", metavar="YYYY-MM-DD")
+    nr = _command(nsub, "remove", "delete a note, or a call or catch-up (t + its id)",
+                  examples=["crm note remove 7", "crm note remove t3"])
+    nr.add_argument("note_id", help="note id, or t<id> for a call or catch-up (from crm note list)")
+
+    rm_ = top("remind", "follow-up reminders: ask about something on a given day",
+              "Due reminders are in the daily digest and on the Reach out page until you mark "
+              "them done.",
+              ['crm remind add 4 "ask how the interview went" --in 2w', "crm remind list",
+               "crm remind done 3"])
+    rsub = rm_.add_subparsers(dest="action", metavar="<action>", required=True)
+    ra = _command(rsub, "add", "add a reminder",
+                  examples=['crm remind add 4 "ask how the interview went" --in 14d',
+                            'crm remind add 4 "wish luck for the marathon" --on 2027-04-18'])
+    ra.add_argument("id", type=int, help="contact id")
+    ra.add_argument("text")
+    when = ra.add_mutually_exclusive_group(required=True)
+    when.add_argument("--in", dest="in_", metavar="SPAN", help="from today: 3d, 2w, 1m (calendar month)")
+    when.add_argument("--on", metavar="YYYY-MM-DD", help="a day (today or later)")
+    rl = _command(rsub, "list", "open reminders, soonest first",
+                  examples=["crm remind list", "crm remind list --contact 4", "crm remind list --all"])
+    rl.add_argument("--contact", type=int, metavar="ID", help="only this person's")
+    rl.add_argument("--all", action="store_true", help="also the ones you've done")
+    rd = _command(rsub, "done", "mark reminders done (--undo to open them again)",
+                  examples=["crm remind done 3", "crm remind done 3 5", "crm remind done 3 --undo"])
+    rd.add_argument("ids", type=int, nargs="+", metavar="id")
+    rd.add_argument("--undo", action="store_true")
+    re_ = _command(rsub, "edit", "change a reminder's text or day",
+                   examples=['crm remind edit 3 --in 1w', 'crm remind edit 3 --text "ask about the move"'])
+    re_.add_argument("reminder_id", type=int)
+    re_.add_argument("--text")
+    when = re_.add_mutually_exclusive_group()
+    when.add_argument("--in", dest="in_", metavar="SPAN")
+    when.add_argument("--on", metavar="YYYY-MM-DD")
+    rr = _command(rsub, "remove", "delete a reminder", examples=["crm remind remove 3"])
+    rr.add_argument("reminder_id", type=int)
+
+    tc = top("touched", "log a call or catch-up that Messages can't see",
+             "Counts as being in touch for crm due, and shows in their notes.",
+             ["crm touched 4", "crm touched 4 --call", "crm touched 4 --in-person --on yesterday",
+              'crm touched 4 --call --note "Talked about the new job"'])
+    tc.add_argument("id", type=int, help="contact id")
+    kind = tc.add_mutually_exclusive_group()
+    kind.add_argument("--call", dest="kind", action="store_const", const="call")
+    kind.add_argument("--in-person", dest="kind", action="store_const", const="in-person")
+    tc.add_argument("--on", metavar="YYYY-MM-DD", help="the day (default today)")
+    tc.add_argument("--note", help="what it was about (optional)")
+
+    sn = top("snooze", "no reach-out reminder for someone for a while",
+             "Follow-up reminders aren't affected.",
+             ["crm snooze 4 --days 14", "crm snooze 4 --until 2027-01-10", "crm snooze 4 --off"])
+    sn.add_argument("id", type=int, help="contact id")
+    howlong = sn.add_mutually_exclusive_group(required=True)
+    howlong.add_argument("--days", type=int, metavar="N")
+    howlong.add_argument("--until", metavar="YYYY-MM-DD")
+    howlong.add_argument("--off", action="store_true", help="remind me again")
 
     occ = top("occasion", "list, add, edit or remove birthdays, anniversaries and holidays",
               "Run `crm occasion <action> --help` for each action.",
@@ -755,6 +856,8 @@ def _dispatch(args, conn, settings, today) -> int:
         return _holiday(args, conn, today)
     elif args.cmd == "tag":
         return _tag(args, conn)
+    elif args.cmd in ("due", "note", "remind", "touched", "snooze"):
+        return _keep_in_touch(args, conn, today)
     elif args.cmd == "message":
         return _message(args, conn, settings)
     elif args.cmd in ("redraft", "reroll"):
@@ -821,10 +924,15 @@ def _contact(args, conn, settings, today) -> int:
             if missing:
                 raise manage.UserError(f"{missing[0]} isn't one of their other numbers or emails")
             others = [h for h in current if manage._norm(h) not in drop] + args.also
-        manage.edit_contact(conn, args.id, name=args.name, handle=args.handle, notes=args.notes,
-                            service=args.service, timezone=args.timezone,
-                            wants_personal=args.wants_personal, nickname=args.nickname,
-                            other_handles=others)
+        every = args.every.strip().lower() if args.every is not None else None
+        fields = dict(name=args.name, handle=args.handle, notes=args.notes,
+                      service=args.service, timezone=args.timezone,
+                      wants_personal=args.wants_personal, nickname=args.nickname)
+        if any(v is not None for v in fields.values()) or others is not None or every is None:
+            manage.edit_contact(conn, args.id, **fields, other_handles=others)
+        if every is not None:
+            reminders.set_contact_every(conn, args.id, None if every in ("tags", "tag", "default")
+                                        else 0 if every in ("never", "off") else reminders.parse_every(every))
         print(f"#{args.id}: updated")
         if args.handle or args.also:
             if note := service.refresh_messages(conn, settings, today):
@@ -1066,6 +1174,103 @@ def _message(args, conn, settings) -> int:
     return 0
 
 
+def _keep_in_touch(args, conn, today) -> int:
+    if args.cmd == "due":
+        rows = reminders.due(conn, today, everyone=args.all, tag=args.tag)
+        if not rows:
+            print("Nobody's due." if not args.all else
+                  "Nobody has an interval or a usual rhythm yet: crm tag edit <tag> --every 30d")
+            return 0
+        for r in rows:
+            if r["due"]:
+                state = reminders.describe_due(r)
+            elif r["snoozed_until"]:
+                state = f"snoozed until {r['snoozed_until']}"
+            else:
+                state = f"due {reminders.when_text(r['due_in'])}" if r["due_in"] is not None else ""
+            hint = reminders.who_starts(r["you_start"])
+            extra = "".join([f"; {hint}" if hint else "",
+                             f"; {r['open_reminders']} reminder(s)" if r["open_reminders"] else ""])
+            print(f"#{r['id']:<4} {r['name']:<24} {state}{extra}")
+            if r["latest_note"]:
+                print(f"      latest note ({r['latest_note']['day']}): {r['latest_note']['body']}")
+        if any(r["due"] for r in rows):
+            print("\nSnooze: crm snooze <id> --days 7 · log a call: crm touched <id> --call")
+    elif args.cmd == "touched":
+        notes.add_touch(conn, args.id, today, args.kind or "other", args.on, args.note)
+        c = manage.get_contact(conn, args.id)
+        print(f"Logged: {notes.TOUCH_WORDS[args.kind or 'other'].lower()} with {c['name']} "
+              f"on {notes.parse_day(args.on, today)}")
+    elif args.cmd == "snooze":
+        c = manage.get_contact(conn, args.id)
+        if args.off:
+            reminders.snooze(conn, args.id, None)
+            print(f"{c['name']}: snooze off")
+        else:
+            if args.days is not None and args.days < 1:
+                raise manage.UserError("Snooze for at least 1 day")
+            until = (notes.parse_day(args.until, today) if args.until
+                     else today + timedelta(days=args.days))
+            if until <= today:
+                raise manage.UserError("Pick a day after today")
+            reminders.snooze(conn, args.id, until)
+            print(f"{c['name']}: no reach-out reminder until {until}")
+    elif args.cmd == "note":
+        if args.action == "add":
+            nid = notes.add_note(conn, args.id, args.text, today, args.on)
+            print(f"Note #{nid} added")
+        elif args.action == "list":
+            c = manage.get_contact(conn, args.id)
+            rows = notes.timeline(conn, args.id)
+            print(f"{c['name']}: {len(rows)} note(s), call(s) and catch-up(s)" if rows
+                  else f"No notes for {c['name']} yet: crm note add {args.id} \"...\"")
+            for r in rows:
+                if r["type"] == "note":
+                    print(f"  #{r['id']:<5} {r['day']}  {r['body']}")
+                else:
+                    label = notes.TOUCH_WORDS[r["kind"]]
+                    print(f"  t{r['id']:<5} {r['day']}  [{label}]" + (f" {r['body']}" if r["body"] else ""))
+        elif args.action == "edit":
+            notes.edit_note(conn, args.note_id, today, body=args.text, day=args.on)
+            print(f"Note #{args.note_id} updated")
+        elif args.action == "remove":
+            key = args.note_id.strip().lower()
+            if key.startswith("t") and key[1:].isdigit():
+                notes.remove_touch(conn, int(key[1:]))
+                print(f"Removed t{key[1:]}")
+            elif key.lstrip("#").isdigit():
+                notes.remove_note(conn, int(key.lstrip("#")))
+                print(f"Removed note #{key.lstrip('#')}")
+            else:
+                raise manage.UserError("Give a note id (7) or t and a call or catch-up id (t3)")
+    elif args.cmd == "remind":
+        if args.action == "add":
+            on = (reminders.date_in(today, args.in_) if args.in_ else notes.parse_day(args.on, today))
+            rid = reminders.add(conn, args.id, args.text, on, today)
+            print(f"Reminder {rid}: {manage.get_contact(conn, args.id)['name']}, {on} "
+                  f"({reminders.when_text((on - today).days)})")
+        elif args.action == "list":
+            rows = reminders.list_reminders(conn, today, contact_id=args.contact, include_done=args.all)
+            if not rows:
+                print("No reminders.")
+            for r in rows:
+                when = f"done {r['done_at'][:10]}" if r["done_at"] else \
+                    f"{r['due_on']} ({reminders.when_text(r['days_left'])})"
+                print(f"{r['id']:<4} {r['name']:<20} {when:<28} {r['body']}")
+        elif args.action == "done":
+            n = reminders.mark_done(conn, args.ids, undo=args.undo)
+            print(f"{'Opened' if args.undo else 'Done'}: {n} reminder(s)")
+        elif args.action == "edit":
+            on = (reminders.date_in(today, args.in_) if args.in_ else
+                  notes.parse_day(args.on, today) if args.on else None)
+            reminders.edit(conn, args.reminder_id, body=args.text, due_on=on)
+            print(f"Reminder {args.reminder_id} updated")
+        elif args.action == "remove":
+            reminders.remove(conn, args.reminder_id)
+            print(f"Reminder {args.reminder_id} removed")
+    return 0
+
+
 def _tag(args, conn) -> int:
     if args.action == "list":
         for r in tags.list_tags(conn):
@@ -1082,6 +1287,11 @@ def _tag(args, conn) -> int:
     elif args.action == "rename":
         tags.rename(conn, args.tag, args.new_name)
         print(f"Renamed {args.tag} to {args.new_name}")
+    elif args.action == "edit":
+        days = reminders.parse_every(args.every)
+        reminders.set_tag_every(conn, args.tag, days)
+        print(f"{tags.get(conn, args.tag)['name']}: reach out {reminders.describe_every(days)}"
+              if days else f"{args.tag}: no reach-out interval")
     elif args.action == "delete":
         result = tags.delete(conn, args.tag)
         extra = f"; holidays {_changes(result)}" if result["removed"] else ""
@@ -1407,21 +1617,23 @@ def _run_daily(conn, settings, today) -> int:
     new_ids = service.plan_drafts(conn, settings, today)
     report = service.send_due(conn, settings, today)
 
-    notes = list(manage.holiday_warnings(conn, today))
+    warnings = list(manage.holiday_warnings(conn, today))
     if problem := drafts.llm_problem(settings):
-        notes.append(problem)
+        warnings.append(problem)
     if report.failed or (checked and checked["failed"]):
-        notes.append("Some messages failed: run `crm outbox --status failed`.")
+        warnings.append("Some messages failed: run `crm outbox --status failed`.")
     unknown = conn.execute("SELECT COUNT(*) FROM outbox WHERE status = 'unknown'").fetchone()[0]
     if unknown:
-        notes.append(f"{unknown} message(s) may or may not have sent: check Messages, then "
+        warnings.append(f"{unknown} message(s) may or may not have sent: check Messages, then "
                      "`crm resolve <id> sent|failed` (see `crm outbox --status unknown`).")
     if report.paused:
-        notes.append(f"Sending is paused (CRM_PAUSE=1): {report.deferred} due message(s) waiting.")
+        warnings.append(f"Sending is paused (CRM_PAUSE=1): {report.deferred} due message(s) waiting.")
     elif report.deferred:
-        notes.append(f"{report.deferred} message(s) over the send cap will go out next run.")
+        warnings.append(f"{report.deferred} message(s) over the send cap will go out next run.")
 
-    message = "\n".join(filter(None, [service.digest(conn, new_ids), *notes]))
+    keep_up = reminders.digest(conn, today)
+    message = "\n".join(filter(None, [service.digest(conn, new_ids), keep_up and "\n" + keep_up
+                                       if new_ids else keep_up, *warnings]))
     if message.strip():
         print(message)
         if settings.my_handle and not settings.paused:  # remind yourself by text

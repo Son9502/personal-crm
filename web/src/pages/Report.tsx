@@ -142,7 +142,9 @@ export default function Report() {
               <tbody>
                 {people.map((p) => (
                   <tr key={p.id} className={p.total ? '' : 'quiet'}>
-                    <td><Link to={`/contacts/${p.id}`}>{p.name}</Link></td>
+                    <td><Link to={`/contacts/${p.id}`}>{p.name}</Link>
+                      {p.latest_note && <div className="muted small clip" title={`${p.latest_note.day}: ${p.latest_note.body}`}>
+                        {p.latest_note.body}</div>}</td>
                     <td>{p.tags.map((t) => <Link key={t} className="badge" to={`/tags/${enc(t)}`}>{t}</Link>)}</td>
                     <td className="num">{p.sent}</td>
                     <td className="num">{p.received}</td>

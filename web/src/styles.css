@@ -255,3 +255,14 @@ details.card ul { margin: 0.5rem 0; padding-left: 1.2rem; }
 .hours-table th[scope="row"] { color: var(--muted); font-weight: 500; text-align: left; }
 .hours-table th[scope="col"] { font-weight: 500; }
 .hours-table tr.half-start th, .hours-table tr.half-start td { border-top: 2px solid var(--line); }
+
+/* Notes, reminders, reaching out */
+.timeline { display: flex; flex-direction: column; gap: 0.5rem; }
+.timeline li { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
+.timeline li.quiet { opacity: 0.7; }
+.timeline-day { min-width: 6.5rem; font-variant-numeric: tabular-nums; }
+.timeline .grow { flex: 1; min-width: 12rem; }
+.warn-text { color: var(--note-text); font-weight: 500; }
+.due-row.quiet { opacity: 0.75; }
+.clip { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

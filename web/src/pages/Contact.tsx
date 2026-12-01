@@ -4,9 +4,12 @@ import { ApiError, del, get, patch } from '../api.ts'
 import ActivityChart from '../components/ActivityChart.tsx'
 import Composer from '../components/Composer.tsx'
 import DraftCard from '../components/DraftCard.tsx'
+import KeepInTouch from '../components/KeepInTouch.tsx'
 import MessagesSection from '../components/MessagesSection.tsx'
+import NotesSection from '../components/NotesSection.tsx'
 import Occasions from '../components/Occasions.tsx'
 import PatternsSection from '../components/PatternsSection.tsx'
+import RemindersSection from '../components/RemindersSection.tsx'
 import { enc, splitTags } from '../format.ts'
 import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm } from '../types.ts'
 import { useAction } from '../useAction.ts'
@@ -106,6 +109,12 @@ export default function Contact() {
       <div className="stack section-gap">
         <Composer contactId={id} name={contact.name}
           callName={contact.nickname ?? contact.name.split(' ')[0]} onDone={changed} />
+
+        <KeepInTouch contact={contact} onChanged={changed} />
+
+        <NotesSection contactId={id} onChanged={() => changed()} />
+
+        <RemindersSection contactId={id} />
 
         {unsent.length > 0 && (
           <section className="stack">

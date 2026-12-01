@@ -144,8 +144,24 @@ crm report --quiet           # only people you weren't in touch with at all
 crm serve                    # local API at http://127.0.0.1:8765/docs
 ```
 
-`crm run-daily` does sync -> verify -> plan -> send -> digest. If `CRM_MY_HANDLE` is set,
-the digest of new drafts gets texted to you. To run it every morning at 9:05:
+Keeping in touch: notes, follow-ups and who's due a message (also on the web app's
+**Reach out** page):
+
+```bash
+crm note add 4 "Started a new job at the library"     # a dated note (--on YYYY-MM-DD)
+crm note list 4                                       # notes, calls and catch-ups, newest first
+crm remind add 4 "ask how the interview went" --in 2w # or --on 2027-01-15
+crm remind list                                       # open reminders; crm remind done 3
+crm tag edit close-friends --every 30d                # reach out to them at least monthly
+crm contact edit 4 --every 3w                         # their own interval (never / tags)
+crm due                                               # who's due, with their latest note
+crm touched 4 --call                                  # a call counts as being in touch
+crm snooze 4 --days 14                                # not now
+```
+
+`crm run-daily` does sync -> verify -> plan -> send -> digest. The digest lists new drafts,
+reminders due and who to reach out to; if `CRM_MY_HANDLE` is set, it's texted to you
+(notes included, so they travel through Messages to your own number). To run it every morning at 9:05:
 
 ```bash
 ops/install-daily.sh                 # fills in your paths and loads the launchd job
