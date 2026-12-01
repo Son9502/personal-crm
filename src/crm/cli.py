@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import os
+import re
 import shutil
 import sys
 import textwrap
@@ -10,14 +12,14 @@ from datetime import date, datetime
 from pathlib import Path
 
 from . import (activity, chatdb, chats, config, db, drafts, holidays, manage, messages, occasions,
-               sender, service, tags)
+               sender, service, tags, vcard)
 
 
 _RAW = argparse.RawDescriptionHelpFormatter
 
 # Top-level help, grouped by task. Each command's own --help has details and examples.
 _GROUPS = [
-    ("Setup", ["init", "import", "export", "chats"]),
+    ("Setup", ["init", "import", "import-vcard", "export", "chats"]),
     ("People and dates", ["contact", "tag", "occasion", "holiday", "report", "stale",
                           "sync-stats"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
@@ -88,6 +90,32 @@ def build_parser() -> argparse.ArgumentParser:
               ["crm export", "crm export ~/Documents/crm-backup-2026-12"])
     exp.add_argument("folder", nargs="?", type=Path,
                      help="new or empty folder (default ~/.personal-crm/exports/<date-time>)")
+    iv = top("import-vcard", "import people from a vCard file (Apple / Google Contacts export)",
+             "Export from Contacts: select the people (or All Contacts), then File > Export > "
+             "Export vCard. Google Contacts: Export > vCard. Shows what it would do first: new "
+             "contacts, gaps it would fill in ones you have (birthday, anniversary, nickname; "
+             "nothing is overwritten), and cards it skips. Filters narrow it to people you "
+             "care about; --months / --since use your Messages history (needs Full Disk "
+             "Access). Asks before importing unless --yes.",
+             ["crm import-vcard ~/Desktop/Contacts.vcf",
+              "crm import-vcard Contacts.vcf --months 6",
+              "crm import-vcard Contacts.vcf --with-birthday --tag imported",
+              "crm import-vcard Contacts.vcf --name Rivera --yes",
+              "crm import-vcard Family.vcf --groups-as-tags"])
+    iv.add_argument("file", type=Path, help="the .vcf file")
+    iv.add_argument("--name", metavar="TEXT", help="only people whose name or nickname contains this")
+    iv.add_argument("--with-birthday", action="store_true", help="only people with a birthday")
+    iwhen = iv.add_mutually_exclusive_group()
+    iwhen.add_argument("--months", type=int, metavar="N",
+                       help="only people you've messaged in the last N months (1 = this month)")
+    iwhen.add_argument("--since", metavar="YYYY-MM-DD",
+                       help="only people you've messaged on or after this day")
+    iv.add_argument("--tag", action="append", default=[], metavar="TAG",
+                    help="tag everyone imported (repeat for more)")
+    iv.add_argument("--groups-as-tags", action="store_true",
+                    help="turn the cards' groups (CATEGORIES) into tags")
+    iv.add_argument("--yes", action="store_true", help="import without asking")
+
     ch = top("chats", "find your Messages group chats and their ids",
              "One chat per entry, most recently active first: its name (or who's in it, for "
              "unnamed groups), the people in it (your contacts' names where known), when it "
@@ -146,6 +174,9 @@ def build_parser() -> argparse.ArgumentParser:
     ca.add_argument("--group", action="store_true", help="the handle is a group chat")
     ca.add_argument("--notes", help="private notes (encrypted)")
     ca.add_argument("--nickname", help="what you call them; {first} in messages uses it")
+    ca.add_argument("--also", action="append", default=[], metavar="HANDLE",
+                    help="another number or email they use (repeat for more); their activity "
+                         "counts all of them, messages go to the main one")
     ca.add_argument("--service", choices=["imessage", "sms"],
                     help="how to text this person (default: detected by sync-stats, else iMessage)")
     ca.add_argument("--tag", action="append", default=[], metavar="TAG",
@@ -161,6 +192,10 @@ def build_parser() -> argparse.ArgumentParser:
     ce.add_argument("--handle")
     ce.add_argument("--notes", help='new notes; "" clears them')
     ce.add_argument("--nickname", help='what you call them, used for {first}; "" clears it')
+    ce.add_argument("--also", action="append", default=[], metavar="HANDLE",
+                    help="add another number or email they use (repeat for more)")
+    ce.add_argument("--drop", action="append", default=[], metavar="HANDLE",
+                    help="remove one of their other numbers or emails")
     ce.add_argument("--service", choices=["imessage", "sms", "auto"],
                     help="sms for Android; auto = use what sync-stats detected")
     ce.add_argument("--wants-personal", action=argparse.BooleanOptionalAction, default=None,
@@ -353,10 +388,13 @@ def build_parser() -> argparse.ArgumentParser:
              "never text; run crm sync-stats first, the daily run keeps it current). People "
              "are counted on their one-to-one conversation; group chats count for the group "
              "contact. Longest silence first by default, since it shows drift; --sort most or "
-             "least orders by messages instead. Trend: one bar per month, oldest first.",
+             "least orders by messages instead. Usually: the typical gap between days you're "
+             "in touch (from the last year; needs 4+ such days). Slipping: it's been at least "
+             "twice that, and at least a week. Trend: one bar per month, oldest first.",
              ["crm report", "crm report --months 12", "crm report --tag family",
               "crm report --sort most", "crm report --sort least --tag family",
-              "crm report --by-tag", "crm report --contact 4", "crm report --quiet"])
+              "crm report --by-tag", "crm report --contact 4", "crm report --quiet",
+              "crm report --slipping", "crm report --slipping --tag family"])
     rp.add_argument("--months", type=int, default=6, metavar="N",
                     help="how many months back, this month included (default 6; 12 for --contact)")
     rp.add_argument("--tag", help="only people with this tag")
@@ -368,6 +406,9 @@ def build_parser() -> argparse.ArgumentParser:
     view.add_argument("--contact", type=int, metavar="ID", help="one person, month by month")
     view.add_argument("--quiet", action="store_true",
                       help="only people you weren't in touch with at all in that time")
+    view.add_argument("--slipping", action="store_true",
+                      help="only people it's been at least twice their usual gap with (and at "
+                           "least a week), most overdue first")
 
     # ----- messages -----
     msg = top("message", "write holiday messages: personal, for a tag, or a pool to pick from",
@@ -620,6 +661,10 @@ def _dispatch(args, conn, settings, today) -> int:
               "not a shared folder), and delete old ones you don't need.")
     elif args.cmd == "import":
         print(f"Imported {service.import_csv(conn, args.csv)} contacts")
+        if note := service.refresh_messages(conn, settings, today):
+            print(f"Note: {note}", file=sys.stderr)
+    elif args.cmd == "import-vcard":
+        return _import_vcard(args, conn, settings, today)
     elif args.cmd == "plan":
         ids = service.plan_drafts(conn, settings, today)
         print(service.digest(conn, ids) or "No new drafts.")
@@ -688,7 +733,7 @@ def _dispatch(args, conn, settings, today) -> int:
     elif args.cmd == "run-daily":
         return _run_daily(conn, settings, today)
     elif args.cmd == "contact":
-        return _contact(args, conn, today)
+        return _contact(args, conn, settings, today)
     elif args.cmd == "occasion":
         return _occasion(args, conn, today)
     elif args.cmd == "holiday":
@@ -704,7 +749,7 @@ def _dispatch(args, conn, settings, today) -> int:
     return 0
 
 
-def _contact(args, conn, today) -> int:
+def _contact(args, conn, settings, today) -> int:
     if args.action == "list":
         if args.sort is None:  # a timeframe on its own means "most in touch over it"
             args.sort = "frequent" if (args.days or args.months) else "name"
@@ -722,6 +767,7 @@ def _contact(args, conn, today) -> int:
             if args.days and not activity.has_daily(conn):
                 print("Note: daily counts fill in at the next crm sync-stats (or morning run)",
                       file=sys.stderr)
+        extras = manage.all_handles(conn)
         for r in rows:
             if only is not None and r["id"] not in only:
                 continue
@@ -738,20 +784,36 @@ def _contact(args, conn, today) -> int:
             elif args.sort == "frequent":
                 tz += f"  {counts.get(r['id'], 0)} message(s) in {span}"
             shown = f"{r['name']} ({r['nickname']})" if r["nickname"] else r["name"]
-            print(f"#{r['id']:<4} {shown:<24} {r['kind']:<6} {r['handle']:<28} {via:<14} "
+            more = len(extras.get(r["id"], [])) - 1
+            handle = r["handle"] + (f" +{more}" if more > 0 else "")
+            print(f"#{r['id']:<4} {shown:<24} {r['kind']:<6} {handle:<28} {via:<14} "
                   f"{r['occasions']} occasion(s){tag_text}{tz}{notes}")
     elif args.action == "add":
         kind = "group" if args.group else "person"
         new_id = manage.add_contact(conn, args.name, args.handle, kind, args.notes, args.service,
-                                    args.nickname)
+                                    args.nickname, other_handles=args.also)
         given = sum(tags.tag_contacts(conn, t, [new_id])["added"] for t in args.tag)
         extra = f" Tags gave them {given} holiday(s)." if given else ""
         print(f"Added #{new_id} {args.name}.{extra} Next: crm occasion add {new_id} birthday MM-DD")
+        if note := service.refresh_messages(conn, settings, today):
+            print(f"Note: {note}", file=sys.stderr)
     elif args.action == "edit":
+        others = None
+        if args.also or args.drop:
+            drop = {manage._norm(h) for h in args.drop}
+            current = manage.extra_handles(conn, args.id)
+            missing = [h for h in args.drop if manage._norm(h) not in {manage._norm(c) for c in current}]
+            if missing:
+                raise manage.UserError(f"{missing[0]} isn't one of their other numbers or emails")
+            others = [h for h in current if manage._norm(h) not in drop] + args.also
         manage.edit_contact(conn, args.id, name=args.name, handle=args.handle, notes=args.notes,
                             service=args.service, timezone=args.timezone,
-                            wants_personal=args.wants_personal, nickname=args.nickname)
+                            wants_personal=args.wants_personal, nickname=args.nickname,
+                            other_handles=others)
         print(f"#{args.id}: updated")
+        if args.handle or args.also:
+            if note := service.refresh_messages(conn, settings, today):
+                print(f"Note: {note}", file=sys.stderr)
     elif args.action == "remove":
         c = manage.get_contact(conn, args.id)
         if not args.yes:
@@ -1084,6 +1146,74 @@ def _chats(args, settings, today) -> int:
     return 0
 
 
+def _import_vcard(args, conn, settings, today) -> int:
+    try:
+        text = args.file.expanduser().read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        raise manage.UserError(f"Can't read {args.file}: {exc.strerror}") from None
+    since = None
+    if args.since:
+        try:
+            since = date.fromisoformat(args.since)
+        except ValueError:
+            raise manage.UserError(f"Bad date {args.since!r}: use YYYY-MM-DD") from None
+    elif args.months is not None:
+        since = chats.since_months(today, args.months)
+    last_seen = None
+    if since:
+        try:
+            last_seen = chatdb.last_seen_by_handle(settings)
+        except Exception as exc:
+            raise manage.UserError(f"--months / --since need your Messages history ({exc}); "
+                                   "give Terminal Full Disk Access, or drop the filter") from None
+    plan = vcard.preview(conn, text, name=args.name, with_birthday=args.with_birthday,
+                         last_seen=last_seen, since=since)
+    rows = plan["cards"]
+    filters = [f'name contains "{args.name}"' if args.name else "",
+               "with a birthday" if args.with_birthday else "",
+               f"messaged since {since}" if since else ""]
+    which = ", ".join(f for f in filters if f)
+    print(f"{args.file.name}: {plan['total']} card(s)"
+          + (f"; {plan['shown']} match ({which})" if which else ""))
+    marks = {"new": "+", "update": "~", "same": "=", "skip": "-"}
+    for r in rows:
+        who = r["name"] + (f" (#{r['contact']['id']})" if r["contact"] else "")
+        if r["status"] == "new":
+            extra = ", ".join(filter(None, [f"birthday {r['birthday']}" if r["birthday"] else "",
+                                            f"anniversary {r['anniversary']}" if r["anniversary"] else "",
+                                            f"nickname {r['nickname']}" if r["nickname"] else ""]))
+            what = f"{r['handle']}" + (f"   {extra}" if extra else "")
+        elif r["status"] == "update":
+            what = "adds " + ", ".join(r["changes"])
+        else:
+            what = r["reason"]
+        print(f"  {marks[r['status']]} {who[:30]:<30} {what}")
+    c = plan["counts"]
+    todo = [r["index"] for r in rows if r["status"] in ("new", "update")]
+    print(f"{c['new']} new, {c['update']} to update, {c['same']} already here, {c['skip']} skipped")
+    if not todo:
+        print("Nothing to import.")
+        return 0
+    if not args.yes:
+        if not sys.stdin.isatty():
+            raise manage.UserError("Not a terminal: add --yes to import")
+        answer = input(f"Import {c['new']} new and update {c['update']}? [y/N] ")
+        if answer.strip().lower() not in ("y", "yes"):
+            print("Cancelled")
+            return 1
+    done = vcard.apply(conn, text, todo, tag_names=args.tag, groups_as_tags=args.groups_as_tags)
+    print(f"Added {len(done['added'])}, updated {len(done['updated'])}"
+          + (f", skipped {len(done['skipped'])}" if done["skipped"] else ""))
+    if done["added"] or done["updated"]:
+        if note := service.refresh_messages(conn, settings, today):
+            print(f"Note: {note}", file=sys.stderr)
+    for e in done["errors"]:
+        print(f"  ! {e}", file=sys.stderr)
+    if done["added"]:
+        print("Next: crm contact list, or crm plan to draft anything coming up")
+    return 1 if done["errors"] else 0
+
+
 _BARS = " ▁▂▃▄▅▆▇█"
 
 
@@ -1107,6 +1237,9 @@ def _report(args, conn, today) -> int:
         name = manage.get_contact(conn, args.contact)["name"]
         top = max((r["sent"] + r["received"] for r in rows), default=0) or 1
         print(f"{name}, last {months} months (sent / received)")
+        rhythm = activity.rhythms(conn, today).get(args.contact)
+        slipping = "  (slipping)" if rhythm and rhythm["slipping"] else ""
+        print(f"  {activity.describe_rhythm(rhythm).capitalize()}{slipping}")
         for r in rows:
             total = r["sent"] + r["received"]
             bar = "█" * max(1, round(total / top * 30)) if total else ""
@@ -1118,27 +1251,46 @@ def _report(args, conn, today) -> int:
             print("No tags yet: crm tag add <tag> <contact ids>")
         for t in data["tags"]:
             quiet = f"   quiet: {', '.join(t['quiet'])}" if t["quiet"] else ""
+            gap = f"every {t['median_gap']}d" if t["median_gap"] else "–"
+            slipping = f"   slipping: {', '.join(t['slipping'])}" if t["slipping"] else ""
             print(f"  {t['name']:<20} in touch {t['in_touch']}/{t['members']}   "
-                  f"last 30 days {t['reached_30d']}/{t['members']}   "
-                  f"sent {t['sent']:<5} received {t['received']:<5}{quiet}")
+                  f"last 30 days {t['reached_30d']}/{t['members']}   median gap {gap:<10} "
+                  f"sent {t['sent']:<5} received {t['received']:<5}{slipping}{quiet}")
     else:
-        data = activity.report(conn, today, args.months, args.tag, args.sort)
+        data = activity.report(conn, today, args.months, args.tag, args.sort,
+                               slipping_only=args.slipping)
         who = f"{data['tag']}, " if data["tag"] else ""
         print(f"{who}{_month_name(data['months'][0])} to {_month_name(data['months'][-1])}")
         rows = [r for r in data["people"] if not r["total"]] if args.quiet else data["people"]
-        if rows and not args.quiet:
-            print(f"  {'':<24} {'last in touch':<15} {'sent':>5} {'recv':>5}  months  trend")
+        if args.slipping and not rows:
+            print("  Nobody's slipping.")
+        if rows and not (args.quiet or args.slipping):
+            print(f"  {'':<24} {'last in touch':<15} {'usually':<12} {'sent':>5} {'recv':>5}"
+                  "  months  trend")
         for r in rows:
             if args.quiet:
                 last = r["last_contact"][:10] if r["last_contact"] else "never"
                 print(f"  #{r['id']:<4} {r['name']:<24} last in touch {last}")
+            elif args.slipping:
+                print(f"  #{r['id']:<4} {r['name']:<24} {r['rhythm']} ({r['overdue_by']} days past)")
             else:
                 ago = (f"{r['days_since']} days ago" if r["days_since"] is not None else "never")
-                print(f"  {r['name'][:24]:<24} {ago:<15} {r['sent']:>5} {r['received']:>5}  "
-                      f"{r['active_months']:>2}/{len(data['months']):<2}   {_spark(r['trend'])}")
+                usual = (("every day" if r["usual_gap"] == 1 else f"every {r['usual_gap']}d")
+                         if r["usual_gap"] else "–")
+                flag = "  slipping" if r["slipping"] else ""
+                print(f"  {r['name'][:24]:<24} {ago:<15} {usual:<12} {r['sent']:>5} "
+                      f"{r['received']:>5}  {r['active_months']:>2}/{len(data['months']):<2}   "
+                      f"{_spark(r['trend'])}{flag}")
         t = data["totals"]
-        print(f"In touch with {t['in_touch']} of {t['contacts']}"
-              + (f"; {t['quiet']} quiet (crm report --quiet)" if t["quiet"] and not args.quiet else ""))
+        if not args.slipping:
+            print(f"In touch with {t['in_touch']} of {t['contacts']}"
+                  + (f"; {t['quiet']} quiet (crm report --quiet)"
+                     if t["quiet"] and not args.quiet else "")
+                  + (f"; {t['slipping']} slipping (crm report --slipping)"
+                     if t["slipping"] and not args.quiet else ""))
+    if synced and (fresh := activity.added_since_sync(conn)):
+        print(f"Note: {fresh} contact(s) added since the last sync show no activity yet: "
+              "run crm sync-stats")
     if not synced:
         print("No Messages history synced yet: run crm sync-stats (needs Full Disk Access)")
     else:
@@ -1146,7 +1298,32 @@ def _report(args, conn, today) -> int:
     return 0
 
 
+LOG_RUNS_KEPT = 30
+_RUN_HEADER = "=== run-daily "
+
+
+def trim_log(path: Path, keep_runs: int = LOG_RUNS_KEPT) -> None:
+    """Keep only the last `keep_runs` runs in the daily log and make it owner-only: it
+    holds names and message text. Trimmed in place, so launchd's open handle (which
+    appends) keeps working."""
+    if not path.exists():
+        return
+    os.chmod(path, 0o600)
+    with open(path, "r+", encoding="utf-8", errors="replace") as f:
+        text = f.read()
+        starts = [m.start() for m in re.finditer(rf"(?m)^{re.escape(_RUN_HEADER)}", text)]
+        if len(starts) <= keep_runs:
+            return
+        f.seek(0)
+        f.write(text[starts[-keep_runs]:])
+        f.truncate()
+
+
 def _run_daily(conn, settings, today) -> int:
+    try:
+        trim_log(settings.home / "daily.log")
+    except OSError as exc:
+        print(f"couldn't tidy daily.log: {exc}", file=sys.stderr)
     # Each run starts with a dated line so ~/.personal-crm/daily.log shows when it ran.
     mode = "dry run" if settings.dry_run else "live"
     paused = ", paused" if settings.paused else ""

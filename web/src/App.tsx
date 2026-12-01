@@ -6,6 +6,7 @@ import Contacts from './pages/Contacts.tsx'
 import Drafts from './pages/Drafts.tsx'
 import Holiday from './pages/Holiday.tsx'
 import Holidays from './pages/Holidays.tsx'
+import ImportContacts from './pages/ImportContacts.tsx'
 import Login from './pages/Login.tsx'
 import Report from './pages/Report.tsx'
 import Tag from './pages/Tag.tsx'
@@ -59,6 +60,7 @@ export default function App() {
         <Route path="/" element={<Navigate to="/drafts" replace />} />
         <Route path="/drafts" element={<Drafts />} />
         <Route path="/contacts" element={<Contacts />} />
+        <Route path="/contacts/import" element={<ImportContacts />} />
         <Route path="/contacts/:id" element={<Contact />} />
         <Route path="/holidays" element={<Holidays />} />
         <Route path="/holidays/:id" element={<Holiday />} />

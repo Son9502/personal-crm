@@ -54,6 +54,63 @@ def _check_handle_free(conn, kind: str, handle: str, except_id: int | None = Non
         raise UserError(f"{handle} already belongs to {row['name']} (#{row['id']})")
 
 
+def _norm(handle: str) -> str:
+    from .chatdb import normalize_handle  # same matching as Messages history
+    return normalize_handle(handle)
+
+
+def _check_person_handle_free(conn, handle: str, except_id: int | None = None) -> None:
+    """A person's number or email may not belong to anyone else, as their main handle or
+    an extra one, in any format ("+1 (206) 555-0101" is "+12065550101")."""
+    key = _norm(handle)
+    for row in conn.execute(
+        """SELECT c.id, c.name, c.handle AS h FROM contacts c
+           WHERE c.kind = 'person' AND c.id IS NOT ?
+           UNION ALL
+           SELECT c.id, c.name, x.handle FROM contact_handles x JOIN contacts c ON c.id = x.contact_id
+           WHERE c.id IS NOT ?""",
+        (except_id, except_id),
+    ):
+        if _norm(row["h"]) == key:
+            raise UserError(f"{handle} already belongs to {row['name']} (#{row['id']})")
+
+
+def extra_handles(conn, contact_id: int) -> list[str]:
+    return [r[0] for r in conn.execute(
+        "SELECT handle FROM contact_handles WHERE contact_id = ? ORDER BY rowid", (contact_id,))]
+
+
+def all_handles(conn) -> dict[int, list[str]]:
+    """Every person's numbers and emails, main one first."""
+    out: dict[int, list[str]] = {}
+    for r in conn.execute("SELECT id, handle FROM contacts WHERE kind = 'person' ORDER BY id"):
+        out[r["id"]] = [r["handle"]]
+    for r in conn.execute("SELECT contact_id, handle FROM contact_handles ORDER BY rowid"):
+        out.setdefault(r["contact_id"], []).append(r["handle"])
+    return out
+
+
+def set_other_handles(conn, contact_id: int, handles, *, commit: bool = True) -> list[str]:
+    """Replace a person's extra numbers / emails. Blank, repeated and main-handle entries
+    are dropped; one that belongs to someone else is refused."""
+    contact = get_contact(conn, contact_id)
+    if contact["kind"] != "person":
+        raise UserError("Group chats have one id; extra numbers are for people")
+    keep, seen = [], {_norm(contact["handle"])}
+    for h in (h.strip() for h in handles):
+        if not h or _norm(h) in seen:
+            continue
+        _check_person_handle_free(conn, h, except_id=contact_id)
+        seen.add(_norm(h))
+        keep.append(h)
+    conn.execute("DELETE FROM contact_handles WHERE contact_id = ?", (contact_id,))
+    conn.executemany("INSERT INTO contact_handles (contact_id, handle) VALUES (?, ?)",
+                     [(contact_id, h) for h in keep])
+    if commit:
+        conn.commit()
+    return keep
+
+
 def _clean(text: str | None) -> str | None:
     """Collapse spaces; empty -> None."""
     return " ".join((text or "").split()) or None
@@ -80,7 +137,8 @@ def _check_timezone(name: str) -> str | None:
 
 
 def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str | None = None,
-                service: str | None = None, nickname: str | None = None) -> int:
+                service: str | None = None, nickname: str | None = None,
+                other_handles=()) -> int:
     name, handle = name.strip(), handle.strip()
     if not name or not handle:
         raise UserError("Name and handle can't be empty")
@@ -90,21 +148,31 @@ def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str |
     if service and kind == "group":
         raise UserError("Group chats don't take a service: the chat id already includes it")
     _check_handle_free(conn, kind, handle)
+    if kind == "person":
+        _check_person_handle_free(conn, handle)
     cur = conn.execute(
         "INSERT INTO contacts (name, kind, handle, notes, service, nickname) VALUES (?, ?, ?, ?, ?, ?)",
         (name, kind, handle, (notes or "").strip() or None, service, _clean(nickname)),
     )
+    if other_handles:
+        try:
+            set_other_handles(conn, cur.lastrowid, other_handles, commit=False)
+        except UserError:
+            conn.rollback()
+            raise
     conn.commit()
     return cur.lastrowid
 
 
 def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
-                 service=None, timezone=None, wants_personal=None, nickname=None) -> None:
+                 service=None, timezone=None, wants_personal=None, nickname=None,
+                 other_handles=None) -> None:
     """Change fields in place. Changing the handle keeps the same contact (and history).
 
     Pass notes="" to clear the notes, nickname="" to clear the nickname, service="auto" to go back to the detected service,
-    timezone="" to clear the time zone. Pending messages pick up a new handle or service
-    automatically, since both are looked up at send time.
+    timezone="" to clear the time zone. other_handles replaces the extra numbers / emails.
+    Pending messages pick up a new handle or service automatically, since both are looked
+    up at send time.
     """
     contact = get_contact(conn, contact_id)
     updates = {}
@@ -116,6 +184,8 @@ def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
         if not handle.strip():
             raise UserError("Handle can't be empty")
         _check_handle_free(conn, contact["kind"], handle.strip(), except_id=contact_id)
+        if contact["kind"] == "person":
+            _check_person_handle_free(conn, handle.strip(), except_id=contact_id)
         updates["handle"] = handle.strip()
     if notes is not None:
         updates["notes"] = notes.strip() or None
@@ -129,10 +199,19 @@ def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
         updates["nickname"] = _clean(nickname)
     if wants_personal is not None:
         updates["wants_personal"] = int(bool(wants_personal))
-    if not updates:
+    if not updates and other_handles is None:
         raise UserError("Nothing to change")
-    sets = ", ".join(f"{col} = ?" for col in updates)
-    conn.execute(f"UPDATE contacts SET {sets} WHERE id = ?", (*updates.values(), contact_id))
+    if updates:
+        sets = ", ".join(f"{col} = ?" for col in updates)
+        conn.execute(f"UPDATE contacts SET {sets} WHERE id = ?", (*updates.values(), contact_id))
+    if other_handles is not None or "handle" in updates:
+        # re-check the extras against the (possibly new) main handle
+        current = other_handles if other_handles is not None else extra_handles(conn, contact_id)
+        try:
+            set_other_handles(conn, contact_id, current, commit=False)
+        except UserError:
+            conn.rollback()
+            raise
     conn.commit()
 
 

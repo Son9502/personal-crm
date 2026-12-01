@@ -45,7 +45,7 @@ export default function Contacts() {
     const q = query.trim().toLowerCase()
     const rows = (contacts ?? []).filter((c) =>
       (!tag || c.tags.includes(tag)) &&
-      (!q || [c.name, c.nickname, c.handle, c.notes].some((v) => v?.toLowerCase().includes(q))))
+      (!q || [c.name, c.nickname, c.handle, c.notes, ...c.other_handles].some((v) => v?.toLowerCase().includes(q))))
     if (sort === 'recent') {
       rows.sort((a, b) => (b.last_contact ?? '').localeCompare(a.last_contact ?? ''))
     } else if (sort === 'frequent') {  // stable: ties stay alphabetical
@@ -58,9 +58,12 @@ export default function Contacts() {
     <main className="page">
       <div className="page-head">
         <h1>Contacts</h1>
-        <button className="primary" onClick={() => setAdding((v) => !v)}>
-          {adding ? 'Cancel' : 'Add contact'}
-        </button>
+        <div className="actions">
+          <Link className="button-link" to="/contacts/import">Import from Contacts (.vcf)</Link>
+          <button className="primary" onClick={() => setAdding((v) => !v)}>
+            {adding ? 'Cancel' : 'Add contact'}
+          </button>
+        </div>
       </div>
 
       {adding && <AddContact />}

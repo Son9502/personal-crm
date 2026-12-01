@@ -76,6 +76,19 @@ def _upsert_occasion(conn, contact_id, kind, label, month, day, year, holiday_id
 
 # ---------- plan ----------
 
+def refresh_messages(conn, settings: Settings, today: date) -> str | None:
+    """Re-read Messages history (last-contacted dates and activity, counts only) so people
+    just added show up in reports right away. Returns why it couldn't, or None."""
+    from . import chatdb
+    try:
+        chatdb.sync_stats(conn, settings)
+        chatdb.sync_activity(conn, settings, today)
+    except Exception as exc:  # no Full Disk Access, not on a Mac, ...
+        return (f"couldn't read your Messages history yet ({exc}); their activity shows after "
+                "crm sync-stats or the morning run")
+    return None
+
+
 def plan_drafts(conn, settings: Settings, today: date, rng=random) -> list[int]:
     """Create a draft for every occasion inside its lead window. Idempotent.
     Which text each holiday draft gets: see messages.py."""

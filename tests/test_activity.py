@@ -164,7 +164,8 @@ def test_report_totals_trend_and_order(env):
     # Longest silence first, never-in-touch at the top; not ordered by how much you talk
     assert [(p["name"], p["days_since"]) for p in data["people"]] == [
         ("Book club", None), ("Cy", None), ("Bo", 259), ("Ada Lovelace", 13)]
-    assert data["totals"] == {"contacts": 4, "in_touch": 2, "quiet": 2, "sent": 8, "received": 13}
+    assert data["totals"] == {"contacts": 4, "in_touch": 2, "quiet": 2, "slipping": 0,
+                              "sent": 8, "received": 13}
 
 
 def test_report_for_one_tag(env):
@@ -185,7 +186,8 @@ def test_tag_report(env):
     chatdb.sync_stats(conn, settings)
     by_name = {t["name"]: t for t in activity.tag_report(conn, TODAY, 3)["tags"]}
     assert by_name["family"] == {"name": "family", "members": 2, "in_touch": 1, "quiet": ["Bo"],
-                                 "reached_30d": 1, "sent": 7, "received": 8}
+                                 "reached_30d": 1, "sent": 7, "received": 8,
+                                 "median_gap": 30, "slipping": []}
     assert by_name["college"]["quiet"] == ["Cy"]
 
 
@@ -212,7 +214,7 @@ def test_cli_report_views(env, capsys, monkeypatch):
     cli.main(["--today", "2026-11-29", "report", "--months", "3"])
     out = capsys.readouterr().out
     assert "Sep 2026 to Nov 2026" in out and "In touch with 2 of 4; 2 quiet" in out
-    assert "Ada Lovelace             13 days ago         7     8   3/3    ▄▁█" in out
+    assert "Ada Lovelace             13 days ago     every 30d        7     8   3/3    ▄▁█" in out
     order = [line.split()[0] for line in out.splitlines()[2:6]]
     assert order == ["Book", "Cy", "Bo", "Ada"]  # longest silence first
 
@@ -398,3 +400,94 @@ def test_api_contacts_over_a_window(env):
     assert get(months=12)["Bo"] == 1
     assert get()["Ada Lovelace"] == 15
     assert client.get("/contacts", params={"days": 7, "months": 1}, headers=H).status_code == 400
+
+
+# ---------- usual rhythm ----------
+
+def _seed_days(conn, cid, days):
+    conn.executemany("INSERT INTO contact_activity_days VALUES (?, ?, 1, 1)",
+                     [(cid, d) for d in days])
+    conn.commit()
+
+
+def _every(start, step, n):
+    from datetime import timedelta
+    return [(date.fromisoformat(start) + timedelta(days=i * step)).isoformat() for i in range(n)]
+
+
+def test_rhythm_usual_gap_and_slipping(env):
+    settings, conn, fake = env
+    weekly = manage.add_contact(conn, "Weekly", "+12065550201")
+    daily = manage.add_contact(conn, "Daily", "+12065550202")
+    sparse = manage.add_contact(conn, "Sparse", "+12065550203")
+    _seed_days(conn, weekly, _every("2026-09-01", 7, 8))    # every 7 days, last Oct 20
+    _seed_days(conn, daily, _every("2026-11-20", 1, 5))     # every day, last Nov 24
+    _seed_days(conn, sparse, ["2026-11-01", "2026-11-20"])  # too little to call a rhythm
+    r = activity.rhythms(conn, TODAY)
+    assert r[weekly] == {"usual_gap": 7, "active_days": 8, "silence": 40, "slipping": True,
+                         "overdue_by": 33}
+    # every day, 5 days quiet: twice the gap, but under the one-week floor
+    assert (r[daily]["usual_gap"], r[daily]["silence"], r[daily]["slipping"]) == (1, 5, False)
+    assert (r[sparse]["usual_gap"], r[sparse]["slipping"]) == (None, False)
+    assert activity.describe_rhythm(r[weekly]) == "usually every 7 days; it's been 40 days"
+    assert activity.describe_rhythm(r[daily]) == "usually every day; it's been 5 days"
+    assert activity.describe_rhythm(r[sparse]).startswith("not enough history yet (2 day(s)")
+    assert activity.describe_rhythm(None) == "no messages in the last year"
+
+
+def test_rhythm_uses_the_median_so_one_long_break_doesnt_skew_it(env):
+    settings, conn, fake = env
+    cid = manage.add_contact(conn, "Mostly weekly", "+12065550204")
+    _seed_days(conn, cid, ["2026-06-01", "2026-09-01", "2026-09-08", "2026-09-15",
+                           "2026-09-22", "2026-11-25"])   # gaps 92, 7, 7, 7, 64
+    assert activity.rhythms(conn, TODAY)[cid]["usual_gap"] == 7
+
+
+def test_rhythm_ignores_days_older_than_a_year(env):
+    settings, conn, fake = env
+    cid = manage.add_contact(conn, "Old friend", "+12065550205")
+    _seed_days(conn, cid, _every("2025-01-01", 3, 20))
+    assert cid not in activity.rhythms(conn, TODAY)
+
+
+def test_report_slipping_and_tag_median(env, capsys):
+    settings, conn, fake = env
+    weekly = manage.add_contact(conn, "Weekly", "+12065550201")
+    fine = manage.add_contact(conn, "Fine", "+12065550206")
+    _seed_days(conn, weekly, _every("2026-09-01", 7, 8))
+    _seed_days(conn, fine, _every("2026-11-01", 4, 7))     # every 4 days, last Nov 25
+    tags.tag_contacts(conn, "gym", [weekly, fine])
+    data = activity.report(conn, TODAY, 3, slipping_only=True)
+    assert [(p["name"], p["overdue_by"]) for p in data["people"]] == [("Weekly", 33)]
+    assert data["totals"]["slipping"] == 1
+    gym = next(t for t in activity.tag_report(conn, TODAY, 3)["tags"] if t["name"] == "gym")
+    assert (gym["median_gap"], gym["slipping"]) == (6, ["Weekly"])  # median of 7 and 4
+
+    cli.main(["--today", "2026-11-29", "report", "--slipping"])
+    out = capsys.readouterr().out
+    assert "Weekly" in out and "usually every 7 days; it's been 40 days (33 days past)" in out
+    assert "Fine" not in out
+    cli.main(["--today", "2026-11-29", "report", "--by-tag"])
+    assert "median gap every 6d" in (out := capsys.readouterr().out) and "slipping: Weekly" in out
+    cli.main(["--today", "2026-11-29", "report", "--contact", str(weekly)])
+    assert "Usually every 7 days; it's been 40 days  (slipping)" in capsys.readouterr().out
+    cli.main(["--today", "2026-11-29", "report"])
+    assert "1 slipping (crm report --slipping)" in capsys.readouterr().out
+
+
+def test_nobody_slipping_says_so(env, capsys):
+    settings, conn, fake = env
+    cli.main(["--today", "2026-11-29", "report", "--slipping"])
+    assert "Nobody's slipping." in capsys.readouterr().out
+
+
+def test_api_rhythm(env):
+    settings, conn, fake = env
+    weekly = manage.add_contact(conn, "Weekly", "+12065550201")
+    _seed_days(conn, weekly, _every("2026-09-01", 7, 8))
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    a = client.get(f"/contacts/{weekly}/activity", params={"today": "2026-11-29"}, headers=H).json()
+    assert (a["rhythm"]["usual_gap"], a["rhythm"]["slipping"]) == (7, True)
+    assert a["rhythm"]["text"] == "usually every 7 days; it's been 40 days"
+    r = client.get("/report", params={"slipping": "true", "today": "2026-11-29"}, headers=H).json()
+    assert [p["name"] for p in r["people"]] == ["Weekly"]

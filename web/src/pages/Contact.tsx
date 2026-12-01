@@ -7,7 +7,7 @@ import DraftCard from '../components/DraftCard.tsx'
 import MessagesSection from '../components/MessagesSection.tsx'
 import Occasions from '../components/Occasions.tsx'
 import { enc, splitTags } from '../format.ts'
-import type { ActivityMonth, ContactDetail, OutboxItem } from '../types.ts'
+import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm } from '../types.ts'
 import { useAction } from '../useAction.ts'
 
 const UNSENT = ['draft', 'approved', 'failed', 'unknown']
@@ -21,7 +21,7 @@ export default function Contact() {
   const navigate = useNavigate()
   const [contact, setContact] = useState<ContactDetail | null>(null)
   const [outbox, setOutbox] = useState<OutboxItem[]>([])
-  const [act, setAct] = useState<{ months: ActivityMonth[]; last_synced: string | null } | null>(null)
+  const [act, setAct] = useState<{ months: ActivityMonth[]; last_synced: string | null; rhythm: Rhythm } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -31,7 +31,7 @@ export default function Contact() {
     try {
       const [c, all, a] = await Promise.all([
         get<ContactDetail>(`/contacts/${id}`), get<OutboxItem[]>('/outbox'),
-        get<{ months: ActivityMonth[]; last_synced: string | null }>(`/contacts/${id}/activity?months=12`)])
+        get<{ months: ActivityMonth[]; last_synced: string | null; rhythm: Rhythm }>(`/contacts/${id}/activity?months=12`)])
       setContact(c)
       setAct(a)
       setOutbox(all.filter((x) => x.contact_id === id))
@@ -74,6 +74,7 @@ export default function Contact() {
           <p className="muted">
             {contact.nickname && <>“{contact.nickname}” · </>}
             {contact.kind === 'group' ? 'Group chat' : contact.handle}
+            {contact.other_handles.length > 0 && <> (also {contact.other_handles.join(', ')})</>}
             {service && <> · {service}</>}
             {contact.timezone && <> · {contact.timezone}</>}
           </p>
@@ -121,7 +122,15 @@ export default function Contact() {
             ) : act.months.every((m) => !m.sent && !m.received) ? (
               <p className="muted">No messages with {contact.name} in the last 12 months
                 {contact.kind === 'person' ? ' (one-to-one; group chats count for the group)' : ''}.</p>
-            ) : <ActivityChart months={act.months} name={contact.name} />}
+            ) : (
+              <>
+                <p className={act.rhythm.slipping ? 'note' : 'muted'}>
+                  {act.rhythm.text.charAt(0).toUpperCase() + act.rhythm.text.slice(1)}.
+                  {act.rhythm.slipping && ' That\u2019s well past your usual: maybe reach out?'}
+                </p>
+                <ActivityChart months={act.months} name={contact.name} />
+              </>
+            )}
         </section>
 
         <Occasions contactId={id} occasions={contact.occasions} onChanged={changed} />
@@ -155,6 +164,7 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
   const [service, setService] = useState(contact.service ?? 'auto')
   const [timezone, setTimezone] = useState(contact.timezone ?? '')
   const [tags, setTags] = useState(contact.tags.join(', '))
+  const [others, setOthers] = useState(contact.other_handles.join(', '))
   const [wantsPersonal, setWantsPersonal] = useState(Boolean(contact.wants_personal))
   const [notes, setNotes] = useState(contact.notes ?? '')
 
@@ -170,6 +180,8 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
     if (notes !== (contact.notes ?? '')) changes.notes = notes
     const newTags = splitTags(tags)
     if (newTags.join('\n') !== contact.tags.join('\n')) changes.tags = newTags
+    const newOthers = splitTags(others)
+    if (newOthers.join('\n') !== contact.other_handles.join('\n')) changes.other_handles = newOthers
     if (Object.keys(changes).length === 0) { onSaved(); return }
     if (await run(() => patch(`/contacts/${contact.id}`, changes))) onSaved()
   }
@@ -207,6 +219,13 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
             placeholder="America/New_York" />
         </div>
       </div>
+      {contact.kind === 'person' && (
+        <div className="field">
+          <label htmlFor="ed-others">Other numbers / emails they use (comma-separated; their activity counts all of them)</label>
+          <input id="ed-others" value={others} onChange={(e) => setOthers(e.target.value)}
+            placeholder="sam@icloud.com, +1 206 555 0199" />
+        </div>
+      )}
       <div className="field">
         <label htmlFor="ed-tags">Tags (comma-separated)</label>
         <input id="ed-tags" value={tags} onChange={(e) => setTags(e.target.value)} />

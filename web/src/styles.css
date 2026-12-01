@@ -220,3 +220,12 @@ a.badge { text-decoration: none; }
 .chat-option.picked { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .chat-name { font-weight: 550; }
 .chat-members { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.badge.warn { background: var(--note-bg); color: var(--note-text); border-color: transparent;
+  margin-left: 0.4rem; }
+
+a.button-link { border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.8rem;
+  text-decoration: none; color: var(--text); background: var(--surface); }
+a.button-link:hover { border-color: var(--muted); }
+details.card summary { cursor: pointer; }
+details.card ul { margin: 0.5rem 0; padding-left: 1.2rem; }

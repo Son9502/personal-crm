@@ -126,11 +126,17 @@ def sync_stats(conn, settings: Settings) -> int:
         if (last_any or 0) > entry["service_at"]:  # the most recently used service wins
             entry["service"], entry["service_at"] = _service_name(service), last_any or 0
 
+    from .manage import all_handles
     updated = 0
-    for contact in conn.execute("SELECT id, handle FROM contacts WHERE kind = 'person'"):
-        hit = merged.get(normalize_handle(contact["handle"]))
-        if not hit:
+    for contact_id, handles in all_handles(conn).items():
+        hits = [merged[k] for k in {normalize_handle(h) for h in handles} if k in merged]
+        if not hits:
             continue
+        hit = {  # every number and email they use, combined
+            "sent": max(filter(None, (h["sent"] for h in hits)), default=None),
+            "received": max(filter(None, (h["received"] for h in hits)), default=None),
+            "service": max(hits, key=lambda h: h["service_at"])["service"],
+        }
         conn.execute(
             """INSERT INTO contact_stats (contact_id, last_sent_at, last_received_at, service, synced_at)
                VALUES (?, ?, ?, ?, datetime('now'))
@@ -139,12 +145,28 @@ def sync_stats(conn, settings: Settings) -> int:
                  last_received_at = excluded.last_received_at,
                  service = excluded.service,
                  synced_at = excluded.synced_at""",
-            (contact["id"], apple_time_to_iso(hit["sent"]), apple_time_to_iso(hit["received"]),
+            (contact_id, apple_time_to_iso(hit["sent"]), apple_time_to_iso(hit["received"]),
              hit["service"]),
         )
         updated += 1
     conn.commit()
     return updated
+
+
+def last_seen_by_handle(settings: Settings) -> dict[str, str]:
+    """Normalized phone/email -> when you last messaged with them (either way), from
+    Messages' database. For filtering people to import; timestamps only."""
+    src = _open(settings)
+    try:
+        rows = src.execute(_STATS_SQL).fetchall()
+    finally:
+        src.close()
+    out: dict[str, str] = {}
+    for handle, _service, _sent, _received, last_any in rows:
+        key, when = normalize_handle(handle), apple_time_to_iso(last_any)
+        if when and when > out.get(key, ""):
+            out[key] = when
+    return out
 
 
 # ---------- monthly activity ----------
@@ -190,10 +212,19 @@ def sync_activity(conn, settings: Settings, today: date | None = None,
         counts[0] += sent or 0
         counts[1] += received or 0
 
+    from .manage import all_handles
+    extra = all_handles(conn)
     active = 0
     for contact in conn.execute("SELECT id, kind, handle FROM contacts"):
-        days = (groups.get(chat_key(contact["handle"])) if contact["kind"] == "group"
-                else people.get(normalize_handle(contact["handle"]))) or {}
+        if contact["kind"] == "group":
+            days = groups.get(chat_key(contact["handle"])) or {}
+        else:  # every number and email they use, added up
+            days = {}
+            for key in {normalize_handle(h) for h in extra.get(contact["id"], [contact["handle"]])}:
+                for day, (s_, r_) in people.get(key, {}).items():
+                    d = days.setdefault(day, [0, 0])
+                    d[0] += s_
+                    d[1] += r_
         by_month: dict[str, list[int]] = {}
         for day, (s, r) in days.items():
             m = by_month.setdefault(day[:7], [0, 0])

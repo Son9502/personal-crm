@@ -32,7 +32,7 @@ skipped where it isn't installed, such as in CI.
 3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
 `gh run list` shows them in the terminal.
 
-### What they cover (394 tests)
+### What they cover (436 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -49,7 +49,9 @@ skipped where it isn't installed, such as in CI.
 | API for the web app (v2) | `test_api_v2.py` | 11 | Every new route needs the token; **add a contact with tags, nickname and wants-personal, and the tags' holidays arrive**; a bad tag name adds nobody; duplicate handle 400; edit fields and **replace the whole tag list**, empty edit 400; unknown contact 404 on every route; **removing a contact needs `confirm=true`**; occasions add (birthday with year, holiday by name), list with real `next` dates, edit (holiday date refused), delete; mixed fields refused; **removing a tag-given occasion excludes the person**; `POST /plan` drafts once and the contact page shows the draft. |
 | Web app | `test_web.py` | 18 | **Login sets a random HttpOnly, SameSite=Strict cookie (never the token itself)**; wrong token sets nothing; cookie works like the token; a wrong header isn't rescued by the cookie; made-up, logged-out and expired sessions refused; **sessions don't survive a restart**; login from another site rejected; `/` goes to `/app/`; app pages get `index.html` with CSP, `nosniff`, `no-store`; built files served; **files outside the build never served**; app loads without a token but data doesn't; unbuilt app says how to build; app routes stay out of `/docs`; outbox has contact id, filled-in notes and tag choices (none once skipped); unskip and resolve only from the right states. |
 | One-off messages and Send now | `test_one_off.py` | 19 | `write` makes a draft with no occasion (label, source personal, trimmed text); later date and custom label; empty text, past date and unknown contact refused; can't be redrafted but can be edited; `plan` leaves them alone; the daily send sends them; export shows the label. **Send now**: sends one; **never twice** (and the daily run then sends nothing); needs approval; **respects pause**; dry run only prints and stays approved; won't send early or more than a day late; failure and timeout recorded (timeout stays unknown); **claims the message before sending, so a second sender finds nothing**. API write/send/status; CLI `write` and `send-now`. |
-| Activity and reports | `test_activity.py` | 39 | Against a fake chat.db: daily and monthly sent/received per contact (months are the days summed); **group contacts match either chat id style** (`any;+;chat…` or `iMessage;+;chat…`, for activity and send checks); **group chats count for the group, never the person**; a person's SMS and iMessage chats merge; non-contacts ignored; only the sync window is refilled (older months kept) and re-syncing doesn't double; **the query never selects message text**; removing a contact removes their activity. Months across a year boundary; report totals and trend, **longest silence first by default; sort by most / least messages or name**, unknown sort refused, one tag, unknown tag; tag report (in touch, last 30 days, quiet); quiet months filled with zeros; CLI views; `contact list --sort frequent` and **`--days` / `--months` timeframes** (a timeframe alone sorts by frequency, an explicit sort wins, both together refused, a note until daily counts are synced); window totals at day boundaries; API endpoints need the token, `/report?sort=`, `/contacts?days=|months=` carries `recent_messages` for that timeframe. **Ollama stays on this Mac**: cloud models and remote URLs refused unless allowed, and a refused model is never called. |
+| Activity and reports | `test_activity.py` | 45 | Against a fake chat.db: daily and monthly sent/received per contact (months are the days summed); **group contacts match either chat id style** (`any;+;chat…` or `iMessage;+;chat…`, for activity and send checks); **group chats count for the group, never the person**; a person's SMS and iMessage chats merge; non-contacts ignored; only the sync window is refilled (older months kept) and re-syncing doesn't double; **the query never selects message text**; removing a contact removes their activity. Months across a year boundary; report totals and trend, **longest silence first by default; sort by most / least messages or name**, unknown sort refused, one tag, unknown tag; tag report (in touch, last 30 days, quiet); quiet months filled with zeros; CLI views; `contact list --sort frequent` and **`--days` / `--months` timeframes** (a timeframe alone sorts by frequency, an explicit sort wins, both together refused, a note until daily counts are synced); window totals at day boundaries; **usual rhythm**: median gap (one long break doesn't skew it), not enough history under 4 days, older than a year ignored, **slipping at twice the gap but never under a week**, `--slipping` most overdue first, tag median gap and slipping, the rhythm sentence, API; API endpoints need the token, `/report?sort=`, `/contacts?days=|months=` carries `recent_messages` for that timeframe. **Ollama stays on this Mac**: cloud models and remote URLs refused unless allowed, and a refused model is never called. |
+| Importing from vCard | `test_vcard.py` | 23 | **Apple export** (folded lines, item groups, anniversary as `X-ABDATE`, birthday without a year as 1604, company cards, photos), Google / vCard 4.0 and old vCard 2.1 quoted-printable; date and phone formats; preview marks new / fills gaps / already here / skipped (company, no number, duplicate in the file), matched on any number or email; filters by name, birthday and **last messaged**; not a vCard refused; **import only fills gaps, never overwrites**, never imports notes, tags and groups-as-tags, only the chosen cards, repeatable; a bad tag stops before anything is added; CLI preview, confirm and `--yes`; API needs the token. |
+| More numbers per person, syncing new people | `test_handles.py` | 11 | Extra numbers / emails per person: blank and main dropped, promoted to main, **one person per number or email in any format** (nothing half-added), none for groups; **activity and last contact count every handle** (a friend who iMessages from their email); adding someone (CLI, API, vCard import) **syncs their Messages history right away**, or says why it couldn't; the report **warns about contacts added since the last sync**; `--also` / `--drop`; imports keep every handle and match on them; tests never read this Mac's real Messages history (shared `conftest.py`). |
 | Finding chats | `test_chats.py` | 29 | Messages faked, fake chat.db: group chats most recent first, with members as contact names, the id sending uses, last activity, and the contact a chat already is (matched although the id prefix differs); one-to-one only with `--all`; **filter by chat name, member name, number or id, any case**; **filter by phone numbers or emails in any format (chats with all of them)**, one-to-one included with `--all`, blank refused; **filter by timeframe** (`--months` counts this month as 1, `--since`), not possible without Full Disk Access (says so), filters combine; without Automation permission the database's ids are used, with a note; without Full Disk Access it still lists from Messages; **never selects message text**; CLI output; API needs the token. |
 | Daily run | `test_run_daily.py` | 4 | Each run starts with a dated header (dry run / live, paused); **a missing or unreadable chat.db is skipped, not fatal** (e.g. no Full Disk Access); the digest is texted to `CRM_MY_HANDLE`; paused runs text nothing; no digest when there's nothing new. |
 | Contacts and occasions | `test_manage.py` | 26 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive; **nicknames** fill `{first}` (two-word nicknames, groups too), clear with `""`, CSV column (blank clears, missing keeps). |
@@ -87,6 +89,8 @@ These depend on the real Mac and are covered by the manual tests below:
 | M12 | Web app: contacts and one-off messages | **Yes, to you** |
 | M13 | Web app: holidays, tags and written messages | No |
 | M14 | Activity history, reports and finding chats | No |
+| M15 | Usual rhythm and importing contacts | No |
+| M16 | Daily job on its own Python, private log | Digest to you |
 
 ### M1. Setup and encryption
 
@@ -471,6 +475,47 @@ Messages history (counts only). Run `crm init` first (migration 0009 makes a bac
 | 14.22 | `crm init` (migration 0010 makes a backup), `crm sync-stats`, then `crm contact list --days 7` | Most messages in the last 7 days first, each line ending `N message(s) in the last 7 days` | |
 | 14.23 | `crm contact list --days 30`, then `--months 12` | The order changes with the timeframe; someone you texted a lot this week but not before moves down over 12 months | |
 | 14.24 | Web: Contacts → Sort: Most in touch → **Over**: Last 7 days, then Last 30 days, then Last 12 months | The counts and order change; each row says `in the last 7 days` / `30 days` / `12 months` | |
+
+### M15. Usual rhythm and importing contacts
+
+About 15 minutes, nothing is sent. Run `crm sync-stats` first, rebuild the app
+(`cd web && npm run build && cd ..`) and restart `crm serve`. For import, export a few
+contacts from Contacts: select 3 to 5 people (include one you already have in the CRM and
+one you don't), File → Export → Export vCard, save as `~/Desktop/test.vcf`.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 15.1 | `crm report` | A `usually` column (`every 3d`, `every day`, or `–` without enough history) and `slipping` after anyone it's been at least twice their gap with | |
+| 15.2 | `crm report --contact <someone you text often>` | A line like `Usually every 2 days; it's been 1 day` | |
+| 15.3 | `crm report --slipping` | Only people who are slipping, most overdue first, each with `(N days past)`, or `Nobody's slipping.` Does the list feel right? | |
+| 15.4 | `crm report --by-tag` | Each tag adds `median gap every Nd` and `slipping: …` | |
+| 15.5 | Web: Report | A **Usually** column, `slipping` badges, and **Only people who are slipping** narrows the table; Show → Tags has Median gap and Slipping | |
+| 15.6 | Web: a contact's page | Above the chart: `Usually every N days; it's been M days.` (highlighted, with a nudge, if slipping) | |
+| 15.7 | `crm import-vcard ~/Desktop/test.vcf`, answer `n` | Each card with `+` new, `~` adds …, `=` already here or `-` skipped (and why); `Cancelled`; nothing added | |
+| 15.8 | `crm import-vcard ~/Desktop/test.vcf --months 1` | Only the people you've messaged this month | |
+| 15.9 | Web: Contacts → **Import from Contacts (.vcf)** → choose `test.vcf` | The same preview; the person you already have says `already here` or `fills in …`; new people are ticked | |
+| 15.10 | Type part of a name; set Messaged in → The last 3 months; tick Only people with a birthday | The table narrows each time | |
+| 15.11 | Clear the filters, untick one new person, tag `crmtest15`, **Import** and confirm | `Added N, filled in M`; links to the new people; the unticked one isn't added | |
+| 15.12 | Open an imported person | Their birthday (if the card had one) under Occasions, tag `crmtest15`; nothing about the person you already had was overwritten | |
+| 15.13 | Clean up: Tags → crmtest15 → note the members, remove the ones you don't want to keep (their pages → Remove), then Delete the tag; delete `~/Desktop/test.vcf` | Test data gone | |
+| 15.14 | Delete the three test `.vcf` files in the repo folder (`reject.vcf`, `test.vcf`, `test_contacts.vcf`); `git status` | They're gone; `*.vcf` is ignored from now on | |
+| 15.15 | Add someone you text often: `crm contact add "Test Person" <their number>` (or import them) | `Added #…`; no note (or a note saying Messages history couldn't be read). `crm report --contact <id>` shows their months right away, not zeros | |
+| 15.16 | If a friend also iMessages from an email: `crm contact edit <id> --also <their email>`, then `crm report --contact <id>` | The counts go up to include the email conversation; the contact list shows `+1` after their number | |
+| 15.17 | Web: their page → Edit → Other numbers / emails; Report | The other handles show under their name; Report has no "added since the last sync" note after a sync. Remove Test Person afterwards | |
+
+### M16. Daily job on its own Python, private log
+
+About 10 minutes. Sends nothing new unless something is due (the job runs as usual).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 16.1 | `ops/install-daily.sh` | `Installed …`, then the job's Python path (`~/.personal-crm/runtime/bin/python`) and the shared one to remove | |
+| 16.2 | System Settings → Privacy & Security → Full Disk Access: **+**, Cmd+Shift+G, paste the job's path, Open; switch it on | It's listed and on | |
+| 16.3 | In the same list, find the older entry (`python3.12`, from the shared uv Python) and remove it (select, **−**) | Gone. (Keep Terminal or VS Code if you run `crm sync-stats` from them) | |
+| 16.4 | `launchctl kickstart gui/$(id -u)/com.personal-crm.daily`, wait a few seconds, then `tail -20 ~/.personal-crm/daily.log` | A new `=== run-daily …` header and **no** `chat.db sync/verify skipped` line | |
+| 16.5 | `ls -l ~/.personal-crm/daily.log` | `-rw-------` (owner only) | |
+| 16.6 | `grep -c "=== run-daily" ~/.personal-crm/daily.log` | 30 or fewer, once it's been running a while | |
+| 16.7 | `crm report --months 1` | Recent activity counted (the job's sync worked) | |
 
 ---
 
