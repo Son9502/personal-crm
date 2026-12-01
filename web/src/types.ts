@@ -92,6 +92,8 @@ export interface PlanResult {
 export interface SendStatus {
   paused: boolean
   dry_run: boolean
+  /** A local Ollama model is set up (for plain-words summaries). */
+  llm?: boolean
 }
 
 export interface Contact {
@@ -165,6 +167,8 @@ export interface ReportPerson {
   overdue_by: number | null
   /** "usually every 9 days; it's been 30 days" */
   rhythm: string
+  /** Percent of conversations you started; null with too few to tell. */
+  you_start: number | null
 }
 
 export interface Report {
@@ -205,4 +209,36 @@ export interface Rhythm {
   slipping?: boolean
   overdue_by?: number | null
   text: string
+}
+
+export interface Patterns {
+  sent: number
+  received: number
+  starts: { you: number; them: number }
+  reply_minutes: { you: number | null; them: number | null }
+  hours: number[]
+  weekdays: number[]
+  kinds: Record<string, { sent: number; received: number }>
+  group: boolean
+  since: string
+  computed_at: string
+}
+
+/** Someone in a group chat: what they did in that chat only. */
+export interface GroupMember {
+  handle: string
+  contact: { id: number; name: string } | null
+  starts: number
+  messages: number
+  current: boolean
+}
+
+export interface PatternsResponse {
+  patterns: Patterns | null
+  members: GroupMember[]
+  summary: string
+  ai_summary: string | null
+  you_start: number | null
+  busiest_period: string | null
+  weekend_share: number | null
 }

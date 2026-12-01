@@ -390,8 +390,9 @@ def test_sync_stats_detects_most_recent_service(chat):
     cid = manage.add_contact(conn, "Sam", "+1 (206) 555-0101")
     imsg = fake.handle("+12065550101", "iMessage")
     sms = fake.handle("+12065550101", "SMS")
-    fake.message(None, "2027-01-01 10:00:00", from_me=0, handle_id=imsg)
-    fake.message(None, "2027-05-01 10:00:00", from_me=1, handle_id=sms)  # switched to Android
+    fake.message(fake.chat("+12065550101"), "2027-01-01 10:00:00", from_me=0, handle_id=imsg)
+    fake.message(fake.chat("+12065550101", guid="SMS;-;+12065550101"), "2027-05-01 10:00:00",
+                 from_me=1, handle_id=sms)  # switched to Android
     assert chatdb.sync_stats(conn, settings) == 1
     stats = conn.execute("SELECT * FROM contact_stats WHERE contact_id = ?", (cid,)).fetchone()
     assert stats["service"] == "sms"
