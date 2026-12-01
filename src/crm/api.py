@@ -57,11 +57,13 @@ class ContactIn(BaseModel):
     service: str | None = None
     wants_personal: bool = False
     tags: list[str] = []
+    other_handles: list[str] = []
 
 
 class ContactEdit(BaseModel):
     """Only the fields sent change. "" clears nickname, notes or timezone; service "auto"
-    goes back to the detected one. tags replaces the contact's whole tag list."""
+    goes back to the detected one. tags replaces the contact's whole tag list, and
+    other_handles their whole list of other numbers / emails."""
     name: str | None = None
     handle: str | None = None
     nickname: str | None = None
@@ -70,6 +72,7 @@ class ContactEdit(BaseModel):
     timezone: str | None = None
     wants_personal: bool | None = None
     tags: list[str] | None = None
+    other_handles: list[str] | None = None
 
 
 class OccasionIn(BaseModel):
@@ -234,6 +237,7 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
            WHERE x.contact_id = ? ORDER BY x.send_on DESC, x.id DESC LIMIT 20""",
         (contact_id,)).fetchall()
     return {**dict(row), "tags": tags.tags_by_contact(conn).get(contact_id, []),
+            "other_handles": manage.extra_handles(conn, contact_id),
             "last_sent_at": stats["last_sent_at"] if stats else None,
             "last_received_at": stats["last_received_at"] if stats else None,
             "occasions": occ,
@@ -406,7 +410,9 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         (default the last 3 months), from crm sync-stats."""
         by_contact = tags.tags_by_contact(conn)
         recent = activity.window_totals(conn, today or date.today(), days=days, months=months)
+        handles = manage.all_handles(conn)
         return [{**dict(r), "tags": by_contact.get(r["id"], []),
+                 "other_handles": handles.get(r["id"], [r["handle"]])[1:],
                  "recent_messages": recent.get(r["id"], 0)}
                 for r in manage.list_contacts(conn)]
 
@@ -437,12 +443,14 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     def contact_add(payload: ContactIn, conn=Depends(get_conn)):
         names = [tags._check_name(t) for t in payload.tags]  # fail before adding anyone
         new_id = manage.add_contact(conn, payload.name, payload.handle, payload.kind,
-                                    payload.notes, payload.service, payload.nickname)
+                                    payload.notes, payload.service, payload.nickname,
+                                    other_handles=payload.other_handles)
         if payload.wants_personal:
             manage.edit_contact(conn, new_id, wants_personal=True)
         if names:
             tags.set_contact_tags(conn, new_id, names)
-        return _contact_detail(conn, new_id, date.today())
+        note = service.refresh_messages(conn, settings, date.today())
+        return {**_contact_detail(conn, new_id, date.today()), "sync_note": note}
 
     @app.patch("/contacts/{contact_id}", dependencies=guarded)
     def contact_edit(contact_id: int, payload: ContactEdit, conn=Depends(get_conn)):
@@ -455,7 +463,10 @@ def create_app(settings: Settings, token: str) -> FastAPI:
             manage.edit_contact(conn, contact_id, **fields)
         if payload.tags is not None:
             tags.set_contact_tags(conn, contact_id, names)
-        return _contact_detail(conn, contact_id, date.today())
+        note = None
+        if "handle" in fields or "other_handles" in fields:
+            note = service.refresh_messages(conn, settings, date.today())
+        return {**_contact_detail(conn, contact_id, date.today()), "sync_note": note}
 
     @app.delete("/contacts/{contact_id}", dependencies=guarded)
     def contact_remove(contact_id: int, confirm: bool = False, conn=Depends(get_conn)):
@@ -530,8 +541,11 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     @app.post("/import/vcard", dependencies=guarded)
     def vcard_import(payload: VcardImport, conn=Depends(get_conn)):
         """Import the chosen cards (indexes from the preview)."""
-        return vcard.apply(conn, payload.text, payload.indexes, tag_names=payload.tags,
+        done = vcard.apply(conn, payload.text, payload.indexes, tag_names=payload.tags,
                            groups_as_tags=payload.groups_as_tags)
+        note = (service.refresh_messages(conn, settings, date.today())
+                if done["added"] or done["updated"] else None)
+        return {**done, "sync_note": note}
 
     # ----- occasions -----
 

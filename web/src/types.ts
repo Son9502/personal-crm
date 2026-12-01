@@ -110,6 +110,8 @@ export interface Contact {
   tags: string[]
   /** Sent + received over the timeframe asked for (default the last 3 months). */
   recent_messages: number
+  /** Other numbers / emails they use; activity counts all of them. */
+  other_handles: string[]
 }
 
 export type OccasionKind = 'birthday' | 'anniversary' | 'holiday' | 'custom'
@@ -169,6 +171,8 @@ export interface Report {
   months: string[]
   tag: string | null
   last_synced: string | null
+  /** Contacts added after the last Messages sync (no activity counted yet). */
+  added_since_sync: number
   people: ReportPerson[]
   totals: { contacts: number; in_touch: number; quiet: number; slipping: number; sent: number;
     received: number }

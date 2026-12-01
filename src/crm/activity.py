@@ -23,6 +23,14 @@ def last_synced(conn) -> str | None:
     return conn.execute("SELECT MAX(synced_at) FROM contact_stats").fetchone()[0]
 
 
+def added_since_sync(conn) -> int:
+    """Contacts added after the last Messages sync: their activity isn't counted yet."""
+    synced = last_synced(conn)
+    if not synced:
+        return 0
+    return conn.execute("SELECT COUNT(*) FROM contacts WHERE created_at > ?", (synced,)).fetchone()[0]
+
+
 def _counts(conn, months: list[str]) -> dict[int, dict[str, tuple[int, int]]]:
     out: dict[int, dict[str, tuple[int, int]]] = {}
     for r in conn.execute(
@@ -152,6 +160,7 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
         "months": months,
         "tag": tags.get(conn, tag)["name"] if tag else None,
         "last_synced": last_synced(conn),
+        "added_since_sync": added_since_sync(conn),
         "people": rows,
         "totals": {
             "contacts": len(rows), "in_touch": len(in_touch), "quiet": len(rows) - len(in_touch),

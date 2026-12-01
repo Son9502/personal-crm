@@ -108,6 +108,10 @@ export default function Report() {
       </div>
 
       {error && <p className="error">{error}</p>}
+      {data && data.last_synced && data.added_since_sync > 0 && (
+        <p className="note">{data.added_since_sync} contact(s) added since the last sync show no
+          activity yet. Run <code>crm sync-stats</code>, or wait for the morning run.</p>
+      )}
       {data && !data.last_synced && (
         <p className="note">No Messages history yet. Run <code>crm sync-stats</code> in Terminal (needs Full
           Disk Access); the morning run keeps it current after that.</p>

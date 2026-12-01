@@ -74,6 +74,7 @@ export default function Contact() {
           <p className="muted">
             {contact.nickname && <>“{contact.nickname}” · </>}
             {contact.kind === 'group' ? 'Group chat' : contact.handle}
+            {contact.other_handles.length > 0 && <> (also {contact.other_handles.join(', ')})</>}
             {service && <> · {service}</>}
             {contact.timezone && <> · {contact.timezone}</>}
           </p>
@@ -163,6 +164,7 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
   const [service, setService] = useState(contact.service ?? 'auto')
   const [timezone, setTimezone] = useState(contact.timezone ?? '')
   const [tags, setTags] = useState(contact.tags.join(', '))
+  const [others, setOthers] = useState(contact.other_handles.join(', '))
   const [wantsPersonal, setWantsPersonal] = useState(Boolean(contact.wants_personal))
   const [notes, setNotes] = useState(contact.notes ?? '')
 
@@ -178,6 +180,8 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
     if (notes !== (contact.notes ?? '')) changes.notes = notes
     const newTags = splitTags(tags)
     if (newTags.join('\n') !== contact.tags.join('\n')) changes.tags = newTags
+    const newOthers = splitTags(others)
+    if (newOthers.join('\n') !== contact.other_handles.join('\n')) changes.other_handles = newOthers
     if (Object.keys(changes).length === 0) { onSaved(); return }
     if (await run(() => patch(`/contacts/${contact.id}`, changes))) onSaved()
   }
@@ -215,6 +219,13 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
             placeholder="America/New_York" />
         </div>
       </div>
+      {contact.kind === 'person' && (
+        <div className="field">
+          <label htmlFor="ed-others">Other numbers / emails they use (comma-separated; their activity counts all of them)</label>
+          <input id="ed-others" value={others} onChange={(e) => setOthers(e.target.value)}
+            placeholder="sam@icloud.com, +1 206 555 0199" />
+        </div>
+      )}
       <div className="field">
         <label htmlFor="ed-tags">Tags (comma-separated)</label>
         <input id="ed-tags" value={tags} onChange={(e) => setTags(e.target.value)} />

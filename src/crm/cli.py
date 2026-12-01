@@ -172,6 +172,9 @@ def build_parser() -> argparse.ArgumentParser:
     ca.add_argument("--group", action="store_true", help="the handle is a group chat")
     ca.add_argument("--notes", help="private notes (encrypted)")
     ca.add_argument("--nickname", help="what you call them; {first} in messages uses it")
+    ca.add_argument("--also", action="append", default=[], metavar="HANDLE",
+                    help="another number or email they use (repeat for more); their activity "
+                         "counts all of them, messages go to the main one")
     ca.add_argument("--service", choices=["imessage", "sms"],
                     help="how to text this person (default: detected by sync-stats, else iMessage)")
     ca.add_argument("--tag", action="append", default=[], metavar="TAG",
@@ -187,6 +190,10 @@ def build_parser() -> argparse.ArgumentParser:
     ce.add_argument("--handle")
     ce.add_argument("--notes", help='new notes; "" clears them')
     ce.add_argument("--nickname", help='what you call them, used for {first}; "" clears it')
+    ce.add_argument("--also", action="append", default=[], metavar="HANDLE",
+                    help="add another number or email they use (repeat for more)")
+    ce.add_argument("--drop", action="append", default=[], metavar="HANDLE",
+                    help="remove one of their other numbers or emails")
     ce.add_argument("--service", choices=["imessage", "sms", "auto"],
                     help="sms for Android; auto = use what sync-stats detected")
     ce.add_argument("--wants-personal", action=argparse.BooleanOptionalAction, default=None,
@@ -652,6 +659,8 @@ def _dispatch(args, conn, settings, today) -> int:
               "not a shared folder), and delete old ones you don't need.")
     elif args.cmd == "import":
         print(f"Imported {service.import_csv(conn, args.csv)} contacts")
+        if note := service.refresh_messages(conn, settings, today):
+            print(f"Note: {note}", file=sys.stderr)
     elif args.cmd == "import-vcard":
         return _import_vcard(args, conn, settings, today)
     elif args.cmd == "plan":
@@ -722,7 +731,7 @@ def _dispatch(args, conn, settings, today) -> int:
     elif args.cmd == "run-daily":
         return _run_daily(conn, settings, today)
     elif args.cmd == "contact":
-        return _contact(args, conn, today)
+        return _contact(args, conn, settings, today)
     elif args.cmd == "occasion":
         return _occasion(args, conn, today)
     elif args.cmd == "holiday":
@@ -738,7 +747,7 @@ def _dispatch(args, conn, settings, today) -> int:
     return 0
 
 
-def _contact(args, conn, today) -> int:
+def _contact(args, conn, settings, today) -> int:
     if args.action == "list":
         if args.sort is None:  # a timeframe on its own means "most in touch over it"
             args.sort = "frequent" if (args.days or args.months) else "name"
@@ -756,6 +765,7 @@ def _contact(args, conn, today) -> int:
             if args.days and not activity.has_daily(conn):
                 print("Note: daily counts fill in at the next crm sync-stats (or morning run)",
                       file=sys.stderr)
+        extras = manage.all_handles(conn)
         for r in rows:
             if only is not None and r["id"] not in only:
                 continue
@@ -772,20 +782,36 @@ def _contact(args, conn, today) -> int:
             elif args.sort == "frequent":
                 tz += f"  {counts.get(r['id'], 0)} message(s) in {span}"
             shown = f"{r['name']} ({r['nickname']})" if r["nickname"] else r["name"]
-            print(f"#{r['id']:<4} {shown:<24} {r['kind']:<6} {r['handle']:<28} {via:<14} "
+            more = len(extras.get(r["id"], [])) - 1
+            handle = r["handle"] + (f" +{more}" if more > 0 else "")
+            print(f"#{r['id']:<4} {shown:<24} {r['kind']:<6} {handle:<28} {via:<14} "
                   f"{r['occasions']} occasion(s){tag_text}{tz}{notes}")
     elif args.action == "add":
         kind = "group" if args.group else "person"
         new_id = manage.add_contact(conn, args.name, args.handle, kind, args.notes, args.service,
-                                    args.nickname)
+                                    args.nickname, other_handles=args.also)
         given = sum(tags.tag_contacts(conn, t, [new_id])["added"] for t in args.tag)
         extra = f" Tags gave them {given} holiday(s)." if given else ""
         print(f"Added #{new_id} {args.name}.{extra} Next: crm occasion add {new_id} birthday MM-DD")
+        if note := service.refresh_messages(conn, settings, today):
+            print(f"Note: {note}", file=sys.stderr)
     elif args.action == "edit":
+        others = None
+        if args.also or args.drop:
+            drop = {manage._norm(h) for h in args.drop}
+            current = manage.extra_handles(conn, args.id)
+            missing = [h for h in args.drop if manage._norm(h) not in {manage._norm(c) for c in current}]
+            if missing:
+                raise manage.UserError(f"{missing[0]} isn't one of their other numbers or emails")
+            others = [h for h in current if manage._norm(h) not in drop] + args.also
         manage.edit_contact(conn, args.id, name=args.name, handle=args.handle, notes=args.notes,
                             service=args.service, timezone=args.timezone,
-                            wants_personal=args.wants_personal, nickname=args.nickname)
+                            wants_personal=args.wants_personal, nickname=args.nickname,
+                            other_handles=others)
         print(f"#{args.id}: updated")
+        if args.handle or args.also:
+            if note := service.refresh_messages(conn, settings, today):
+                print(f"Note: {note}", file=sys.stderr)
     elif args.action == "remove":
         c = manage.get_contact(conn, args.id)
         if not args.yes:
@@ -1176,6 +1202,9 @@ def _import_vcard(args, conn, settings, today) -> int:
     done = vcard.apply(conn, text, todo, tag_names=args.tag, groups_as_tags=args.groups_as_tags)
     print(f"Added {len(done['added'])}, updated {len(done['updated'])}"
           + (f", skipped {len(done['skipped'])}" if done["skipped"] else ""))
+    if done["added"] or done["updated"]:
+        if note := service.refresh_messages(conn, settings, today):
+            print(f"Note: {note}", file=sys.stderr)
     for e in done["errors"]:
         print(f"  ! {e}", file=sys.stderr)
     if done["added"]:
@@ -1257,6 +1286,9 @@ def _report(args, conn, today) -> int:
                      if t["quiet"] and not args.quiet else "")
                   + (f"; {t['slipping']} slipping (crm report --slipping)"
                      if t["slipping"] and not args.quiet else ""))
+    if synced and (fresh := activity.added_since_sync(conn)):
+        print(f"Note: {fresh} contact(s) added since the last sync show no activity yet: "
+              "run crm sync-stats")
     if not synced:
         print("No Messages history synced yet: run crm sync-stats (needs Full Disk Access)")
     else:

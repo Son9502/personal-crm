@@ -98,7 +98,8 @@ def test_preview_new_update_same_and_skips(env):
     by = {r["name"]: r for r in plan["cards"]}
     assert (by["Ada Lovelace"]["status"], by["Ada Lovelace"]["contact"]["name"]) == ("update", "Ada L")
     assert by["Ada Lovelace"]["changes"] == ["birthday 1990-12-10", "anniversary 2015-06-20",
-                                             "nickname Ada"]
+                                             "nickname Ada", "also +12065550101",
+                                             "also +12065550199"]  # her email already matched
     assert (by["Sam Rivera"]["status"], by["Sam Rivera"]["handle"]) == ("new", "+12065550102")
     assert by["Acme Plumbing"]["reason"] == "a company, not a person"
     assert by["No Number"]["reason"] == "no phone number or email"
@@ -135,7 +136,9 @@ def test_apply_adds_fills_gaps_and_never_overwrites(env):
     done = vcard.apply(conn, APPLE, [r["index"] for r in plan["cards"]], tag_names=["imported"],
                        groups_as_tags=True)
     assert [a["name"] for a in done["added"]] == ["Sam Rivera"]
-    assert done["updated"] == [{"id": existing, "name": "Ada L", "changes": ["anniversary 2015-06-20"]}]
+    assert done["updated"] == [{"id": existing, "name": "Ada L", "changes": [
+        "anniversary 2015-06-20", "also +12065550199", "also ada@example.com"]}]
+    assert manage.extra_handles(conn, existing) == ["+12065550199", "ada@example.com"]
     assert len(done["skipped"]) == 3 and done["errors"] == []
     ada = manage.get_contact(conn, existing)
     assert (ada["name"], ada["nickname"]) == ("Ada L", "Countess")       # not overwritten

@@ -33,6 +33,7 @@ interface Result {
   updated: { id: number; name: string; changes: string[] }[]
   skipped: string[]
   errors: string[]
+  sync_note: string | null
 }
 
 const importable = (c: Card) => c.status === 'new' || c.status === 'update'
@@ -137,6 +138,10 @@ export default function ImportContacts() {
               <span key={a.id}>{i > 0 && ', '}<Link to={`/contacts/${a.id}`}>{a.name}</Link></span>))}</p>
           )}
           {result.errors.map((e) => <p key={e} className="error small">{e}</p>)}
+          {result.sync_note
+            ? <p className="note small">Their activity isn't counted yet: {result.sync_note}.</p>
+            : (result.added.length > 0 || result.updated.length > 0) &&
+              <p className="muted small">Their message history is already counted in Report.</p>}
           <p className="muted small">Next: check new people's birthdays on their pages, then
             Drafts → Check for new drafts.</p>
         </section>

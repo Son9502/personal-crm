@@ -65,6 +65,8 @@ crm export                                  # readable CSV backup (unencrypted; 
 
 # or manage people directly (no CSV needed)
 crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"
+crm contact add "Sam Rivera" +12065550199 --also sam@icloud.com   # other numbers / emails they use
+crm contact edit 4 --also +12065550188 --drop old@example.com
 crm occasion add 1 birthday 1990-06-02     # or MM-DD; add --lead-days 7 for more notice
 crm occasion add 1 holiday Christmas       # any name from crm holiday list
 crm occasion add 1 custom 06-01 --label Graduation --template "Congrats, {first}!"
@@ -199,7 +201,9 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
   another machine is refused (drafts keep their text, and the daily digest says why)
   unless you set `CRM_OLLAMA_ALLOW_REMOTE=1`.
 - **Activity is counts only:** `sync-stats` stores how many messages you sent and received
-  per contact per day and per month. Message text is never read.
+  per contact per day and per month. Message text is never read. A person's activity
+  counts all their numbers and emails (`--also`), and people you add are synced straight
+  away (when Messages history can be read).
 - **Backups:** see below. Turn on FileVault.
 
 ## Web app

@@ -45,7 +45,7 @@ export default function Contacts() {
     const q = query.trim().toLowerCase()
     const rows = (contacts ?? []).filter((c) =>
       (!tag || c.tags.includes(tag)) &&
-      (!q || [c.name, c.nickname, c.handle, c.notes].some((v) => v?.toLowerCase().includes(q))))
+      (!q || [c.name, c.nickname, c.handle, c.notes, ...c.other_handles].some((v) => v?.toLowerCase().includes(q))))
     if (sort === 'recent') {
       rows.sort((a, b) => (b.last_contact ?? '').localeCompare(a.last_contact ?? ''))
     } else if (sort === 'frequent') {  // stable: ties stay alphabetical

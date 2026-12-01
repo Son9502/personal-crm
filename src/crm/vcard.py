@@ -4,7 +4,8 @@ Android all export to it.
 Nothing is added until you confirm. `preview` lists every card as new, an update to a
 contact you already have, or skipped (and why), with optional filters, so you can bring
 in only the people you care about. An update only fills gaps (a missing birthday,
-anniversary or nickname); it never overwrites anything.
+anniversary, nickname, or another of their numbers / emails); it never overwrites anything.
+Every number and email on a card is kept, so their activity counts whichever one they use.
 
 Read: names, nickname, phone numbers, emails, birthday, anniversary and groups
 (CATEGORIES). Ignored: photos, addresses, notes and everything else.
@@ -179,9 +180,14 @@ def preview(conn, text: str, *, name: str | None = None, with_birthday: bool = F
     cards = parse(text)
     if not cards and text.strip():
         raise UserError("No contacts found: is this a vCard (.vcf) file?")
-    existing: dict[str, dict] = {}
-    for c in conn.execute("SELECT id, name, handle, nickname FROM contacts WHERE kind = 'person'"):
-        existing[normalize_handle(c["handle"])] = dict(c)
+    existing: dict[str, dict] = {}   # any of a person's numbers / emails -> them
+    known: dict[int, set[str]] = {}
+    people = {c["id"]: dict(c) for c in conn.execute(
+        "SELECT id, name, handle, nickname FROM contacts WHERE kind = 'person'")}
+    for cid, handles in manage.all_handles(conn).items():
+        known[cid] = {normalize_handle(h) for h in handles}
+        for key in known[cid]:
+            existing.setdefault(key, people[cid])
     kinds = {(r["contact_id"], r["kind"]) for r in conn.execute(
         "SELECT contact_id, kind FROM occasions WHERE kind IN ('birthday', 'anniversary')")}
 
@@ -213,6 +219,10 @@ def preview(conn, text: str, *, name: str | None = None, with_birthday: bool = F
                 row["changes"].append(f"anniversary {card.anniversary}")
             if card.nickname and not match["nickname"]:
                 row["changes"].append(f"nickname {card.nickname}")
+            for h in handles:  # their other numbers / emails, unless someone else has them
+                key = normalize_handle(h)
+                if key not in known[match["id"]] and existing.get(key, match) is match:
+                    row["changes"].append(f"also {h}")
             row.update(status="update" if row["changes"] else "same",
                        reason=None if row["changes"] else "already here")
         if row["status"] in ("new", "update"):
@@ -254,7 +264,8 @@ def apply(conn, text: str, indexes, *, tag_names=(), groups_as_tags: bool = Fals
         try:
             if row["status"] == "new":
                 cid = manage.add_contact(conn, row["name"], row["handle"],
-                                         nickname=row["nickname"])
+                                         nickname=row["nickname"],
+                                         other_handles=row["other_handles"])
                 if row["birthday"]:
                     manage.add_occasion(conn, cid, "birthday", row["birthday"])
                 if row["anniversary"]:
@@ -262,12 +273,17 @@ def apply(conn, text: str, indexes, *, tag_names=(), groups_as_tags: bool = Fals
                 result["added"].append({"id": cid, "name": row["name"]})
             else:
                 cid = row["contact"]["id"]
+                also = []
                 for change in row["changes"]:
                     what, value = change.split(" ", 1)
                     if what == "nickname":
                         manage.edit_contact(conn, cid, nickname=value)
+                    elif what == "also":
+                        also.append(value)
                     else:
                         manage.add_occasion(conn, cid, what, value)
+                if also:
+                    manage.set_other_handles(conn, cid, [*manage.extra_handles(conn, cid), *also])
                 result["updated"].append({"id": cid, "name": row["contact"]["name"],
                                           "changes": row["changes"]})
             for t in [*tag_names, *(row["groups"] if groups_as_tags else [])]:
