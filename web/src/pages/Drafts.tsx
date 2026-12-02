@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ApiError, get, post } from '../api.ts'
 import BulkPanel from '../components/BulkPanel.tsx'
 import DraftCard from '../components/DraftCard.tsx'
@@ -15,7 +16,11 @@ const TABS: { key: string; label: string; statuses: Status[] }[] = [
 ]
 
 export default function Drafts() {
-  const [tab, setTab] = useState(TABS[0])
+  // The tab is in the URL (?tab=attention), so a link (e.g. from the menu bar icon) can open it.
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find((t) => t.key === params.get('tab')) ?? TABS[0]
+  const setTab = (t: (typeof TABS)[number]) =>
+    setParams(t === TABS[0] ? {} : { tab: t.key }, { replace: true })
   const [items, setItems] = useState<OutboxItem[] | null>(null)
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [error, setError] = useState<string | null>(null)

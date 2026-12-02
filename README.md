@@ -332,6 +332,32 @@ days or until `crm serve` restarts. So far it has:
 Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
 http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.
 
+### Menu bar icon
+
+```bash
+make menubar       # show it now and at every login (installs rumps the first time)
+make menubar-off   # remove it
+```
+
+A ✉ in the menu bar with the number of drafts waiting next to it (`✉ 3`). A `!` means a
+send failed or needs checking in Messages; ⏸ means sending is paused. Its menu lists, with
+counts only (never names, since the menu bar is on screen for anyone to see):
+
+- drafts waiting, sends to check and failed sends (each opens Drafts on the right tab)
+- reminders due and people to reach out to (open Reach out)
+- paused or dry run, and when the daily job last ran (flagged as late after 26 hours)
+- Open web app, Start / Stop web app (`make up` without rebuilding, and `make down`), Refresh, Quit
+
+Clicking an item when the web app isn't running starts it first, from the last build (run
+`make restart` after pulling changes to rebuild). The counts refresh every 15 seconds and
+whenever you open the menu. Quit keeps it closed until the next login or `make menubar`. It reads `.env` when it
+starts, so run `make menubar` again after changing it.
+
+How it runs: `crm menubar`, as a launchd login item (`com.personal-crm.menubar`) using the
+project's own Python. It never reads Messages, so it isn't given Full Disk Access, and it
+never sends anything. Errors, including why the web app didn't start, go to
+`~/.personal-crm/menubar.log` (owner-only).
+
 ## Local API
 
 `crm serve` runs it at http://127.0.0.1:8765 (interactive docs at `/docs`). Every request

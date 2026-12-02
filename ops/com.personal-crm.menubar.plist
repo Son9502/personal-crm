@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Runs `crm menubar` at login: the menu bar icon with the drafts waiting.
+     Uses the project's own Python (.venv), not the daily job's: the icon doesn't read
+     Messages, so it doesn't get Full Disk Access. Quit from its menu and it stays quit
+     until the next login (or make menubar); if it crashes, launchd starts it again.
+     AbandonProcessGroup: a web app started from the menu keeps running after Quit.
+     Template: install it with ops/install-menubar.sh (make menubar), which fills in your paths.
+     Log (errors only): ~/.personal-crm/menubar.log -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.personal-crm.menubar</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/YOU/code/personal-crm/.venv/bin/python</string>
+        <string>-m</string>
+        <string>crm.cli</string>
+        <string>menubar</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/YOU/code/personal-crm</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <!-- For ops/web.sh when the menu starts the web app: npm, lsof, curl. -->
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
+    <key>ProcessType</key>
+    <string>Interactive</string>
+    <key>AbandonProcessGroup</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/Users/YOU/.personal-crm/menubar.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/YOU/.personal-crm/menubar.log</string>
+</dict>
+</plist>
