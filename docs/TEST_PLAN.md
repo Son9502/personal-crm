@@ -46,6 +46,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M18 | Notes and reminders | Digest to you |
 | M19 | Names, looking people up, short chat ids | No |
 | M20 | Web app polish: tabs, results per page, tag search, group occasions | No |
+| M21 | Approve by replying to the digest | Texts to you |
 
 ### M1. Setup and encryption
 
@@ -562,6 +563,27 @@ About 10 minutes, nothing is sent. Run `make restart`.
 | 20.9 | Pick 10, go to page 2, then search | Back to page 1 of the results; reload keeps 10 per page | |
 | 20.10 | Report, Drafts, Holidays, Tags, Reach out | The same pager when a list has more than 10 | |
 | 20.11 | A tag's page → **Add people** | Nobody listed until you type; typing part of a name or number lists matches; picked people show as chips; **Add** adds them | |
+
+---
+
+### M21. Approve by replying to the digest
+
+About 20 minutes. Only texts you. Needs `CRM_MY_HANDLE` set to **your own number**.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 21.1 | `ops/install-daily.sh` (reinstalls the daily job and adds the replies job; same Python, so the same Full Disk Access) | Says both jobs are installed; `launchctl list \| grep personal-crm` shows `daily` and `replies` | |
+| 21.2 | `ls -l ~/.personal-crm/replies.log` | `-rw-------` | |
+| 21.3 | Make a draft to reply to, for yourself: `crm contact add "Me Test" <your number> --nickname Me`, then `crm occasion add <its id> custom <2 days from today, MM-DD> --label "Reply test"`, then `crm run-daily` (don't run `crm plan` first: the digest lists only drafts made in that run) | The digest text lists `#… Me Test (…)` and ends with "Reply y and the numbers to approve (y 4 5), or skip 6." | |
+| 21.4 | From your iPhone, reply to the digest: `y <one draft number>` | Within 15 minutes (or right away with `crm replies`): a `crm: approved #… <name> (<occasion>)` text; the draft shows as approved in the app | |
+| 21.5 | Reply `skip <another draft>` | `crm: skipped #…` | |
+| 21.6 | Reply `y 99999` | `crm: #99999 wasn't in a recent digest`; nothing changes | |
+| 21.7 | Edit a listed draft in the app, then reply `y <its number>` | `crm: #… changed since the digest: approve it in the app`; still a draft | |
+| 21.8 | Text yourself something ordinary ("buy milk") | No reply, nothing happens; `crm replies --list` doesn't show it | |
+| 21.9 | Ask a friend (who knows) to text you `y <a draft number>` | Nothing happens: only your chat with yourself is read | |
+| 21.10 | Reply `done <a reminder number>` / `snooze <contact id>` / `called <contact id>` | Each confirmed; Reach out reflects it | |
+| 21.11 | `crm replies --list` | The commands and what they did, no other text | |
+| 21.12 | Clean-up: `crm contact remove <Me Test id> --yes` | Gone, with its drafts | |
 
 ---
 

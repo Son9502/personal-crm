@@ -160,13 +160,30 @@ crm touched 4 --call                                  # a call counts as being i
 crm snooze 4 --days 14                                # not now
 ```
 
+**Replying to the digest.** When the digest is texted to you (`CRM_MY_HANDLE`), reply to
+it from your phone, one command per line:
+
+| Reply | Does |
+|---|---|
+| `y 4 5` (or `yes`, `ok`) | approve drafts #4 and #5 |
+| `y all` | approve every draft the latest digest listed |
+| `skip 6` (or `n`) | skip draft #6 |
+| `done 3` | mark reminder 3 done |
+| `snooze 4` / `snooze 4 2w` | no reach-out reminder for #4 for a week / two weeks |
+| `called 4` / `saw 4` | log a call / a catch-up in person |
+
+Within 15 minutes you get a `crm: ...` text saying what was done (`crm replies` applies
+them right away; `crm replies --list` shows what replies did). A draft is only approved
+if a digest in the last week showed it and its text hasn't changed since; edited drafts
+need the app. Messages that aren't commands are ignored.
+
 `crm run-daily` does sync -> verify -> plan -> send -> digest. The digest lists new drafts,
 reminders due and who to reach out to; if `CRM_MY_HANDLE` is set, it's texted to you
 (notes included, so they travel through Messages to your own number). To run it every morning at 9:05:
 
 ```bash
-ops/install-daily.sh                 # fills in your paths and loads the launchd job
-ops/install-daily.sh --uninstall     # stops and removes it
+ops/install-daily.sh                 # fills in your paths and loads the launchd jobs
+ops/install-daily.sh --uninstall     # stops and removes them
 ```
 
 The job runs with **its own copy of Python** in `~/.personal-crm/runtime`. Give that
@@ -224,9 +241,17 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
   another machine is refused (drafts keep their text, and the daily digest says why)
   unless you set `CRM_OLLAMA_ALLOW_REMOTE=1`.
 - **Activity is counts only:** `sync-stats` stores how many messages you sent and received
-  per contact per day and per month. Message text is never read. A person's activity
+  per contact per day and per month. Message text is never read, with one exception
+  below. A person's activity
   counts all their numbers and emails (`--also`), and people you add are synced straight
   away (when Messages history can be read).
+- **The one exception: your replies to the digest.** To approve by replying (`y 4 5`),
+  the app reads the text of messages in **your chat with yourself** (`CRM_MY_HANDLE`),
+  only those sent after a digest from the last week. Which chat that is comes from
+  metadata first; the text query is limited to that chat, so no other conversation's
+  text is read (tests check this). Only replies that are commands act; the rest are
+  ignored, and only the parsed command (`approve 4 5`) is stored, never the text. A
+  draft is approved only if a recent digest showed it to you and its text hasn't changed.
 - **Full Disk Access goes to a private Python** (`~/.personal-crm/runtime`), not the shared
   one, so other scripts can't read your files through it. The daily log is owner-only and
   trimmed to the last 30 runs.

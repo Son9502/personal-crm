@@ -293,7 +293,8 @@ def test_api(env):
     assert client.patch(f"/notes/{nid}", params=q, json={"body": "Moving to Denver"},
                         headers=H).json()["body"] == "Moving to Denver"
     t = client.post(f"/contacts/{sam}/touches", params=q, json={"kind": "call"}, headers=H).json()["id"]
-    assert [x["type"] for x in client.get(f"/contacts/{sam}/notes", headers=H).json()] == ["note", "touch"]
+    # Same day; their order depends on whether they were saved in the same second.
+    assert sorted(x["type"] for x in client.get(f"/contacts/{sam}/notes", headers=H).json()) == ["note", "touch"]
     assert [x["name"] for x in client.get("/due", params=q, headers=H).json()] == ["Cy"]
     assert client.delete(f"/touches/{t}", headers=H).status_code == 200
 

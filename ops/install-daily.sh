@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Install (or reinstall) the daily launchd job that runs `crm run-daily` at 9:05.
+# Install (or reinstall) the launchd jobs: `crm run-daily` at 9:05, and `crm replies` every
+# 15 minutes (acts on your replies to the digest text, if CRM_MY_HANDLE is set).
 #   ops/install-daily.sh              install, or reinstall after moving the repo or
 #                                     after a dependency changes
-#   ops/install-daily.sh --uninstall  stop it and remove it
+#   ops/install-daily.sh --uninstall  stop them and remove them
 #
 # The job runs with its own copy of Python in ~/.personal-crm/runtime, not the shared
 # one: Full Disk Access is granted per program file, so giving it to a private copy means
@@ -11,6 +12,8 @@
 set -euo pipefail
 
 LABEL=com.personal-crm.daily
+REPLIES_LABEL=com.personal-crm.replies
+REPLIES_DEST="$HOME/Library/LaunchAgents/$REPLIES_LABEL.plist"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$HOME/Library/LaunchAgents/$LABEL.plist"
 DOMAIN="gui/$(id -u)"
@@ -19,8 +22,9 @@ RUNTIME="$CRM_HOME/runtime"
 
 if [[ "${1:-}" == "--uninstall" ]]; then
     launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-    rm -f "$DEST"
-    echo "Removed the daily job. (Its Python, $RUNTIME, is left; delete it if you like,"
+    launchctl bootout "$DOMAIN/$REPLIES_LABEL" 2>/dev/null || true
+    rm -f "$DEST" "$REPLIES_DEST"
+    echo "Removed the daily and replies jobs. (Its Python, $RUNTIME, is left; delete it if you like,"
     echo "and remove it from Full Disk Access.)"
     exit 0
 fi
@@ -53,25 +57,32 @@ fi
 # 2. The job itself.
 # & and \ would break the sed replacement or the XML; refuse rather than guess.
 case "$REPO$HOME" in *'&'* | *'\'* | *'<'*) echo "Path has & \\ or <: edit the plist by hand." >&2; exit 1 ;; esac
-sed -e "s#/Users/YOU/code/personal-crm#$REPO#g" -e "s#/Users/YOU#$HOME#g" \
-    "$REPO/ops/$LABEL.plist" > "$DEST"
-plutil -lint -s "$DEST"
-touch "$CRM_HOME/daily.log"
-chmod 600 "$CRM_HOME/daily.log"
+for name in "$LABEL" "$REPLIES_LABEL"; do
+    sed -e "s#/Users/YOU/code/personal-crm#$REPO#g" -e "s#/Users/YOU#$HOME#g" \
+        "$REPO/ops/$name.plist" > "$HOME/Library/LaunchAgents/$name.plist"
+    plutil -lint -s "$HOME/Library/LaunchAgents/$name.plist"
+done
+for log in daily.log replies.log; do
+    touch "$CRM_HOME/$log"
+    chmod 600 "$CRM_HOME/$log"
+done
 
-launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-launchctl bootstrap "$DOMAIN" "$DEST"
+for name in "$LABEL" "$REPLIES_LABEL"; do
+    launchctl bootout "$DOMAIN/$name" 2>/dev/null || true
+    launchctl bootstrap "$DOMAIN" "$HOME/Library/LaunchAgents/$name.plist"
+done
 
 cat <<MSG
-Installed: crm run-daily runs every day at 9:05 (on wake, if the Mac was asleep).
+Installed: crm run-daily runs every day at 9:05 (on wake, if the Mac was asleep), and
+crm replies every 15 minutes (your replies to the digest text: y 4 5, skip 6, ...).
   Run it now:  launchctl kickstart $DOMAIN/$LABEL
-  Log:         ~/.personal-crm/daily.log
+  Logs:        ~/.personal-crm/daily.log, ~/.personal-crm/replies.log
 
 One-time permission: give the job's own Python Full Disk Access (System Settings >
 Privacy & Security > Full Disk Access > +, then Cmd+Shift+G and paste):
   $RUNTIME/bin/python
 Then remove any older entry for the shared Python if you added one before:
   $BASE
-Without it, sync-stats and verify are skipped (the log says so); planning and sending
-still work.
+Without it, sync-stats, verify and replies are skipped (the logs say so); planning and
+sending still work.
 MSG

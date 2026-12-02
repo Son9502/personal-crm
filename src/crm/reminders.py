@@ -299,8 +299,9 @@ def when_text(days_left: int) -> str:
 
 # ---------- the daily digest ----------
 
-def digest(conn, today: date) -> str:
-    """The digest's reminders and reach-out sections ("" when there's nothing)."""
+def digest(conn, today: date, *, reply: bool = False) -> str:
+    """The digest's reminders and reach-out sections ("" when there's nothing). reply:
+    you'll get it by text, so the hints are what to reply."""
     lines = []
     follow = list_reminders(conn, today, due_only=True)
     if follow:
@@ -308,7 +309,7 @@ def digest(conn, today: date) -> str:
         for r in follow:
             late = "" if r["days_left"] == 0 else f" ({when_text(r['days_left'])})"
             lines.append(f"- {r['name']}: {r['body']}{late} (reminder {r['id']})")
-        lines.append("Done with: crm remind done <id>")
+        lines.append("Reply done 3 when it's done." if reply else "Done with: crm remind done <id>")
     people = due(conn, today)
     if people:
         if lines:
@@ -321,5 +322,6 @@ def digest(conn, today: date) -> str:
                 lines.append(f"  latest note ({r['latest_note']['day']}): {r['latest_note']['body']}")
         if len(people) > DIGEST_REACH_OUT:
             lines.append(f"…and {len(people) - DIGEST_REACH_OUT} more: crm due")
-        lines.append("Snooze with: crm snooze <id> --days 7 · log a call: crm touched <id>")
+        lines.append("Reply snooze 4 (a week) or called 4." if reply else
+                     "Snooze with: crm snooze <id> --days 7 · log a call: crm touched <id>")
     return "\n".join(lines)

@@ -27,6 +27,7 @@ from . import (
     occasions,
     patterns,
     reminders,
+    replies,
     sender,
     service,
     tags,
@@ -44,7 +45,7 @@ _GROUPS = [
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
-    ("Automation and API", ["run-daily", "serve", "api-token"]),
+    ("Automation and API", ["run-daily", "replies", "serve", "api-token"]),
 ]
 
 
@@ -761,6 +762,16 @@ def build_parser() -> argparse.ArgumentParser:
         "What the daily launchd job runs (see ops/com.personal-crm.daily.plist). Texts the "
         "digest to CRM_MY_HANDLE if set.",
         ["crm run-daily"])
+    rp_ = top("replies", "act on your replies to the digest text (y 4 5, skip 6, done 3, ...)",
+              "Reads only the chat with your own number (CRM_MY_HANDLE), only messages after a "
+              "digest from the last week, and only replies that are commands; anything else "
+              "is ignored. Approving needs the draft to have been in a recent digest, with its "
+              "text unchanged. Texts you a short confirmation. The 15-minute job installed by "
+              "ops/install-daily.sh runs this; run it yourself to apply replies now. Commands: "
+              "y/yes/ok 4 5 (approve), y all, skip/n 6, done 3 (reminder), snooze 4 [2w], "
+              "called 4, saw 4.",
+              ["crm replies", "crm replies --list"])
+    rp_.add_argument("--list", action="store_true", help="show the last replies acted on")
     top("serve", "run the local API at http://127.0.0.1:8765/docs",
         "Every request needs the X-CRM-Token header (crm api-token prints it).",
         ["crm serve"])
@@ -908,6 +919,8 @@ def _dispatch(args, conn, settings, today) -> int:
                   f"last heard {r['last_received_at'] or 'never'}")
     elif args.cmd == "run-daily":
         return _run_daily(conn, settings, today)
+    elif args.cmd == "replies":
+        return _replies(args, conn, settings, today)
     elif args.cmd == "contact":
         return _contact(args, conn, settings, today)
     elif args.cmd == "occasion":
@@ -1710,7 +1723,7 @@ LOG_RUNS_KEPT = 30
 _RUN_HEADER = "=== run-daily "
 
 
-def trim_log(path: Path, keep_runs: int = LOG_RUNS_KEPT) -> None:
+def trim_log(path: Path, keep_runs: int = LOG_RUNS_KEPT, header: str = _RUN_HEADER) -> None:
     """Keep only the last `keep_runs` runs in the daily log and make it owner-only: it
     holds names and message text. Trimmed in place, so launchd's open handle (which
     appends) keeps working."""
@@ -1719,12 +1732,55 @@ def trim_log(path: Path, keep_runs: int = LOG_RUNS_KEPT) -> None:
     os.chmod(path, 0o600)
     with open(path, "r+", encoding="utf-8", errors="replace") as f:
         text = f.read()
-        starts = [m.start() for m in re.finditer(rf"(?m)^{re.escape(_RUN_HEADER)}", text)]
+        starts = [m.start() for m in re.finditer(rf"(?m)^{re.escape(header)}", text)]
         if len(starts) <= keep_runs:
             return
         f.seek(0)
         f.write(text[starts[-keep_runs]:])
         f.truncate()
+
+
+def _replies(args, conn, settings, today) -> int:
+    if args.list:
+        rows = replies.recent(conn)
+        if not rows:
+            print("No replies acted on yet.")
+        for r in rows:
+            print(f"{r['received_at']} UTC  {r['command']}\n    -> {r['result']}")
+        return 0
+    if not settings.my_handle:
+        print("CRM_MY_HANDLE isn't set: the digest isn't texted to you, so there's nothing to reply to.")
+        return 0
+    try:
+        results = replies.check(conn, settings, today=today)
+    except Exception as exc:  # no Full Disk Access, not on a Mac, ...
+        print(f"Couldn't read replies: {exc}", file=sys.stderr)
+        return 1
+    if not results:
+        return 0          # quiet: this runs every 15 minutes
+    try:
+        trim_log(settings.home / "replies.log", keep_runs=200, header="=== replies ")
+    except OSError:
+        pass
+    # Flushed before texting, so a send error (stderr) lands under this run's header in the log.
+    print(f"=== replies {datetime.now():%Y-%m-%d %H:%M} ===")
+    for r in results:
+        print(f"  {r}")
+    sys.stdout.flush()
+    _text_me(settings, replies.confirmation(results))
+    return 0
+
+
+def _text_me(settings, message: str) -> bool:
+    """Text yourself (CRM_MY_HANDLE), unless sending is paused. True if it went."""
+    if not settings.my_handle or settings.paused:
+        return False
+    try:
+        sender.send("person", settings.my_handle, message, dry_run=settings.dry_run)
+        return True
+    except Exception as exc:
+        print(f"text to you failed: {exc}", file=sys.stderr)
+        return False
 
 
 def _run_daily(conn, settings, today) -> int:
@@ -1744,6 +1800,12 @@ def _run_daily(conn, settings, today) -> int:
     except Exception as exc:  # non-fatal: no Full Disk Access, not on a Mac, etc.
         print(f"chat.db sync/verify skipped: {exc}", file=sys.stderr)
         checked = None
+    reply_results = []
+    if settings.my_handle:  # act on overnight replies before planning and sending
+        try:
+            reply_results = replies.check(conn, settings, today=today)
+        except Exception as exc:
+            print(f"replies skipped: {exc}", file=sys.stderr)
     new_ids = service.plan_drafts(conn, settings, today)
     report = service.send_due(conn, settings, today)
 
@@ -1761,16 +1823,15 @@ def _run_daily(conn, settings, today) -> int:
     elif report.deferred:
         warnings.append(f"{report.deferred} message(s) over the send cap will go out next run.")
 
-    keep_up = reminders.digest(conn, today)
-    message = "\n".join(filter(None, [service.digest(conn, new_ids), keep_up and "\n" + keep_up
-                                       if new_ids else keep_up, *warnings]))
+    texted = bool(settings.my_handle) and not settings.paused
+    keep_up = reminders.digest(conn, today, reply=texted)
+    done = ("From your replies: " + "; ".join(reply_results)) if reply_results else ""
+    message = "\n".join(filter(None, [done, service.digest(conn, new_ids, reply=texted),
+                                       keep_up and "\n" + keep_up if new_ids else keep_up, *warnings]))
     if message.strip():
         print(message)
-        if settings.my_handle and not settings.paused:  # remind yourself by text
-            try:
-                sender.send("person", settings.my_handle, message, dry_run=settings.dry_run)
-            except Exception as exc:
-                print(f"digest text failed: {exc}", file=sys.stderr)
+        if texted and _text_me(settings, message):  # remind yourself by text
+            replies.record_digest(conn, settings.my_handle, new_ids)
     print(report.summary(settings.dry_run))
     return 1 if (report.failed or report.unknown) else 0
 

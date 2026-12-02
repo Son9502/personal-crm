@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Runs `crm replies` every 15 minutes: acts on your replies to the digest text
+     (y 4 5, skip 6, done 3, ...). Reads only your chat with yourself. Same Python as
+     the daily job (~/.personal-crm/runtime), so the same Full Disk Access covers it.
+     Template: install it with ops/install-daily.sh, which fills in your paths.
+     Logs (only when a reply was acted on): ~/.personal-crm/replies.log -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.personal-crm.replies</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/YOU/.personal-crm/runtime/bin/python</string>
+        <string>-m</string>
+        <string>crm.cli</string>
+        <string>replies</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/YOU/code/personal-crm</string>
+    <key>StartInterval</key>
+    <integer>900</integer>
+    <key>StandardOutPath</key>
+    <string>/Users/YOU/.personal-crm/replies.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/YOU/.personal-crm/replies.log</string>
+</dict>
+</plist>
