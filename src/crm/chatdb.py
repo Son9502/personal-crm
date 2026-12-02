@@ -2,13 +2,17 @@
 
 Needs Full Disk Access for the process running it (Terminal / VS Code / python).
 Only timestamps, status flags and chat ids are read. The `text` / `attributedBody`
-columns are never selected.
+columns are never selected, except by self_messages for your chat with yourself.
 
 - sync_stats: last-sent / last-received dates per contact, and which service
   (iMessage / SMS / RCS) each conversation uses.
 - sync_activity: how many messages you sent and received per contact per day and month.
 - verify_outbox: after sending, find the outgoing message in chat.db to settle
   'unknown' sends and catch "Not Delivered" errors.
+- self_messages: the one exception to "never read text": the text of messages in the
+  chat with your own number (CRM_MY_HANDLE) since a given time, so you can approve by
+  replying to the digest (replies.py). The chat is picked from metadata first; the text
+  query is limited to that chat's id, so no other conversation's text is ever read.
 """
 
 from __future__ import annotations
@@ -491,3 +495,70 @@ def verify_outbox(conn, settings: Settings, now: datetime | None = None) -> dict
             counts["verified"] += 1
     conn.commit()
     return counts
+
+
+# ---------- your replies to the digest (the one place text is read) ----------
+
+_CHAT_IDS_SQL = "SELECT ROWID AS rowid, chat_identifier AS identifier, guid FROM chat"
+
+
+def self_chat_ids(src, my_handle: str) -> list[int]:
+    """Messages' ids for the one-to-one chat(s) with your own number or email (iMessage
+    and SMS can each have one). Metadata only."""
+    mine = normalize_handle(my_handle)
+    return [r[0] for r in src.execute(_CHAT_IDS_SQL)
+            if not is_group_chat(r[1], r[2]) and r[1] and normalize_handle(r[1]) == mine]
+
+
+def _reply_sql(src, chat_count: int) -> str:
+    have = {r[1] for r in src.execute("PRAGMA table_info(message)")}
+    body = "m.attributedBody" if "attributedBody" in have else "NULL"
+    plain = "COALESCE(m.associated_message_type, 0) = 0" if "associated_message_type" in have else "1"
+    marks = ",".join("?" * chat_count)
+    # Text only from the chats given by id (your own chat), never from anywhere else.
+    return f"""
+SELECT m.guid AS guid, m.date AS date, m.text AS text, {body} AS body
+FROM message m
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+WHERE cmj.chat_id IN ({marks}) AND m.date > ? AND {plain}
+ORDER BY m.date
+"""
+
+
+def text_from_attributed_body(blob: bytes | None) -> str | None:
+    """Newer macOS keeps a message's text in attributedBody (a typedstream) and leaves
+    text empty. Pull the NSString out of it."""
+    if not blob:
+        return None
+    try:
+        content = bytes(blob).split(b"NSString", 1)[1][5:]
+        if content[0] == 0x81:
+            length, start = int.from_bytes(content[1:3], "little"), 3
+        elif content[0] == 0x82:
+            length, start = int.from_bytes(content[1:4], "little"), 4
+        else:
+            length, start = content[0], 1
+        return content[start:start + length].decode("utf-8", errors="replace")
+    except (IndexError, ValueError):
+        return None
+
+
+def self_messages(settings: Settings, my_handle: str, since: datetime) -> list[dict]:
+    """Messages in the chat with yourself after `since` (UTC), oldest first:
+    [{guid, at (UTC datetime), text}]. Reactions are left out."""
+    src = _open(settings)
+    try:
+        chat_ids = self_chat_ids(src, my_handle)
+        if not chat_ids:
+            return []
+        newest = src.execute("SELECT MAX(date) FROM message").fetchone()[0] or 0
+        rows = src.execute(_reply_sql(src, len(chat_ids)),
+                           (*chat_ids, _to_apple(since, newest > 1e12))).fetchall()
+    finally:
+        src.close()
+    out = []
+    for guid, when, text, body in rows:
+        text = text or text_from_attributed_body(body)
+        if guid and text:
+            out.append({"guid": guid, "at": _from_apple(when), "text": text})
+    return out

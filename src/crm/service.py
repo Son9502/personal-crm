@@ -242,7 +242,8 @@ def edit_body(conn, outbox_id: int, body: str) -> bool:
     return cur.rowcount == 1
 
 
-def digest(conn, ids: list[int]) -> str:
+def digest(conn, ids: list[int], *, reply: bool = False) -> str:
+    """New drafts for the digest. reply: you'll get it by text and can reply to approve."""
     if not ids:
         return ""
     marks = ",".join("?" * len(ids))
@@ -257,7 +258,8 @@ def digest(conn, ids: list[int]) -> str:
         lines.append(f"#{r['id']} {r['name']} ({r['send_on']}){source}: {r['body']}")
         if r["note"]:
             lines.append(f"  * {show_note(r['note'], r['id'])}")
-    lines.append("Approve with: crm approve <id>")
+    lines.append("Reply y and the numbers to approve (y 4 5), or skip 6."
+                 if reply else "Approve with: crm approve <id>")
     return "\n".join(lines)
 
 
