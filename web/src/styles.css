@@ -266,3 +266,10 @@ details.card ul { margin: 0.5rem 0; padding-left: 1.2rem; }
 .due-row.quiet { opacity: 0.75; }
 .clip { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Results per page */
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0.5rem 1rem; padding: 0.5rem 0; }
+.pager .actions { align-items: center; }
+.pager-size { display: flex; align-items: center; gap: 0.4rem; }
+.pager-size select { width: auto; }

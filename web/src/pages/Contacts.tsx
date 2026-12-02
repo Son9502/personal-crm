@@ -5,6 +5,8 @@ import type { Contact, ContactDetail } from '../types.ts'
 import ChatPicker from '../components/ChatPicker.tsx'
 import { splitTags } from '../format.ts'
 import { useAction } from '../useAction.ts'
+import Pager from '../components/Pager.tsx'
+import { usePaged } from '../usePaged.ts'
 
 type Sort = 'name' | 'recent' | 'frequent'
 
@@ -53,6 +55,8 @@ export default function Contacts() {
     }
     return rows
   }, [contacts, query, tag, sort])
+
+  const paged = usePaged(shown, 'contacts', `${query}|${tag}|${sort}|${windowKey}`)
 
   return (
     <main className="page">
@@ -106,8 +110,9 @@ export default function Contacts() {
         <p className="muted empty">Nobody matches.</p>
       )}
 
+      <Pager paged={paged} noun="contacts" />
       <ul className="contact-list">
-        {shown.map((c) => (
+        {paged.rows.map((c) => (
           <li key={c.id}>
             <Link to={`/contacts/${c.id}`} className="card contact-row">
               <div>
@@ -127,6 +132,7 @@ export default function Contacts() {
           </li>
         ))}
       </ul>
+      <Pager paged={paged} noun="contacts" />
     </main>
   )
 }

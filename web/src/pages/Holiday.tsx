@@ -6,6 +6,8 @@ import { friendlyDay } from '../dates.ts'
 import { describeChanges, enc } from '../format.ts'
 import type { HolidayDetail, Tag, TagChanges } from '../types.ts'
 import { useAction } from '../useAction.ts'
+import Pager from '../components/Pager.tsx'
+import { usePaged } from '../usePaged.ts'
 
 export default function Holiday() {
   const id = Number(useParams().id)
@@ -155,6 +157,7 @@ function ViaTag({ h, people, onChanged }: {
   h: HolidayDetail; people: HolidayDetail['contacts']; onChanged: (m?: string) => void
 }) {
   const { run, busy, error } = useAction()
+  const paged = usePaged(people, 'holiday-people')
   async function exclude(c: HolidayDetail['contacts'][number]) {
     if (!window.confirm(`Stop ${h.name} for ${c.name}?\n\nTheir tags won't give it back until you include them again.`)) return
     const r = await run(() => post(`/holidays/${h.id}/exclusions`, { contact_id: c.contact_id }))
@@ -164,7 +167,7 @@ function ViaTag({ h, people, onChanged }: {
     <div className="stack small">
       <span className="muted">Through a tag:</span>
       <ul className="plain chips">
-        {people.map((c) => (
+        {paged.rows.map((c) => (
           <li key={c.contact_id} className="chip">
             <Link to={`/contacts/${c.contact_id}`}>{c.name}</Link>
             <button className="link" disabled={busy} aria-label={`Exclude ${c.name}`} title="Exclude"
@@ -172,6 +175,7 @@ function ViaTag({ h, people, onChanged }: {
           </li>
         ))}
       </ul>
+      <Pager paged={paged} noun="people" />
       {error && <p className="error">{error}</p>}
     </div>
   )

@@ -5,6 +5,8 @@ import { ReminderList } from '../components/RemindersSection.tsx'
 import { daysFromToday, whenText } from '../format.ts'
 import type { DueRow, Reminder, Tag } from '../types.ts'
 import { useAction } from '../useAction.ts'
+import Pager from '../components/Pager.tsx'
+import { usePaged } from '../usePaged.ts'
 
 /** Who to reach out to (past how often you want to talk, or well past your usual rhythm)
  *  and the follow-up reminders that are due. */
@@ -48,6 +50,7 @@ export default function ReachOut() {
     if (await act.run(() => patch(`/reminders/${r.id}`, { done }))) changed(done ? 'Done.' : 'Opened again.')
   }
 
+  const paged = usePaged(due ?? [], 'reach-out', `${tag}|${everyone}`)
   const dueNow = follow.filter((r) => r.days_left <= 0)
   const upcoming = follow.filter((r) => r.days_left > 0)
   const withInterval = tagList.filter((t) => t.every_days)
@@ -94,8 +97,9 @@ export default function ReachOut() {
             friends every month), or on a person’s page.</p>
         )}
         {due && due.length === 0 && <p className="muted empty">{everyone ? 'Nobody has an interval or a usual rhythm yet.' : 'Nobody’s due.'}</p>}
+        <Pager paged={paged} noun="people" />
         <ul className="contact-list">
-          {due?.map((r) => (
+          {paged.rows.map((r) => (
             <li key={r.id} className={`card stack due-row${r.due ? '' : ' quiet'}`}>
               <div className="section-head">
                 <div>

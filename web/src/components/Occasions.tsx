@@ -8,9 +8,11 @@ interface Props {
   contactId: number
   occasions: Occasion[]
   onChanged: (message?: string) => void
+  /** Group chats get holidays and custom occasions only: a group has many birthdays. */
+  group?: boolean
 }
 
-export default function Occasions({ contactId, occasions, onChanged }: Props) {
+export default function Occasions({ contactId, occasions, onChanged, group = false }: Props) {
   const [adding, setAdding] = useState(false)
   return (
     <section className="card stack">
@@ -19,7 +21,7 @@ export default function Occasions({ contactId, occasions, onChanged }: Props) {
         <button onClick={() => setAdding((v) => !v)}>{adding ? 'Cancel' : 'Add occasion'}</button>
       </div>
       {adding && (
-        <AddOccasion contactId={contactId}
+        <AddOccasion contactId={contactId} group={group}
           onAdded={() => { setAdding(false); onChanged('Occasion added.') }} />
       )}
       {occasions.length === 0 && !adding && <p className="muted">No occasions yet.</p>}
@@ -124,9 +126,9 @@ function OccasionRow({ occasion: o, onChanged }: { occasion: Occasion; onChanged
   )
 }
 
-function AddOccasion({ contactId, onAdded }: { contactId: number; onAdded: () => void }) {
+function AddOccasion({ contactId, onAdded, group }: { contactId: number; onAdded: () => void; group: boolean }) {
   const { run, busy, error } = useAction()
-  const [kind, setKind] = useState<OccasionKind>('birthday')
+  const [kind, setKind] = useState<OccasionKind>(group ? 'holiday' : 'birthday')
   const [date, setDate] = useState('')
   const [holiday, setHoliday] = useState('')
   const [label, setLabel] = useState('')
@@ -152,8 +154,8 @@ function AddOccasion({ contactId, onAdded }: { contactId: number; onAdded: () =>
         <div className="field">
           <label htmlFor="add-kind">Kind</label>
           <select id="add-kind" value={kind} onChange={(e) => setKind(e.target.value as OccasionKind)}>
-            <option value="birthday">Birthday</option>
-            <option value="anniversary">Anniversary</option>
+            {!group && <option value="birthday">Birthday</option>}
+            {!group && <option value="anniversary">Anniversary</option>}
             <option value="holiday">Holiday</option>
             <option value="custom">Custom</option>
           </select>

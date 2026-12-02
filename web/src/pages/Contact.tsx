@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, del, get, patch } from '../api.ts'
 import ActivityChart from '../components/ActivityChart.tsx'
 import Composer from '../components/Composer.tsx'
@@ -13,8 +13,20 @@ import RemindersSection from '../components/RemindersSection.tsx'
 import { enc, splitTags } from '../format.ts'
 import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm } from '../types.ts'
 import { useAction } from '../useAction.ts'
+import { usePaged } from '../usePaged.ts'
+import Pager from '../components/Pager.tsx'
 
 const UNSENT = ['draft', 'approved', 'failed', 'unknown']
+
+/** The contact page's tabs, kept in the address (?tab=notes) so back and links work. */
+const TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'notes', label: 'Notes & reminders' },
+  { key: 'activity', label: 'Activity' },
+  { key: 'occasions', label: 'Occasions & messages' },
+  { key: 'history', label: 'History' },
+] as const
+type TabKey = typeof TABS[number]['key']
 
 function day(ts: string | null): string {
   return ts ? ts.slice(0, 10) : 'never'
@@ -30,6 +42,25 @@ export default function Contact() {
   const [flash, setFlash] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const removing = useAction()
+  const [params, setParams] = useSearchParams()
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const tab: TabKey = TABS.find((t) => t.key === params.get('tab'))?.key ?? 'overview'
+  const history = outbox.filter((x) => !UNSENT.includes(x.status)).reverse()
+  const pagedHistory = usePaged(history, 'contact-history', id)
+
+  function openTab(key: TabKey) {
+    setParams(key === 'overview' ? {} : { tab: key }, { replace: true })
+  }
+
+  function tabKeys(e: KeyboardEvent, i: number) {  // arrow keys move between tabs
+    const next = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1
+      : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : null
+    if (next === null) return
+    e.preventDefault()
+    const j = (next + TABS.length) % TABS.length
+    openTab(TABS[j].key)
+    tabRefs.current[j]?.focus()
+  }
 
   const load = useCallback(async () => {
     try {
@@ -65,7 +96,7 @@ export default function Contact() {
   if (!contact) return <main className="page"><p className="muted">Loading…</p></main>
 
   const unsent = outbox.filter((x) => UNSENT.includes(x.status))
-  const history = outbox.filter((x) => !UNSENT.includes(x.status)).reverse()
+  const counts: Partial<Record<TabKey, number>> = { overview: unsent.length, history: history.length }
   const service = contact.kind === 'group' ? null
     : contact.service ?? `auto (${contact.detected_service ?? 'imessage'})`
 
@@ -84,85 +115,121 @@ export default function Contact() {
           </p>
         </div>
         <div className="actions">
-          <button onClick={() => setEditing((v) => !v)}>{editing ? 'Cancel' : 'Edit'}</button>
+          <button onClick={() => { setEditing((v) => !v); openTab('overview') }}>{editing ? 'Cancel' : 'Edit'}</button>
           <button className="danger-quiet" disabled={removing.busy} onClick={remove}>Remove</button>
         </div>
       </div>
       {removing.error && <p className="error">{removing.error}</p>}
       {flash && <p className="ok" role="status">{flash}</p>}
 
-      {editing ? (
-        <EditContact contact={contact} onSaved={() => { setEditing(false); changed('Saved.') }} />
-      ) : (
-        <section className="card facts small">
-          <div><span className="muted">Tags</span>
-            {contact.tags.length ? contact.tags.map((t) => <Link key={t} className="badge" to={`/tags/${enc(t)}`}>{t}</Link>)
-              : <span className="muted"> none</span>}
-          </div>
-          <div><span className="muted">Last sent</span> {day(contact.last_sent_at)}
-            <span className="muted"> · last heard from</span> {day(contact.last_received_at)}</div>
-          {contact.wants_personal ? <div>Wants a personal message for holidays</div> : null}
-          {contact.notes && <div><span className="muted">Notes</span> {contact.notes}</div>}
-        </section>
-      )}
+      <div className="tabs" role="tablist" aria-label={`About ${contact.name}`}>
+        {TABS.map((t, i) => (
+          <button key={t.key} id={`tab-${t.key}`} role="tab" aria-selected={t.key === tab}
+            aria-controls={`panel-${t.key}`} tabIndex={t.key === tab ? 0 : -1}
+            ref={(el) => { tabRefs.current[i] = el }}
+            className={t.key === tab ? 'tab active' : 'tab'} onClick={() => openTab(t.key)}
+            onKeyDown={(e) => tabKeys(e, i)}>
+            {t.key === 'activity' && contact.kind === 'group' ? 'Activity & members' : t.label}
+            {counts[t.key] ? <span className="count">{counts[t.key]}</span> : null}
+          </button>
+        ))}
+      </div>
 
-      <div className="stack section-gap">
-        <Composer contactId={id} name={contact.name}
-          callName={contact.nickname ?? contact.name.split(' ')[0]} onDone={changed} />
+      <div className="stack" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        {tab === 'overview' && (
+          <>
+            {editing ? (
+              <EditContact contact={contact} onSaved={() => { setEditing(false); changed('Saved.') }} />
+            ) : (
+              <section className="card facts small">
+                <div><span className="muted">Tags</span>
+                  {contact.tags.length ? contact.tags.map((t) => <Link key={t} className="badge" to={`/tags/${enc(t)}`}>{t}</Link>)
+                    : <span className="muted"> none</span>}
+                </div>
+                <div><span className="muted">Last sent</span> {day(contact.last_sent_at)}
+                  <span className="muted"> · last heard from</span> {day(contact.last_received_at)}</div>
+                {contact.wants_personal ? <div>Wants a personal message for holidays</div> : null}
+                {contact.notes && <div><span className="muted">Notes</span> {contact.notes}</div>}
+                {contact.latest_note && (
+                  <div><span className="muted">Latest note ({contact.latest_note.day})</span> {contact.latest_note.body}{' '}
+                    <button className="link" onClick={() => openTab('notes')}>All notes</button></div>
+                )}
+              </section>
+            )}
 
-        <KeepInTouch contact={contact} onChanged={changed} />
+            {unsent.length > 0 && (
+              <section className="stack">
+                <h2>Waiting to send</h2>
+                {unsent.map((x) => <DraftCard key={`${x.id}-${x.status}-${x.body}`} item={x}
+                  showName={false} onChanged={changed} />)}
+              </section>
+            )}
 
-        <NotesSection contactId={id} onChanged={() => changed()} />
+            <Composer contactId={id} name={contact.name}
+              callName={contact.nickname ?? contact.name.split(' ')[0]} onDone={changed} />
 
-        <RemindersSection contactId={id} />
-
-        {unsent.length > 0 && (
-          <section className="stack">
-            <h2>Waiting to send</h2>
-            {unsent.map((x) => <DraftCard key={`${x.id}-${x.status}-${x.body}`} item={x}
-              showName={false} onChanged={changed} />)}
-          </section>
+            <KeepInTouch contact={contact} onChanged={changed} />
+          </>
         )}
 
-        <section className="card stack">
-          <h2>Activity, last 12 months</h2>
-          {!act ? <p className="muted">Loading…</p>
-            : !act.last_synced ? (
-              <p className="muted">No Messages history yet: run <code>crm sync-stats</code> in Terminal.</p>
-            ) : act.months.every((m) => !m.sent && !m.received) ? (
-              <p className="muted">No messages with {contact.name} in the last 12 months
-                {contact.kind === 'person' ? ' (one-to-one; group chats count for the group)' : ''}.</p>
-            ) : (
+        {tab === 'notes' && (
+          <>
+            <NotesSection contactId={id} onChanged={() => changed()} />
+            <RemindersSection contactId={id} />
+          </>
+        )}
+
+        {tab === 'activity' && (
+          <>
+            <section className="card stack">
+              <h2>Activity, last 12 months</h2>
+              {!act ? <p className="muted">Loading…</p>
+                : !act.last_synced ? (
+                  <p className="muted">No Messages history yet: run <code>crm sync-stats</code> in Terminal.</p>
+                ) : act.months.every((m) => !m.sent && !m.received) ? (
+                  <p className="muted">No messages with {contact.name} in the last 12 months
+                    {contact.kind === 'person' ? ' (one-to-one; group chats count for the group)' : ''}.</p>
+                ) : (
+                  <>
+                    <p className={act.rhythm.slipping ? 'note' : 'muted'}>
+                      {act.rhythm.text.charAt(0).toUpperCase() + act.rhythm.text.slice(1)}.
+                      {act.rhythm.slipping && ' That\u2019s well past your usual: maybe reach out?'}
+                    </p>
+                    <ActivityChart months={act.months} name={contact.name} />
+                  </>
+                )}
+            </section>
+            <PatternsSection contactId={id} firstName={contact.nickname ?? contact.name.split(' ')[0]} />
+          </>
+        )}
+
+        {tab === 'occasions' && (
+          <>
+            <Occasions contactId={id} occasions={contact.occasions} onChanged={changed}
+              group={contact.kind === 'group'} />
+            <MessagesSection contactId={id} />
+          </>
+        )}
+
+        {tab === 'history' && (
+          <section className="card stack">
+            <h2>History</h2>
+            {history.length === 0 ? <p className="muted">Nothing sent or skipped yet.</p> : (
               <>
-                <p className={act.rhythm.slipping ? 'note' : 'muted'}>
-                  {act.rhythm.text.charAt(0).toUpperCase() + act.rhythm.text.slice(1)}.
-                  {act.rhythm.slipping && ' That\u2019s well past your usual: maybe reach out?'}
-                </p>
-                <ActivityChart months={act.months} name={contact.name} />
+                <ul className="plain history">
+                  {pagedHistory.rows.map((x) => (
+                    <li key={x.id}>
+                      <span className={`badge st-${x.status}`}>{x.status}</span>
+                      <span className="muted small"> {x.sent_at?.slice(0, 10) ?? x.send_on} · {x.label}</span>
+                      <div>{x.body}</div>
+                    </li>
+                  ))}
+                </ul>
+                <Pager paged={pagedHistory} noun="messages" />
               </>
             )}
-        </section>
-
-        <PatternsSection contactId={id} firstName={contact.nickname ?? contact.name.split(' ')[0]} />
-
-        <Occasions contactId={id} occasions={contact.occasions} onChanged={changed} />
-
-        <MessagesSection contactId={id} />
-
-        <section className="card stack">
-          <h2>History</h2>
-          {history.length === 0 ? <p className="muted">Nothing sent or skipped yet.</p> : (
-            <ul className="plain history">
-              {history.map((x) => (
-                <li key={x.id}>
-                  <span className={`badge st-${x.status}`}>{x.status}</span>
-                  <span className="muted small"> {x.sent_at?.slice(0, 10) ?? x.send_on} · {x.label}</span>
-                  <div>{x.body}</div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+          </section>
+        )}
       </div>
     </main>
   )
