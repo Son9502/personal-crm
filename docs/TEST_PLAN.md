@@ -47,6 +47,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M19 | Names, looking people up, short chat ids | No |
 | M20 | Web app polish: tabs, results per page, tag search, group occasions | No |
 | M21 | Approve by replying to the digest | Texts to you |
+| M22 | Menu bar icon | No |
 
 ### M1. Setup and encryption
 
@@ -584,6 +585,29 @@ About 20 minutes. Only texts you. Needs `CRM_MY_HANDLE` set to **your own number
 | 21.10 | Reply `done <a reminder number>` / `snooze <contact id>` / `called <contact id>` | Each confirmed; Reach out reflects it | |
 | 21.11 | `crm replies --list` | The commands and what they did, no other text | |
 | 21.12 | Clean-up: `crm contact remove <Me Test id> --yes` | Gone, with its drafts | |
+
+---
+
+### M22. Menu bar icon
+
+About 15 minutes. Sends nothing. The icon shows counts only, never names.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 22.1 | `make menubar` | Installs rumps if needed, then "The menu bar icon (✉) is running". A ✉ appears in the menu bar, with the number of drafts waiting next to it if there are any; no Dock icon. If macOS asks about the "personal-crm" Keychain item, choose Always Allow | |
+| 22.2 | `launchctl list \| grep menubar` and `ls -l ~/.personal-crm/menubar.log` | `com.personal-crm.menubar` listed; the log is `-rw-------` | |
+| 22.3 | Click the icon | "N drafts waiting" matches the To review count in the web app; "Daily run: today 9:05" (or yesterday) matches the last `=== run-daily` line in `~/.personal-crm/daily.log`; no names anywhere | |
+| 22.4 | With the web app running (`make status`), click "N drafts waiting" | The browser opens Drafts on To review | |
+| 22.5 | Open http://127.0.0.1:8765/app/drafts?tab=attention, then click another tab | Needs attention is selected; clicking a tab changes the address (`?tab=sent`, …; none for To review) | |
+| 22.6 | Approve one draft in the web app, then the icon's menu > Refresh | The count drops by one, in the menu and next to the icon (it also updates by itself within a minute) | |
+| 22.7 | Menu > Stop web app | The menu shows "Stopping the web app…", then "Start web app"; `make status` says not running | |
+| 22.8 | With it stopped, click "N drafts waiting" | "Starting the web app…" for a few seconds, then the browser opens Drafts; the menu says "Stop web app" | |
+| 22.9 | If anyone is due: click "N people to reach out to" | Opens Reach out | |
+| 22.10 | Add `CRM_PAUSE=1` to `.env`, run `make menubar` (it reads `.env` when it starts), open the menu. Then remove the line and `make menubar` again | ⏸ next to the icon and "Sending is paused (CRM_PAUSE)" in the menu; gone afterwards | |
+| 22.11 | Menu > Quit, wait a minute | The icon goes and stays gone; the web app keeps running (`make status`) | |
+| 22.12 | `make menubar` | The icon is back | |
+| 22.13 | Log out and back in (or restart) | The icon comes back by itself | |
+| 22.14 | Optional: `make menubar-off` | The icon goes; `launchctl list \| grep menubar` prints nothing. `make menubar` to keep using it | |
 
 ---
 

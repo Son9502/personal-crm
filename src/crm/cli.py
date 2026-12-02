@@ -45,7 +45,7 @@ _GROUPS = [
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
-    ("Automation and API", ["run-daily", "replies", "serve", "api-token"]),
+    ("Automation and API", ["run-daily", "replies", "serve", "api-token", "menubar"]),
 ]
 
 
@@ -776,6 +776,12 @@ def build_parser() -> argparse.ArgumentParser:
         "Every request needs the X-CRM-Token header (crm api-token prints it).",
         ["crm serve"])
     top("api-token", "print the token the local API requires", examples=["crm api-token"])
+    top("menubar", "show a menu bar icon with the drafts waiting (opens the web app)",
+        "Counts only, no names: drafts waiting, sends to check, reminders due, people to "
+        "reach out to, paused or dry run, and when the daily job last ran. Click an item to "
+        "open its page (the web app is started if needed). Needs rumps: "
+        "uv pip install -e '.[menubar]'. To start it at login: make menubar.",
+        ["crm menubar"])
 
     lines = []
     for group, commands in _GROUPS:
@@ -817,6 +823,8 @@ def main(argv: list[str] | None = None) -> int:
 
         serve()
         return 0
+    if args.cmd == "menubar":
+        return _menubar()
 
     conn = db.connect(settings)
     try:
@@ -1768,6 +1776,20 @@ def _replies(args, conn, settings, today) -> int:
         print(f"  {r}")
     sys.stdout.flush()
     _text_me(settings, replies.confirmation(results))
+    return 0
+
+
+def _menubar() -> int:
+    if sys.platform != "darwin":
+        print("The menu bar icon is for macOS.", file=sys.stderr)
+        return 1
+    try:
+        from . import menubar_app
+    except ImportError:
+        print("The menu bar icon needs rumps: uv pip install -e '.[menubar]' (then make menubar "
+              "to start it at login).", file=sys.stderr)
+        return 1
+    menubar_app.run()
     return 0
 
 
