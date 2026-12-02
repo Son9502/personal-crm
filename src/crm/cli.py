@@ -1762,9 +1762,11 @@ def _replies(args, conn, settings, today) -> int:
         trim_log(settings.home / "replies.log", keep_runs=200, header="=== replies ")
     except OSError:
         pass
+    # Flushed before texting, so a send error (stderr) lands under this run's header in the log.
     print(f"=== replies {datetime.now():%Y-%m-%d %H:%M} ===")
     for r in results:
         print(f"  {r}")
+    sys.stdout.flush()
     _text_me(settings, replies.confirmation(results))
     return 0
 
