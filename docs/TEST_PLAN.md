@@ -574,7 +574,7 @@ About 20 minutes. Only texts you. Needs `CRM_MY_HANDLE` set to **your own number
 |---|---|---|---|
 | 21.1 | `ops/install-daily.sh` (reinstalls the daily job and adds the replies job; same Python, so the same Full Disk Access) | Says both jobs are installed; `launchctl list \| grep personal-crm` shows `daily` and `replies` | |
 | 21.2 | `ls -l ~/.personal-crm/replies.log` | `-rw-------` | |
-| 21.3 | Make a draft to reply to: `crm --today <2 days before someone's birthday> plan`, or wait for a morning digest with drafts. Then `crm run-daily` | The digest text ends with "Reply y and the numbers to approve (y 4 5), or skip 6." | |
+| 21.3 | Make a draft to reply to, for yourself: `crm contact add "Me Test" <your number> --nickname Me`, then `crm occasion add <its id> custom <2 days from today, MM-DD> --label "Reply test"`, then `crm run-daily` (don't run `crm plan` first: the digest lists only drafts made in that run) | The digest text lists `#… Me Test (…)` and ends with "Reply y and the numbers to approve (y 4 5), or skip 6." | |
 | 21.4 | From your iPhone, reply to the digest: `y <one draft number>` | Within 15 minutes (or right away with `crm replies`): a `crm: approved #… <name> (<occasion>)` text; the draft shows as approved in the app | |
 | 21.5 | Reply `skip <another draft>` | `crm: skipped #…` | |
 | 21.6 | Reply `y 99999` | `crm: #99999 wasn't in a recent digest`; nothing changes | |
@@ -583,6 +583,7 @@ About 20 minutes. Only texts you. Needs `CRM_MY_HANDLE` set to **your own number
 | 21.9 | Ask a friend (who knows) to text you `y <a draft number>` | Nothing happens: only your chat with yourself is read | |
 | 21.10 | Reply `done <a reminder number>` / `snooze <contact id>` / `called <contact id>` | Each confirmed; Reach out reflects it | |
 | 21.11 | `crm replies --list` | The commands and what they did, no other text | |
+| 21.12 | Clean-up: `crm contact remove <Me Test id> --yes` | Gone, with its drafts | |
 
 ---
 
