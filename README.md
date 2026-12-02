@@ -346,15 +346,17 @@ counts only (never names, since the menu bar is on screen for anyone to see):
 - drafts waiting, sends to check and failed sends (each opens Drafts on the right tab)
 - reminders due and people to reach out to (open Reach out)
 - paused or dry run, and when the daily job last ran (flagged as late after 26 hours)
-- Open web app, Start / Stop web app (the same as `make up` / `make down`), Refresh, Quit
+- Open web app, Start / Stop web app (`make up` without rebuilding, and `make down`), Refresh, Quit
 
-Clicking an item when the web app isn't running starts it first. The counts refresh every
-minute. Quit keeps it closed until the next login or `make menubar`. It reads `.env` when it
+Clicking an item when the web app isn't running starts it first, from the last build (run
+`make restart` after pulling changes to rebuild). The counts refresh every 15 seconds and
+whenever you open the menu. Quit keeps it closed until the next login or `make menubar`. It reads `.env` when it
 starts, so run `make menubar` again after changing it.
 
 How it runs: `crm menubar`, as a launchd login item (`com.personal-crm.menubar`) using the
 project's own Python. It never reads Messages, so it isn't given Full Disk Access, and it
-never sends anything. Errors go to `~/.personal-crm/menubar.log` (owner-only).
+never sends anything. Errors, including why the web app didn't start, go to
+`~/.personal-crm/menubar.log` (owner-only).
 
 ## Local API
 

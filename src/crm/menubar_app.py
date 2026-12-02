@@ -1,22 +1,35 @@
 """The menu bar icon (`crm menubar`). Needs rumps: uv pip install -e '.[menubar]'.
 
-Reads the database once a minute (and when you choose Refresh), opening it only for that
-moment. Never sends anything and never reads Messages. Starting and stopping the web app
-goes through ops/web.sh, the same as `make up` / `make down`.
+Reads the database every REFRESH_SECONDS and each time you open the menu, opening it only
+for that moment. Never sends anything and never reads Messages. Starting and stopping the
+web app goes through ops/web.sh: `start` (make up without the build, so no Node is needed)
+and `down`. If either fails, what web.sh printed goes to ~/.personal-crm/menubar.log.
 """
 
 from __future__ import annotations
 
 import subprocess
+import sys
 import threading
 import webbrowser
 from datetime import date, datetime
 
 import rumps
+from Foundation import NSObject
 
 from . import config, db, menubar
 
-REFRESH_SECONDS = 60
+REFRESH_SECONDS = 15
+
+
+class _MenuWatcher(NSObject):
+    """The menu's delegate: refreshes it just before it opens, so it's never out of date."""
+
+    app = None
+
+    def menuNeedsUpdate_(self, menu) -> None:
+        if self.app is not None:
+            self.app.refresh()
 
 
 class MenuBar(rumps.App):
@@ -31,6 +44,9 @@ class MenuBar(rumps.App):
         self.timer.start()
         self.nudge = rumps.Timer(self._redraw_if_dirty, 1)
         self.nudge.start()
+        self.watcher = _MenuWatcher.alloc().init()  # kept here: a menu's delegate isn't retained
+        self.watcher.app = self
+        self.menu._menu.setDelegate_(self.watcher)
         self.refresh()
 
     # ----- reading -----
@@ -71,7 +87,7 @@ class MenuBar(rumps.App):
         elif script and running:
             self.menu.add(rumps.MenuItem("Stop web app", callback=lambda _: self._web("down")))
         elif script:
-            self.menu.add(rumps.MenuItem("Start web app", callback=lambda _: self._web("up")))
+            self.menu.add(rumps.MenuItem("Start web app", callback=lambda _: self._web("start")))
         self.menu.add(rumps.MenuItem("Refresh", callback=lambda _: self.refresh()))
         self.menu.add(rumps.separator)
         self.menu.add(rumps.MenuItem("Quit", callback=lambda _: rumps.quit_application()))
@@ -85,22 +101,25 @@ class MenuBar(rumps.App):
             if menubar.server_running():
                 webbrowser.open(url)
             else:
-                self._web("up", then_open=url)
+                self._web("start", then_open=url)
         return open_page
 
     def _web(self, action: str, then_open: str | None = None) -> None:
-        """Run ops/web.sh up|down in the background; the menu says so meanwhile."""
+        """Run ops/web.sh start|down in the background; the menu says so meanwhile."""
         script = menubar.web_script()
         if script is None or self.busy:
             return
-        self.busy = "Starting the web app…" if action == "up" else "Stopping the web app…"
+        self.busy = "Starting the web app…" if action == "start" else "Stopping the web app…"
         self.refresh()
 
         def work() -> None:
             done = subprocess.run([str(script), action], capture_output=True, text=True, check=False)
             if done.returncode != 0:
-                verb = "start" if action == "up" else "stop"
-                self.problem = f"Couldn't {verb} the web app: see make logs"
+                verb = "start" if action == "start" else "stop"
+                self.problem = f"Couldn't {verb} the web app: see ~/.personal-crm/menubar.log"
+                # launchd sends stderr to menubar.log. web.sh's output has no names or text.
+                print(f"=== web.sh {action} failed {datetime.now():%Y-%m-%d %H:%M} ===\n"
+                      f"{done.stdout}{done.stderr}", file=sys.stderr, flush=True)
             else:
                 self.problem = None
                 if then_open:

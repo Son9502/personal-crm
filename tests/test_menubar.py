@@ -199,7 +199,27 @@ def test_cli_menubar_runs_the_app(monkeypatch):
 def test_app_module_loads():
     pytest.importorskip("rumps")
     from crm import menubar_app
-    assert menubar_app.REFRESH_SECONDS == 60 and callable(menubar_app.run)
+    assert menubar_app.REFRESH_SECONDS == 15 and callable(menubar_app.run)
+
+
+def test_menu_refreshes_when_opened():
+    pytest.importorskip("rumps")
+    from crm import menubar_app
+    calls = []
+    watcher = menubar_app._MenuWatcher.alloc().init()
+    watcher.menuNeedsUpdate_(None)                  # no app yet: nothing happens
+    watcher.app = type("App", (), {"refresh": lambda self: calls.append(1)})()
+    watcher.menuNeedsUpdate_(None)
+    assert calls == [1]
+
+
+def test_web_sh_start_skips_the_build():
+    """The menu bar starts the web app with `web.sh start`: the last build, no Node (under
+    launchd, an older Node can come first on PATH and fail the build)."""
+    script = Path(menubar.web_script()).read_text()
+    assert "start) up --no-build ;;" in script
+    assert 'if [[ "${1:-}" == "--no-build" ]]' in script
+    assert "up|start|down|restart|status|logs" in script
 
 
 def test_help_lists_menubar(capsys):

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run the web app (crm serve) in the background, and stop it again. Used by the Makefile:
 #   make up        sync from Messages, build the web app, start crm serve
+#   (start)        the same without building: what the menu bar icon uses
 #   make down      stop crm serve
 #   make restart   down, then up (after pulling changes)
 #   make status    is it running, and where
@@ -60,7 +61,12 @@ up() {
     fi
 
     echo "2/3 Building the web app…"
-    if command -v npm >/dev/null; then
+    if [[ "${1:-}" == "--no-build" ]]; then
+        # The menu bar icon starts it this way: no Node needed, just the last build.
+        [[ -f "$REPO/web/dist/index.html" ]] || {
+            echo "    The web app was never built: run make up once from Terminal." >&2; exit 1; }
+        echo "    Skipped: using the last build (make restart rebuilds it)."
+    elif command -v npm >/dev/null; then
         [[ -d "$REPO/web/node_modules" ]] || (cd "$REPO/web" && npm ci --silent)
         (cd "$REPO/web" && npm run --silent build >/dev/null)
     elif [[ -f "$REPO/web/dist/index.html" ]]; then
@@ -130,9 +136,10 @@ logs() {
 
 case "${1:-}" in
     up) up ;;
+    start) up --no-build ;;
     down) down ;;
     restart) down; up ;;
     status) status ;;
     logs) logs ;;
-    *) echo "usage: ops/web.sh up|down|restart|status|logs" >&2; exit 2 ;;
+    *) echo "usage: ops/web.sh up|start|down|restart|status|logs" >&2; exit 2 ;;
 esac
