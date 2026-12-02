@@ -606,7 +606,7 @@ About 15 minutes. Sends nothing. The icon shows counts only, never names.
 | 22.10 | Add `CRM_PAUSE=1` to `.env`, run `make menubar` (it reads `.env` when it starts), open the menu. Then remove the line and `make menubar` again | ⏸ next to the icon and "Sending is paused (CRM_PAUSE)" in the menu; gone afterwards | |
 | 22.11 | Menu > Quit, wait a minute | The icon goes and stays gone; the web app keeps running (`make status`) | |
 | 22.12 | `make menubar` | The icon is back | |
-| 22.13 | Log out and back in (or restart) | The icon comes back by itself | |
+| 22.13 | With the icon installed (quit or not, but not after `make menubar-off`), log out and back in (or restart). No command to run | The icon comes back by itself | |
 | 22.14 | Optional: `make menubar-off` | The icon goes; `launchctl list \| grep menubar` prints nothing. `make menubar` to keep using it | |
 
 ---

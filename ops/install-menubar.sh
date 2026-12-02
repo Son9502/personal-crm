@@ -40,6 +40,12 @@ touch "$CRM_HOME/menubar.log"
 chmod 600 "$CRM_HOME/menubar.log"
 
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+# bootout returns before a running icon has quit; loading it again meanwhile fails with
+# "Bootstrap failed: 5: Input/output error". Wait (up to 10 s) until it's gone.
+for _ in $(seq 1 40); do
+    launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1 || break
+    sleep 0.25
+done
 launchctl bootstrap "$DOMAIN" "$DEST"
 
 cat <<MSG

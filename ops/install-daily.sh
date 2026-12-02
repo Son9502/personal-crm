@@ -69,6 +69,12 @@ done
 
 for name in "$LABEL" "$REPLIES_LABEL"; do
     launchctl bootout "$DOMAIN/$name" 2>/dev/null || true
+    # bootout returns before a running job has stopped; loading it again meanwhile fails
+    # with "Bootstrap failed: 5". Wait (up to 10 s) until it's gone.
+    for _ in $(seq 1 40); do
+        launchctl print "$DOMAIN/$name" >/dev/null 2>&1 || break
+        sleep 0.25
+    done
     launchctl bootstrap "$DOMAIN" "$HOME/Library/LaunchAgents/$name.plist"
 done
 
