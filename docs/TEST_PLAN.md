@@ -48,6 +48,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M20 | Web app polish: tabs, results per page, tag search, group occasions | No |
 | M21 | Approve by replying to the digest | Texts to you |
 | M22 | Menu bar icon | No |
+| M23 | WhatsApp counts | No |
 
 ### M1. Setup and encryption
 
@@ -608,6 +609,25 @@ About 15 minutes. Sends nothing. The icon shows counts only, never names.
 | 22.12 | `make menubar` | The icon is back | |
 | 22.13 | With the icon installed (quit or not, but not after `make menubar-off`), log out and back in (or restart). No command to run | The icon comes back by itself | |
 | 22.14 | Optional: `make menubar-off` | The icon goes; `launchctl list \| grep menubar` prints nothing. `make menubar` to keep using it | |
+
+---
+
+### M23. WhatsApp counts
+
+About 15 minutes. Sends nothing. Needs the WhatsApp desktop app signed in on this Mac.
+The first command upgrades your database (schema v16; a backup is made first).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 23.1 | `crm sync-stats` (in Terminal or VS Code, which has Full Disk Access) | The usual Messages lines, then "WhatsApp: N contact(s) in touch in the last 36 months (M one-to-one chat(s) read)", and how many chats use a private id without a number. No names, no text | |
+| 23.2 | `crm report --months 3` | People you WhatsApp have "Messages … · WhatsApp …" at the end of their line, and the totals line ends with the overall split; others don't | |
+| 23.3 | Pick someone you mostly WhatsApp: `crm report --contact <id> --months 3` | Their months include WhatsApp ("(Messages 2 · WhatsApp 30)"); their rhythm reflects WhatsApp too | |
+| 23.4 | Web app (`make restart`): Report | A WhatsApp column (– for people without any); the note says counts are Messages and WhatsApp together; "Last in touch" is more recent for people you WhatsApp | |
+| 23.5 | Their contact page | "On WhatsApp: last sent … · last heard from …"; the activity chart's tooltip and table view say how many were on WhatsApp | |
+| 23.6 | Reach out / `crm due` | Someone you WhatsApped recently isn't listed as due because of Messages silence | |
+| 23.7 | Someone with no WhatsApp | No WhatsApp line on their page, no WhatsApp in their report line | |
+| 23.8 | `CRM_WHATSAPP=0 crm sync-stats` | No WhatsApp line; the counts already stored stay | |
+| 23.9 | After 9:05 tomorrow: `grep -i whatsapp ~/.personal-crm/daily.log` | Nothing (it ran quietly). If it says "WhatsApp counting skipped", give the job's Python (~/.personal-crm/runtime/bin/python) Full Disk Access again | |
 
 ---
 

@@ -30,10 +30,11 @@ def list_contacts(conn):
         """SELECT c.id, c.name, c.nickname, c.kind, c.handle, c.notes, c.service, c.timezone,
                   c.wants_personal, c.first_name, c.last_name,
                   s.service AS detected_service, COUNT(o.id) AS occasions,
-                  MAX(COALESCE(s.last_sent_at, ''), COALESCE(s.last_received_at, '')) AS last_contact
+                  MAX(COALESCE(a.last_sent_at, ''), COALESCE(a.last_received_at, '')) AS last_contact
            FROM contacts c
            LEFT JOIN occasions o ON o.contact_id = c.id
            LEFT JOIN contact_stats s ON s.contact_id = c.id
+           LEFT JOIN all_stats a ON a.contact_id = c.id  -- Messages or WhatsApp, the latest
            GROUP BY c.id ORDER BY c.name"""
     ).fetchall()
 

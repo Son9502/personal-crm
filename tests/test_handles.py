@@ -74,7 +74,7 @@ def test_activity_and_last_contact_count_every_handle(env):
     chatdb.sync_activity(conn, settings, TODAY)
     chatdb.sync_stats(conn, settings)
     assert activity.contact_months(conn, sam, TODAY, 1) == [
-        {"month": "2026-11", "sent": 3, "received": 4}]
+        {"month": "2026-11", "sent": 3, "received": 4, "whatsapp": 0}]
     last = next(c for c in manage.list_contacts(conn) if c["id"] == sam)["last_contact"]
     assert last.startswith("2026-11-12")                   # the email conversation was later
 
@@ -142,7 +142,8 @@ def test_vcard_import_keeps_every_handle_and_syncs(env, tmp_path):
     conn.commit()
     assert cli.main(["--today", "2026-11-29", "import-vcard", str(f), "--yes"]) == 0
     sam = manage.list_contacts(conn)[0]["id"]
-    assert activity.contact_months(conn, sam, TODAY, 1)[0] == {"month": "2026-11", "sent": 3, "received": 4}
+    assert activity.contact_months(conn, sam, TODAY, 1)[0] == {
+        "month": "2026-11", "sent": 3, "received": 4, "whatsapp": 0}
 
 
 def test_vcard_preview_matches_on_extra_handles(env):

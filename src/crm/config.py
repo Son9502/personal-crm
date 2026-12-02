@@ -48,6 +48,7 @@ class Settings:
     api_token: str | None
     chat_db: Path
     ollama_allow_remote: bool = False  # CRM_OLLAMA_ALLOW_REMOTE=1: let rewording leave this Mac
+    whatsapp_dirs: tuple[Path, ...] = ()  # WhatsApp desktop data folders to count; () = off
 
 
 def load() -> Settings:
@@ -70,4 +71,22 @@ def load() -> Settings:
         chat_db=Path(
             os.environ.get("CRM_CHAT_DB", Path.home() / "Library/Messages/chat.db")
         ).expanduser(),
+        whatsapp_dirs=_whatsapp_dirs(),
     )
+
+
+# WhatsApp and WhatsApp Business keep their chats here (the Mac App Store apps).
+WHATSAPP_DIRS = (
+    "~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared",
+    "~/Library/Group Containers/group.net.whatsapp.WhatsAppSMB.shared",
+)
+
+
+def _whatsapp_dirs() -> tuple[Path, ...]:
+    """CRM_WHATSAPP=0 turns WhatsApp counting off; CRM_WHATSAPP_DIRS (separated by :)
+    points it elsewhere."""
+    if not _flag("CRM_WHATSAPP", True):
+        return ()
+    custom = os.environ.get("CRM_WHATSAPP_DIRS")
+    dirs = custom.split(os.pathsep) if custom else WHATSAPP_DIRS
+    return tuple(Path(d).expanduser() for d in dirs if d.strip())

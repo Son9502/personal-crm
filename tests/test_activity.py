@@ -181,7 +181,7 @@ def test_report_totals_trend_and_order(env):
     assert [(p["name"], p["days_since"]) for p in data["people"]] == [
         ("Cy", None), ("Bo", 259), ("Book club", 19), ("Ada Lovelace", 13)]
     assert data["totals"] == {"contacts": 4, "in_touch": 2, "quiet": 2, "slipping": 0,
-                              "sent": 8, "received": 13}
+                              "sent": 8, "received": 13, "whatsapp": 0}
 
 
 def test_report_for_one_tag(env):
@@ -259,8 +259,8 @@ def test_api_report_endpoints(env):
     assert {x["name"] for x in t["tags"]} == {"family", "college"}
     a = client.get(f"/contacts/{ada}/activity", params={"months": 2, "today": "2026-11-29"},
                    headers=H).json()
-    assert a["months"] == [{"month": "2026-10", "sent": 1, "received": 0},
-                           {"month": "2026-11", "sent": 4, "received": 5}]
+    assert a["months"] == [{"month": "2026-10", "sent": 1, "received": 0, "whatsapp": 0},
+                           {"month": "2026-11", "sent": 4, "received": 5, "whatsapp": 0}]
     assert client.get("/report", params={"tag": "nope"}, headers=H).status_code == 404
     assert client.get("/report", params={"months": 0}, headers=H).status_code == 400
 

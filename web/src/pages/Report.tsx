@@ -51,6 +51,8 @@ export default function Report() {
     [data, quietOnly, slippingOnly])
 
   const pagedPeople = usePaged(people, 'report-people', `${months}|${tag}|${sort}|${quietOnly}|${slippingOnly}`)
+  /** The WhatsApp column only shows when some of the messages were on WhatsApp. */
+  const hasWhatsApp = (data?.totals.whatsapp ?? 0) > 0
   const pagedTags = usePaged(tagData?.tags ?? [], 'report-tags', months)
 
   const sortText: Record<Sort, string> = {
@@ -137,12 +139,14 @@ export default function Report() {
 
       {view === 'people' && data && (
         <section className="card">
-          <p className="muted small">{range}. {sortText[sort]}. Trend: one column per month, the latest highlighted.</p>
+          <p className="muted small">{range}. {sortText[sort]}. Trend: one column per month, the latest highlighted.
+            {hasWhatsApp && ' Counts are Messages and WhatsApp together; the WhatsApp column says how many were WhatsApp.'}</p>
           <Pager paged={pagedPeople} noun="people" />
           <div className="table-scroll">
             <table className="data-table">
               <thead>
                 <tr><th>Name</th><th>Tags</th><th className="num">Sent</th><th className="num">Received</th>
+                  {hasWhatsApp && <th className="num" title="How many of the messages were on WhatsApp (the rest: Messages)">WhatsApp</th>}
                   <th className="num">Months</th><th>Trend</th><th>Usually</th><th className="num" title="Share of conversations you started (last year)">You start</th><th>Last in touch</th></tr>
               </thead>
               <tbody>
@@ -154,6 +158,7 @@ export default function Report() {
                     <td>{p.tags.map((t) => <Link key={t} className="badge" to={`/tags/${enc(t)}`}>{t}</Link>)}</td>
                     <td className="num">{p.sent}</td>
                     <td className="num">{p.received}</td>
+                    {hasWhatsApp && <td className="num muted">{p.whatsapp || '–'}</td>}
                     <td className="num">{p.active_months}/{data.months.length}</td>
                     <td><Sparkline values={p.trend} months={data.months} /></td>
                     <td className="muted" title={p.rhythm}>{every(p.usual_gap)}</td>
