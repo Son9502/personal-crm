@@ -32,6 +32,7 @@ from . import (
     service,
     tags,
     vcard,
+    whatsapp,
 )
 
 _RAW = argparse.RawDescriptionHelpFormatter
@@ -538,11 +539,14 @@ def build_parser() -> argparse.ArgumentParser:
     st = top("stale", "list people you haven't messaged or heard from in N days",
              "Uses the dates from crm sync-stats.", ["crm stale", "crm stale --days 30"])
     st.add_argument("--days", type=int, default=90, metavar="N", help="default 90")
-    top("sync-stats", "update last-contacted dates and monthly activity from Messages",
+    top("sync-stats", "update last-contacted dates and monthly activity from Messages and WhatsApp",
         "Reads only timestamps, never message text, and opens Messages' database read-only. "
         "Also refills how many messages you sent and received per contact per month (the "
         "last 36 months) for crm report. The daily run does this too. Needs Full Disk "
-        "Access for the app running it (Terminal or VS Code).",
+        "Access for the app running it (Terminal or VS Code). WhatsApp: if the WhatsApp "
+        "desktop app is on this Mac, its one-to-one chats are counted the same way (times and "
+        "direction only), matched by phone number, and added to Messages for last contact, "
+        "rhythm and reach-out; reports show how much was WhatsApp. CRM_WHATSAPP=0 turns it off.",
         ["crm sync-stats"])
     pt = top("patterns", "who starts conversations with someone, reply speed, when you talk",
              "From your Messages history over the last year (never message text): who starts "
@@ -913,10 +917,7 @@ def _dispatch(args, conn, settings, today) -> int:
     elif args.cmd == "send-due":
         print(service.send_due(conn, settings, today).summary(settings.dry_run))
     elif args.cmd == "sync-stats":
-        print(f"Updated stats for {chatdb.sync_stats(conn, settings)} contacts")
-        print(f"Monthly activity: {chatdb.sync_activity(conn, settings, today)} contact(s) "
-              f"in touch in the last {chatdb.ACTIVITY_MONTHS} months")
-        print(f"Conversation patterns: {chatdb.sync_patterns(conn, settings, today)} contact(s)")
+        return _sync_stats(conn, settings, today)
     elif args.cmd == "report":
         return _report(args, conn, today)
     elif args.cmd == "patterns":
@@ -1657,6 +1658,11 @@ def _month_name(month: str) -> str:
     return datetime.strptime(month, "%Y-%m").strftime("%b %Y")
 
 
+def _split(total: int, whatsapp: int) -> str:
+    """"Messages 40 · WhatsApp 12": how a total splits between the two apps."""
+    return f"Messages {total - whatsapp} · WhatsApp {whatsapp}"
+
+
 def _report(args, conn, today) -> int:
     synced = activity.last_synced(conn)
     if args.contact is not None:
@@ -1671,7 +1677,8 @@ def _report(args, conn, today) -> int:
         for r in rows:
             total = r["sent"] + r["received"]
             bar = "█" * max(1, round(total / top * 30)) if total else ""
-            print(f"  {r['month']}  {bar:<30}  {r['sent']} / {r['received']}")
+            wa = f"  ({_split(total, r['whatsapp'])})" if r["whatsapp"] else ""
+            print(f"  {r['month']}  {bar:<30}  {r['sent']} / {r['received']}{wa}")
     elif args.by_tag:
         data = activity.tag_report(conn, today, args.months)
         print(f"Tags, {_month_name(data['months'][0])} to {_month_name(data['months'][-1])}")
@@ -1707,16 +1714,18 @@ def _report(args, conn, today) -> int:
                          if r["usual_gap"] else "–")
                 flag = "  slipping" if r["slipping"] else ""
                 starts = f"{r['you_start']}%" if r["you_start"] is not None else "–"
+                wa = f"  {_split(r['total'], r['whatsapp'])}" if r["whatsapp"] else ""
                 print(f"  {r['name'][:24]:<24} {ago:<15} {usual:<12} {starts:<10} {r['sent']:>5} "
                       f"{r['received']:>5}  {r['active_months']:>2}/{len(data['months']):<2}   "
-                      f"{_spark(r['trend'])}{flag}")
+                      f"{_spark(r['trend'])}{flag}{wa}")
         t = data["totals"]
         if not args.slipping:
             print(f"In touch with {t['in_touch']} of {t['contacts']}"
                   + (f"; {t['quiet']} quiet (crm report --quiet)"
                      if t["quiet"] and not args.quiet else "")
                   + (f"; {t['slipping']} slipping (crm report --slipping)"
-                     if t["slipping"] and not args.quiet else ""))
+                     if t["slipping"] and not args.quiet else "")
+                  + (f". {_split(t['sent'] + t['received'], t['whatsapp'])}" if t["whatsapp"] else ""))
     if synced and (fresh := activity.added_since_sync(conn)):
         print(f"Note: {fresh} contact(s) added since the last sync show no activity yet: "
               "run crm sync-stats")
@@ -1779,6 +1788,25 @@ def _replies(args, conn, settings, today) -> int:
     return 0
 
 
+def _sync_stats(conn, settings, today) -> int:
+    code = 0
+    try:
+        print(f"Updated stats for {chatdb.sync_stats(conn, settings)} contacts")
+        print(f"Monthly activity: {chatdb.sync_activity(conn, settings, today)} contact(s) "
+              f"in touch in the last {chatdb.ACTIVITY_MONTHS} months")
+        print(f"Conversation patterns: {chatdb.sync_patterns(conn, settings, today)} contact(s)")
+    except Exception as exc:  # WhatsApp still gets its turn
+        print(f"Messages: couldn't read it ({exc})", file=sys.stderr)
+        code = 1
+    if settings.whatsapp_dirs:
+        try:
+            print(whatsapp.describe(whatsapp.sync(conn, settings, today)))
+        except Exception as exc:
+            print(f"WhatsApp: couldn't read it ({exc})", file=sys.stderr)
+            code = 1
+    return code
+
+
 def _menubar() -> int:
     if sys.platform != "darwin":
         print("The menu bar icon is for macOS.", file=sys.stderr)
@@ -1822,6 +1850,8 @@ def _run_daily(conn, settings, today) -> int:
     except Exception as exc:  # non-fatal: no Full Disk Access, not on a Mac, etc.
         print(f"chat.db sync/verify skipped: {exc}", file=sys.stderr)
         checked = None
+    if problem := whatsapp.sync_quietly(conn, settings, today):  # on its own: never stops the rest
+        print(problem, file=sys.stderr)
     reply_results = []
     if settings.my_handle:  # act on overnight replies before planning and sending
         try:

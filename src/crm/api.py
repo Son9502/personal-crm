@@ -281,8 +281,10 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
     row = next((r for r in manage.list_contacts(conn) if r["id"] == contact_id), None)
     if row is None:
         manage.get_contact(conn, contact_id)  # raises "No contact #id"
-    stats = conn.execute("SELECT last_sent_at, last_received_at FROM contact_stats "
+    stats = conn.execute("SELECT last_sent_at, last_received_at FROM all_stats "
                          "WHERE contact_id = ?", (contact_id,)).fetchone()
+    wa = conn.execute("SELECT last_sent_at, last_received_at FROM whatsapp_stats "
+                      "WHERE contact_id = ?", (contact_id,)).fetchone()
     by_holiday = {h.id: h for h in holidays.load(conn)}
     occ = [_occasion_dict(o, by_holiday, today)
            for o in manage.list_occasions(conn, contact_id)]
@@ -313,6 +315,9 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
             "other_handles": manage.extra_handles(conn, contact_id),
             "last_sent_at": stats["last_sent_at"] if stats else None,
             "last_received_at": stats["last_received_at"] if stats else None,
+            # The same dates from WhatsApp alone (null if never on WhatsApp, or not synced).
+            "whatsapp_last_sent_at": wa["last_sent_at"] if wa else None,
+            "whatsapp_last_received_at": wa["last_received_at"] if wa else None,
             "occasions": occ,
             "outbox": [{**dict(x), "note": service.show_note(x["note"], x["id"])
                         if x["note"] else None} for x in outbox]}

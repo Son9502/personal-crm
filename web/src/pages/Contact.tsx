@@ -148,6 +148,10 @@ export default function Contact() {
                 </div>
                 <div><span className="muted">Last sent</span> {day(contact.last_sent_at)}
                   <span className="muted"> · last heard from</span> {day(contact.last_received_at)}</div>
+                {(contact.whatsapp_last_sent_at || contact.whatsapp_last_received_at) && (
+                  <div><span className="muted">On WhatsApp: last sent</span> {day(contact.whatsapp_last_sent_at)}
+                    <span className="muted"> · last heard from</span> {day(contact.whatsapp_last_received_at)}</div>
+                )}
                 {contact.wants_personal ? <div>Wants a personal message for holidays</div> : null}
                 {contact.notes && <div><span className="muted">Notes</span> {contact.notes}</div>}
                 {contact.latest_note && (

@@ -252,6 +252,12 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
   text is read (tests check this). Only replies that are commands act; the rest are
   ignored, and only the parsed command (`approve 4 5`) is stored, never the text. A
   draft is approved only if a recent digest showed it to you and its text hasn't changed.
+- **WhatsApp is counts only too, and read-only:** if the WhatsApp desktop app is on this
+  Mac, `sync-stats` and the daily run open its database read-only and read, per one-to-one
+  chat, only its id and each message's time and direction. Never text, never names, never
+  group chats (a test makes SQLite refuse any read of those columns). Private-id ("LID")
+  chats are turned into phone numbers from WhatsApp's own id/number columns only.
+  `CRM_WHATSAPP=0` turns it off.
 - **Full Disk Access goes to a private Python** (`~/.personal-crm/runtime`), not the shared
   one, so other scripts can't read your files through it. The daily log is owner-only and
   trimmed to the last 30 runs.

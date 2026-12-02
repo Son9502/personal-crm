@@ -50,7 +50,8 @@ export default function ActivityChart({ months, name }: { months: ActivityMonth[
   const ticks = [0, max / 2, max]
   const peakIndex = peak ? totals.indexOf(peak) : -1
   const everyOther = band < 34
-  const sum = (k: 'sent' | 'received') => months.reduce((a, m) => a + m[k], 0)
+  const sum = (k: 'sent' | 'received' | 'whatsapp') => months.reduce((a, m) => a + (m[k] ?? 0), 0)
+  const anyWhatsApp = sum('whatsapp') > 0
   /** Beside the hovered column (right of it, or left near the edge), never over it. */
   const tipPosition = (i: number) => {
     const center = PAD.left + band * i + band / 2
@@ -72,10 +73,11 @@ export default function ActivityChart({ months, name }: { months: ActivityMonth[
 
       {asTable ? (
         <table className="data-table small">
-          <thead><tr><th>Month</th><th>Sent</th><th>Received</th></tr></thead>
+          <thead><tr><th>Month</th><th>Sent</th><th>Received</th>{anyWhatsApp && <th>Of them, WhatsApp</th>}</tr></thead>
           <tbody>
             {months.map((m) => (
-              <tr key={m.month}><td>{monthLabel(m.month, true)}</td><td>{m.sent}</td><td>{m.received}</td></tr>
+              <tr key={m.month}><td>{monthLabel(m.month, true)}</td><td>{m.sent}</td><td>{m.received}</td>
+                {anyWhatsApp && <td>{m.whatsapp}</td>}</tr>
             ))}
           </tbody>
         </table>
@@ -83,7 +85,8 @@ export default function ActivityChart({ months, name }: { months: ActivityMonth[
         <div ref={wrap} className="chart-wrap" onPointerLeave={() => setActive(null)}>
           <svg width={width} height={HEIGHT} role="img"
             aria-label={`${name}: messages per month, last ${months.length} months. ` +
-              `${sum('sent')} sent, ${sum('received')} received.`}>
+              `${sum('sent')} sent, ${sum('received')} received` +
+              (anyWhatsApp ? `, ${sum('whatsapp')} of them on WhatsApp.` : '.')}>
             {ticks.map((t) => (
               <g key={t}>
                 <line className="grid" x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} />
@@ -132,6 +135,9 @@ export default function ActivityChart({ months, name }: { months: ActivityMonth[
               <div className="tip-title">{monthLabel(months[active].month, true)}</div>
               <div className="tip-row"><span className="key k1" /><strong>{months[active].sent}</strong> sent</div>
               <div className="tip-row"><span className="key k2" /><strong>{months[active].received}</strong> received</div>
+              {months[active].whatsapp > 0 && (
+                <div className="tip-row muted">{months[active].whatsapp} of them on WhatsApp</div>
+              )}
             </div>
           )}
         </div>

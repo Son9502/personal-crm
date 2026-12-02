@@ -30,11 +30,11 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | Check | Where | What fails it |
 |---|---|---|
 | **ruff** | Python 3.11 and 3.12 | Unused imports and variables, likely bugs (bugbear), import order, lines over 120 characters, old syntax. Config in `pyproject.toml` |
-| **pytest** | Python 3.11 and 3.12 | Any of the 583 tests below |
+| **pytest** | Python 3.11 and 3.12 | Any of the 612 tests below |
 | **oxlint** | Node 22 | Any warning in `web/src` (React rules, hooks, purity) |
 | **TypeScript + Vite build** | Node 22 | Type errors in the web app, or a build that doesn't finish |
 
-## What the tests cover (583 tests)
+## What the tests cover (612 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -65,6 +65,7 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | CLI help | `test_cli_help.py` | 81 | `crm help` lists every command; bare `crm` shows help; every command and sub-action has a description and examples (new commands fail this test until documented). |
 | First and last names, looking people up | `test_lookup.py` | 16 | First / last split from the name unless set (one-word names have no last name, groups neither); setting and clearing them; names of three words or more flagged; **`{first}` prefers the nickname, `{last}`** for each case; vCard `N`; `crm contact names`; **`crm contact show`** by name, nickname, any handle in any format, tag, and all of them together, tab-separated fields, everything when no fields, `--json`, no match / unknown field / nobody named are errors; `crm contact list --json`; API `first` / `last`. |
 | Menu bar icon | `test_menubar.py` | 26 | Counts drafts waiting, sends to check (unknown), failed sends, reminders due and people to reach out to, and nothing else (approved, sent, skipped, done or future reminders); paused and dry run from settings; **the last daily run from `daily.log`** (no log, no header); the title (`✉ 3 ! ⏸`, `?` on a database error); the menu's lines and which page each opens (sends needing a look open Needs attention), plurals, "today / yesterday / Nov 30", **late when the daily run is over 26 hours old**; **counts only, never a name or a note**; whether the web app is running; **never imports chat.db reading, sending or replies**; `crm menubar` without rumps or off a Mac says what to do, and runs the app; the app module loads when rumps is installed, and **the menu refreshes as it opens** (both skipped in CI); the web app is started with `web.sh start` (the last build, no Node). |
+| WhatsApp counts | `test_whatsapp.py` | 29 | Against fake WhatsApp databases: one-to-one chats counted per day and month, each way, with last sent / received; **system notices (types 6 and 10), group chats and non-contacts left out**; photos count; numbers in any format and every handle a contact has; WhatsApp Business added; **private ids (LID) matched through WhatsApp's id/number pairs and its address book copy**, the rest counted as unmatched; chat id parsing; older months kept, the window refilled without doubling; group contacts get nothing; **SQLite refuses any read of text or name columns and the sync still works**; opened read-only; **not installed changes nothing, `CRM_WHATSAPP=0` turns it off, a changed layout stops only WhatsApp** (sync-stats and run-daily carry on); adding someone counts their WhatsApp; **added to Messages for the report (with the split), last contact, sort, rhythm, window totals, Reach out and `stale`**; the API's WhatsApp dates and report field; removing a contact removes their counts; the CLI report's "Messages 5 · WhatsApp 4". |
 
 Keep this table in step with the tests: when a file gains or loses tests, update its
 count and what it checks. `pytest --collect-only -q | grep :: | cut -d: -f1 | sort | uniq -c`

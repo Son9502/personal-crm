@@ -1,5 +1,8 @@
 """How often you're in touch: monthly message counts per contact (from `crm sync-stats`)
 turned into reports per person and per tag. Counts only; message text is never read.
+
+Messages and WhatsApp are added together (the all_* views) for everything about being in
+touch; `whatsapp` fields say how much of it was WhatsApp.
 """
 
 from __future__ import annotations
@@ -31,10 +34,13 @@ def added_since_sync(conn) -> int:
     return conn.execute("SELECT COUNT(*) FROM contacts WHERE created_at > ?", (synced,)).fetchone()[0]
 
 
-def _counts(conn, months: list[str]) -> dict[int, dict[str, tuple[int, int]]]:
+def _counts(conn, months: list[str], table: str = "all_activity") -> dict[int, dict[str, tuple[int, int]]]:
+    """contact -> month -> (sent, received). all_activity: Messages and WhatsApp together;
+    whatsapp_activity: WhatsApp only."""
+    assert table in ("all_activity", "whatsapp_activity", "contact_activity")
     out: dict[int, dict[str, tuple[int, int]]] = {}
     for r in conn.execute(
-        "SELECT contact_id, month, sent, received FROM contact_activity WHERE month BETWEEN ? AND ?",
+        f"SELECT contact_id, month, sent, received FROM {table} WHERE month BETWEEN ? AND ?",
         (months[0], months[-1]),
     ):
         out.setdefault(r["contact_id"], {})[r["month"]] = (r["sent"], r["received"])
@@ -42,11 +48,14 @@ def _counts(conn, months: list[str]) -> dict[int, dict[str, tuple[int, int]]]:
 
 
 def contact_months(conn, contact_id: int, today: date, count: int = 12) -> list[dict]:
-    """One contact's sent/received per month, oldest first, zeros for quiet months."""
+    """One contact's sent/received per month (Messages and WhatsApp together), oldest
+    first, zeros for quiet months. `whatsapp`: how many of that month's were WhatsApp."""
     manage.get_contact(conn, contact_id)
     months = months_back(today, count)
     mine = _counts(conn, months).get(contact_id, {})
-    return [{"month": m, "sent": mine.get(m, (0, 0))[0], "received": mine.get(m, (0, 0))[1]}
+    wa = _counts(conn, months, "whatsapp_activity").get(contact_id, {})
+    return [{"month": m, "sent": mine.get(m, (0, 0))[0], "received": mine.get(m, (0, 0))[1],
+             "whatsapp": sum(wa.get(m, (0, 0)))}
             for m in months]
 
 
@@ -68,11 +77,11 @@ def rhythms(conn, today: date, lookback: int = RHYTHM_DAYS) -> dict[int, dict]:
     - silence: days since the last of them
     - slipping: it's been at least twice the usual gap, and at least a week
     - overdue_by: days past the usual gap, when slipping
-    Counts only (from contact_activity_days); no scores."""
+    Counts only (Messages and WhatsApp days together); no scores."""
     start = (today - timedelta(days=lookback - 1)).isoformat()
     days: dict[int, list[date]] = {}
     for r in conn.execute(
-        """SELECT contact_id, day FROM contact_activity_days
+        """SELECT contact_id, day FROM all_activity_days
            WHERE day BETWEEN ? AND ? AND (sent > 0 OR received > 0) ORDER BY contact_id, day""",
         (start, today.isoformat()),
     ):
@@ -131,6 +140,7 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
     latest = notes.latest_notes(conn)
     convo = patterns.load_all(conn)
     counts = _counts(conn, months)
+    wa_counts = _counts(conn, months, "whatsapp_activity")
     by_contact = tags.tags_by_contact(conn)
     only = {r["id"] for r in tags.members(conn, tag)} if tag else None
     rows = []
@@ -144,6 +154,7 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
             "id": c["id"], "name": c["name"], "kind": c["kind"],
             "tags": by_contact.get(c["id"], []),
             "sent": sent, "received": received, "total": sent + received,
+            "whatsapp": sum(s + r for s, r in wa_counts.get(c["id"], {}).values()),
             "active_months": sum(1 for s, r in mine.values() if s or r),
             "trend": [sum(mine.get(m, (0, 0))) for m in months],
             "last_contact": c["last_contact"] or None,
@@ -171,6 +182,7 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
             "contacts": len(rows), "in_touch": len(in_touch), "quiet": len(rows) - len(in_touch),
             "slipping": sum(1 for r in rows if r["slipping"]),
             "sent": sum(r["sent"] for r in rows), "received": sum(r["received"] for r in rows),
+            "whatsapp": sum(r["whatsapp"] for r in rows),
         },
     }
 
@@ -219,12 +231,12 @@ def window_totals(conn, today: date, *, days: int | None = None,
         if not 1 <= days <= 3650:
             raise UserError("Days must be between 1 and 3650")
         start = (today - timedelta(days=days - 1)).isoformat()
-        sql = """SELECT contact_id, SUM(sent + received) FROM contact_activity_days
+        sql = """SELECT contact_id, SUM(sent + received) FROM all_activity_days
                  WHERE day BETWEEN ? AND ? GROUP BY contact_id"""
         params = (start, today.isoformat())
     else:
         span = months_back(today, months or 3)
-        sql = """SELECT contact_id, SUM(sent + received) FROM contact_activity
+        sql = """SELECT contact_id, SUM(sent + received) FROM all_activity
                  WHERE month BETWEEN ? AND ? GROUP BY contact_id"""
         params = (span[0], span[-1])
     return {r[0]: r[1] for r in conn.execute(sql, params)}
