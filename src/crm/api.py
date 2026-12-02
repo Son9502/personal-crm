@@ -26,8 +26,24 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
-from . import (activity, chatdb, chats, config, db, holidays, manage, messages, notes,
-               occasions, patterns, reminders, service, tags, vcard)
+from . import (
+    activity,
+    chatdb,
+    chats,
+    config,
+    db,
+    holidays,
+    manage,
+    messages,
+    names,
+    notes,
+    occasions,
+    patterns,
+    reminders,
+    service,
+    tags,
+    vcard,
+)
 from .config import Settings
 from .errors import UserError
 
@@ -73,6 +89,8 @@ class ContactEdit(BaseModel):
     wants_personal: bool | None = None
     tags: list[str] | None = None
     other_handles: list[str] | None = None
+    first_name: str | None = None     # "" = the first word of the name again
+    last_name: str | None = None      # "" = the last word of the name again
 
 
 class OccasionIn(BaseModel):
@@ -280,6 +298,7 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
     every = reminders.intervals(conn).get(contact_id)
     due_row = next((r for r in reminders.due(conn, today, everyone=True) if r["id"] == contact_id), None)
     return {**dict(row), "tags": tags.tags_by_contact(conn).get(contact_id, []),
+            "first": names.first(row), "last": names.last(row),
             "keep_in_touch": {
                 "own_every_days": keep["every_days"],
                 "every_days": every[0] if every else None,
@@ -370,7 +389,8 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     @app.post("/session")
     def login(payload: Login, response: Response):
         if not secrets.compare_digest(payload.token.strip(), token):
-            raise HTTPException(status_code=401, detail="That isn't the token. Run crm api-token in Terminal and paste what it prints.")
+            raise HTTPException(status_code=401, detail="That isn't the token. Run crm api-token "
+                                                        "in Terminal and paste what it prints.")
         sid = secrets.token_urlsafe(32)
         sessions[sid] = time.time() + SESSION_SECONDS
         response.set_cookie(SESSION_COOKIE, sid, max_age=SESSION_SECONDS, httponly=True,
@@ -466,6 +486,7 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         recent = activity.window_totals(conn, today or date.today(), days=days, months=months)
         handles = manage.all_handles(conn)
         return [{**dict(r), "tags": by_contact.get(r["id"], []),
+                 "first": names.first(r), "last": names.last(r),
                  "other_handles": handles.get(r["id"], [r["handle"]])[1:],
                  "recent_messages": recent.get(r["id"], 0)}
                 for r in manage.list_contacts(conn)]

@@ -148,6 +148,7 @@ Keeping in touch: notes, follow-ups and who's due a message (also on the web app
 **Reach out** page):
 
 ```bash
+crm contact show first last --name Sam              # look someone up (--handle, --tag, --json)
 crm note add 4 "Started a new job at the library"     # a dated note (--on YYYY-MM-DD)
 crm note list 4                                       # notes, calls and catch-ups, newest first
 crm remind add 4 "ask how the interview went" --in 2w # or --on 2027-01-15
@@ -377,8 +378,9 @@ import of them to be built.
 
 ```bash
 pytest                       # uses a temp, unencrypted DB and dry-run sending
+ruff check src tests         # Python lint (uv pip install -e ".[dev]" installs it)
 cd web && npm run lint && npm run build   # web app: lint, type-check, build
 ```
 
-What the automated tests cover, and the manual tests to run on a real Mac:
-[docs/TEST_PLAN.md](docs/TEST_PLAN.md).
+What the automated checks cover: [docs/AUTOMATED_TESTS.md](docs/AUTOMATED_TESTS.md).
+The manual tests to run on a real Mac: [docs/TEST_PLAN.md](docs/TEST_PLAN.md).

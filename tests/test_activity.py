@@ -3,21 +3,21 @@
 import sqlite3
 import urllib.request
 from dataclasses import replace
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
 from crm import activity, api, chatdb, cli, config, db, drafts, manage, tags
 
-APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=timezone.utc)
+APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=UTC)
 TODAY = date(2026, 11, 29)
 TOKEN = "test-token"
 H = {"X-CRM-Token": TOKEN}
 
 
 def _apple_ns(iso):
-    when = datetime.strptime(iso, "%Y-%m-%d").replace(hour=12, tzinfo=timezone.utc)
+    when = datetime.strptime(iso, "%Y-%m-%d").replace(hour=12, tzinfo=UTC)
     return int((when - APPLE_EPOCH).total_seconds() * 1e9)
 
 

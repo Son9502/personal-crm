@@ -116,6 +116,11 @@ export interface Contact {
   recent_messages: number
   /** Other numbers / emails they use; activity counts all of them. */
   other_handles: string[]
+  /** Set by hand or from a vCard; null = split from the name (see first / last). */
+  first_name: string | null
+  last_name: string | null
+  first: string | null
+  last: string | null
 }
 
 export type OccasionKind = 'birthday' | 'anniversary' | 'holiday' | 'custom'

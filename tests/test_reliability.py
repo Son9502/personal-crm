@@ -4,13 +4,13 @@ resolve, iMessage vs SMS, migration 0002, and chat.db verification (on a fake ch
 import sqlite3
 import subprocess
 from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from crm import chatdb, cli, config, db, manage, sender, service
 
-APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=timezone.utc)
+APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=UTC)
 SEND_DAY = date(2027, 6, 2)
 
 
@@ -258,7 +258,7 @@ def settings_v1(tmp_path, monkeypatch):
 # ---------- chat.db: fake Messages database ----------
 
 def _apple_ns(iso):
-    when = datetime.strptime(iso, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    when = datetime.strptime(iso, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
     return int((when - APPLE_EPOCH).total_seconds() * 1e9)
 
 
@@ -316,7 +316,7 @@ def _message_at(conn, handle, status, attempted, kind="person"):
     return oid
 
 
-NOW = datetime(2027, 6, 2, 18, 0, tzinfo=timezone.utc)
+NOW = datetime(2027, 6, 2, 18, 0, tzinfo=UTC)
 
 
 def test_verify_settles_unknown_as_sent(chat):
@@ -375,10 +375,10 @@ def test_verify_matches_groups_by_chat_id_and_never_people_to_groups(chat):
 def test_verify_two_messages_to_same_person_claim_different_rows(chat):
     settings, conn, fake = chat
     cid = manage.add_contact(conn, "Sam", "+12065550101")
-    ids = [conn.execute(
-        "INSERT INTO outbox (contact_id, send_on, body, status, attempted_at) "
-        "VALUES (?, '2027-06-02', ?, 'unknown', '2027-06-02 16:05:00')", (cid, body),
-    ).lastrowid for body in ("Birthday", "Holiday")]
+    for body in ("Birthday", "Holiday"):
+        conn.execute(
+            "INSERT INTO outbox (contact_id, send_on, body, status, attempted_at) "
+            "VALUES (?, '2027-06-02', ?, 'unknown', '2027-06-02 16:05:00')", (cid, body))
     conn.commit()
     fake.message(fake.chat("+12065550101"), "2027-06-02 16:05:02")  # only one actually sent
     assert chatdb.verify_outbox(conn, settings, NOW) == {

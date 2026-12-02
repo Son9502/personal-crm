@@ -172,6 +172,8 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
   const { run, busy, error } = useAction()
   const [name, setName] = useState(contact.name)
   const [nickname, setNickname] = useState(contact.nickname ?? '')
+  const [firstName, setFirstName] = useState(contact.first_name ?? '')
+  const [lastName, setLastName] = useState(contact.last_name ?? '')
   const [handle, setHandle] = useState(contact.handle)
   const [service, setService] = useState(contact.service ?? 'auto')
   const [timezone, setTimezone] = useState(contact.timezone ?? '')
@@ -185,6 +187,8 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
     const changes: Record<string, unknown> = {}
     if (name !== contact.name) changes.name = name
     if (nickname !== (contact.nickname ?? '')) changes.nickname = nickname
+    if (firstName !== (contact.first_name ?? '')) changes.first_name = firstName
+    if (lastName !== (contact.last_name ?? '')) changes.last_name = lastName
     if (handle !== contact.handle) changes.handle = handle
     if (contact.kind === 'person' && service !== (contact.service ?? 'auto')) changes.service = service
     if (timezone !== (contact.timezone ?? '')) changes.timezone = timezone
@@ -210,6 +214,22 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
           <input id="ed-nick" value={nickname} onChange={(e) => setNickname(e.target.value)} />
         </div>
       </div>
+      {contact.kind === 'person' && (
+        <div className="filters">
+          <div className="field">
+            <label htmlFor="ed-first">First name</label>
+            <input id="ed-first" value={firstName} placeholder={name.split(' ')[0] ?? ''}
+              onChange={(e) => setFirstName(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="ed-last">Last name (used for {'{last}'})</label>
+            <input id="ed-last" value={lastName}
+              placeholder={name.trim().split(/\s+/).length > 1 ? name.trim().split(/\s+/).at(-1) : ''}
+              onChange={(e) => setLastName(e.target.value)} />
+          </div>
+          <p className="muted small grow">Leave empty to use the first and last word of the name.</p>
+        </div>
+      )}
       <div className="filters">
         <div className="field grow">
           <label htmlFor="ed-handle">{contact.kind === 'group' ? 'Chat id' : 'Phone or email'}</label>

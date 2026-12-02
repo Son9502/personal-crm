@@ -29,6 +29,8 @@ MOBILE_TYPES = {"cell", "mobile", "iphone"}
 @dataclass
 class Card:
     name: str = ""
+    first_name: str = ""             # N: given name
+    last_name: str = ""              # N: family name
     nickname: str = ""
     company: bool = False
     phones: list[tuple[str, set[str]]] = field(default_factory=list)
@@ -120,9 +122,12 @@ def parse(text: str) -> list[Card]:
         value = value.strip()
         if prop == "FN":
             card.name = " ".join(_unescape(value).split())
-        elif prop == "N" and not card.name:
+        elif prop == "N":
             family, given, *rest = (_unescape(v) for v in re.split(r"(?<!\\);", value) + ["", ""])
-            card.name = " ".join(filter(None, [given.strip(), family.strip()]))
+            card.first_name = " ".join(given.split())
+            card.last_name = " ".join(family.split())
+            if not card.name:
+                card.name = " ".join(filter(None, [card.first_name, card.last_name]))
         elif prop == "NICKNAME":
             card.nickname = " ".join(_unescape(value).split(",")[0].split())
         elif prop == "X-ABSHOWAS" and value.upper() == "COMPANY":
@@ -195,7 +200,9 @@ def preview(conn, text: str, *, name: str | None = None, with_birthday: bool = F
     for i, card in enumerate(cards):
         handles = _handles(card)
         row = {"index": i, "name": card.name or (handles[0] if handles else "(no name)"),
-               "nickname": card.nickname or None, "handle": handles[0] if handles else None,
+               "nickname": card.nickname or None,
+               "first_name": card.first_name or None, "last_name": card.last_name or None,
+               "handle": handles[0] if handles else None,
                "other_handles": handles[1:], "birthday": card.birthday,
                "anniversary": card.anniversary, "groups": card.groups,
                "contact": None, "status": "new", "changes": [], "reason": None,
@@ -265,7 +272,8 @@ def apply(conn, text: str, indexes, *, tag_names=(), groups_as_tags: bool = Fals
             if row["status"] == "new":
                 cid = manage.add_contact(conn, row["name"], row["handle"],
                                          nickname=row["nickname"],
-                                         other_handles=row["other_handles"])
+                                         other_handles=row["other_handles"],
+                                         first_name=row["first_name"], last_name=row["last_name"])
                 if row["birthday"]:
                     manage.add_occasion(conn, cid, "birthday", row["birthday"])
                 if row["anniversary"]:

@@ -3,20 +3,20 @@ database, filtered by name. Messages (AppleScript) is faked; chat.db is a fake f
 
 import sqlite3
 from dataclasses import replace
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
 from crm import api, chats, cli, config, db, manage
 
-APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=timezone.utc)
+APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=UTC)
 TOKEN = "test-token"
 H = {"X-CRM-Token": TOKEN}
 
 
 def _ns(day):
-    when = datetime.strptime(day, "%Y-%m-%d").replace(hour=12, tzinfo=timezone.utc)
+    when = datetime.strptime(day, "%Y-%m-%d").replace(hour=12, tzinfo=UTC)
     return int((when - APPLE_EPOCH).total_seconds() * 1e9)
 
 
@@ -130,9 +130,12 @@ def test_cli_output(env, capsys):
     out = capsys.readouterr().out
     assert out.startswith("3 group chats, most recent first")
     assert "  Family\n    last 2026-11-28   3 people\n    with Ada Lovelace, Bo, mom@example.com\n" \
-           "    id: any;+;chat111\n    already contact #3 The Fam\n" in out
+           "    id: chat111\n    already contact #3 The Fam\n" in out
     assert "(unnamed)" in out
-    assert 'Add one: crm contact add "Book Club" "any;+;chat333" --group' in out
+    assert 'Add one: crm contact add "Book Club" --chat "Book Club"' in out
+    assert "crm chats --full shows them whole" in out
+    cli.main(["chats", "--full"])
+    assert "    id: any;+;chat111\n" in capsys.readouterr().out
     assert cli.main(["chats", "--name", "zzz"]) == 0
     assert 'No group chats matching "zzz".' in capsys.readouterr().out
 
@@ -235,3 +238,46 @@ def test_api_number_and_timeframe(env):
     assert [c["name"] for c in r.json()["chats"]] == ["Family"]
     assert client.get("/chats", params={"months": 1, "since": "2026-11-21"},
                       headers=H).status_code == 400
+
+
+# ---------- short ids and adding by name ----------
+
+def test_short_ids_are_the_shortest_unique_ending():
+    ids = ["any;+;chat123456789012", "any;+;chat999999789012", "iMessage;+;chat555", "any;+;chat000000111111"]
+    assert chats.short_ids(ids) == {
+        "any;+;chat123456789012": "…6789012", "any;+;chat999999789012": "…9789012",
+        "iMessage;+;chat555": "chat555", "any;+;chat000000111111": "…111111"}
+
+
+def test_resolve_short_chat_ids(env):
+    settings, conn, _ = env
+    assert chats.resolve_id(conn, settings, "iMessage;+;chat999") == "iMessage;+;chat999"  # no lookup
+    assert chats.resolve_id(conn, settings, "chat333") == "any;+;chat333"
+    assert chats.resolve_id(conn, settings, "…t333") == "any;+;chat333"
+    with pytest.raises(manage.UserError, match="No group chat matches"):
+        chats.resolve_id(conn, settings, "9999")
+    with pytest.raises(manage.UserError, match="at least the last 4"):
+        chats.resolve_id(conn, settings, "333")
+
+
+def test_find_a_group_by_name(env):
+    settings, conn, _ = env
+    assert chats.by_name(conn, settings, "book club")["id"] == "any;+;chat333"
+    assert chats.by_name(conn, settings, "mom@")["id"] == "any;+;chat111"     # by member
+    with pytest.raises(manage.UserError, match="3 group chats match '\\+1206'"):
+        chats.by_name(conn, settings, "+1206")
+    with pytest.raises(manage.UserError, match="No group chat"):
+        chats.by_name(conn, settings, "zzz")
+
+
+def test_cli_add_a_group_by_name_or_short_id(env, capsys):
+    settings, conn, _ = env
+    assert cli.main(["contact", "add", "Books", "--chat", "book club"]) == 0
+    assert "Group chat: Book Club (chat333)" in capsys.readouterr().out
+    row = conn.execute("SELECT kind, handle FROM contacts WHERE name = 'Books'").fetchone()
+    assert (row["kind"], row["handle"]) == ("group", "any;+;chat333")
+    assert cli.main(["contact", "add", "Pair", "chat222", "--group"]) == 0
+    assert conn.execute("SELECT handle FROM contacts WHERE name = 'Pair'").fetchone()[0] == "any;+;chat222"
+    assert cli.main(["contact", "add", "X", "chat222", "--chat", "book"]) == 1
+    assert "not both" in capsys.readouterr().err
+    assert cli.main(["contact", "add", "Nobody"]) == 1

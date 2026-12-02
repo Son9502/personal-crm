@@ -1,7 +1,7 @@
 # personal-crm test plan
 
-How personal-crm is tested: what the automated suite covers, what has to be checked by
-hand on a real Mac, and when to run each.
+How personal-crm is tested by hand on a real Mac, and when to run what. The automated
+checks are in [AUTOMATED_TESTS.md](AUTOMATED_TESTS.md).
 
 **Ground rules for every test**
 
@@ -16,60 +16,9 @@ hand on a real Mac, and when to run each.
 
 ## 1. Automated tests
 
-### Running them
-
-```bash
-cd ~/Dev\ Projects/Full-Stack\ Projects/personal-crm
-source .venv/bin/activate
-pytest                 # everything, ~1 second
-pytest tests/test_reliability.py -v    # one area, with test names
-```
-
-`test_encrypted_database` needs the sqlcipher3 module (see README > Setup) and is
-skipped where it isn't installed, such as in CI.
-
-**CI:** GitHub Actions runs the suite on every push and pull request, on Python 3.11 and
-3.12 (`.github/workflows/tests.yml`). Results are on the repo's Actions tab, and
-`gh run list` shows them in the terminal.
-
-### What they cover (505 tests)
-
-| Area | File | Tests | What's checked |
-|---|---|---|---|
-| Date logic | `test_occasions.py` | 13 | Next occurrence this year / next year / today; Feb 29 in non-leap years; the lead-day window; parsing `YYYY-MM-DD` and `MM-DD`; impossible dates (`04-31`, month 13, Feb 29 in a non-leap year) rejected. |
-| End-to-end flow | `test_flow.py` | 5 | CSV import -> plan -> approve -> send (dry run); planning twice creates no duplicates; nothing sends without approval; editing an approved message requires re-approval; birthday template uses the first name; a greeting more than a day late is not sent, one day late still is. |
-| Database | `test_db.py` | 7 | New database gets the latest schema; reconnecting applies nothing; a pre-migration database is adopted and backed up (owner-only); a failing migration rolls back completely; a database newer than the code is refused; migration numbering has no gaps; **encrypted database** has no readable text and refuses a wrong key. |
-| Holidays | `test_holidays.py` | 47 | Weekday rules (Thanksgiving, Mother's Day, last Monday of May, months starting or ending mid-week); rule parsing and bad rules; listed holidays have no date in unlisted years; next date wraps into next year; **seeded Easter dates match the Easter algorithm**; migration 0003 links existing holiday occasions and turns unknown names into fixed holidays; add fixed / rule / listed holidays and every validation error; lookup by name ignores case and curly apostrophes; weekday holiday drafted on its date; **a listed holiday with no date isn't drafted and `plan` warns**; greetings; **changing a holiday's date skips pending messages for the old date and redrafts**, edits that keep the date leave them alone; rename carries to contacts; remove needs `--force` when in use and keeps sent history; CSV import by any holiday name; CLI commands, `--sort` on `holiday list` and `occasion list`, and `plan` warnings. |
-| Tags | `test_tags.py` | 19 | Tag and untag (names case-insensitive, no duplicates); name validation; unknown contact creates nothing; rename and delete; **a holiday given to a tag reaches everyone with it, including people tagged later**, drafted with the holiday's greeting; someone in two tags gets it once; **untagging takes it back and skips pending messages, sent history kept**; direct holidays never touched by tags; adding a tag-given holiday directly keeps it after the tag goes; **exclusions** hold even when another tag gives the holiday, and `include` undoes them; removing a tag-given occasion excludes instead of coming back; holiday default lead days, per-person overrides survive a default change; CSV `tags` column, re-import removes nothing; CLI round trip; `contact list --sort` by name, id or most recently in touch. |
-| Holiday messages | `test_messages.py` | 32 | Default when nothing is written; **priority personal > tag > pool**; an occasion's own template counts as personal; a year-specific message wins that year only, other years' messages ignored; messages reused every year; **editing a message flags drafts made from the older wording** (tag and pool; approving doesn't settle it, redrafting or a hand edit does; new drafts record the version); pool picks stay within the holiday; **only default drafts are reworded by the LLM**; birthdays unchanged; **tag tie uses the alphabetical first and flags it; `choose` switches the draft and is remembered next year**, with its validation; **wants-personal flag** until a personal message is written, then redraft clears it; redraft rules; stale-draft detection (pool picks still in the pool aren't stale); write validation (who it's for, empty, unknown placeholder, stray brace, unknown tag/contact, year); one personal/tag message per holiday and year; literal braces; deleting a tag or contact removes its messages; CLI round trip. |
-| Smarter pools | `test_pools.py` | 12 | **No repeats until the pool runs out, then the oldest comes back**; skipped and failed messages don't count as received; new pool messages go first; **people sharing a tag get different messages** whatever the random tie-break, and share evenly when the tag outnumbers the pool; only shared tags, this holiday and this year count; **reroll** swaps for a different pool message (back to draft) and refuses non-pool drafts or a pool of one; import skips comments, blanks and duplicates, and is all-or-nothing on a bad line; CLI import from a file and from pasted text, reroll. |
-| Bulk approval | `test_bulk.py` | 8 | Holiday, tag and source filters combine; **bulk approve leaves flagged drafts out** unless `--include-flagged`; only drafts are bulk-approved (failed ones stay for `retry`); bulk skip also covers approved and failed; **confirmation required** (refused when not a terminal, `n` cancels, `y` applies); ids and filters can't be mixed, unknown tag, nothing matching; approve by id unchanged. |
-| Export | `test_export.py` | 5 | All five files written, **folder 700 and files 600**; contents (nicknames, dates with and without year, direct vs tag-given holidays, tags, notes with commas, templates, listed dates, holiday tags and exclusions, messages with quotes and commas, outbox); **exported contacts.csv imports into a fresh database** with occasions and tags; a non-empty folder is refused and left alone; CLI default folder and the unencrypted warning. |
-| API for v1 features | `test_api_v1.py` | 7 | Every new route needs the token; holidays list/add/edit (by name and id)/rename/delete; **CLI error messages come through, 404 for unknown names and ids, 400 for bad input**; tag, assign, exclude, include, show, rename, delete; contacts include tags; written messages add/edit/delete return the drafts to redraft; redraft, pool import, reroll, choose; **bulk preview changes nothing**, then applies and leaves flagged drafts out. |
-| API for the web app (v2) | `test_api_v2.py` | 11 | Every new route needs the token; **add a contact with tags, nickname and wants-personal, and the tags' holidays arrive**; a bad tag name adds nobody; duplicate handle 400; edit fields and **replace the whole tag list**, empty edit 400; unknown contact 404 on every route; **removing a contact needs `confirm=true`**; occasions add (birthday with year, holiday by name), list with real `next` dates, edit (holiday date refused), delete; mixed fields refused; **removing a tag-given occasion excludes the person**; `POST /plan` drafts once and the contact page shows the draft. |
-| Web app | `test_web.py` | 18 | **Login sets a random HttpOnly, SameSite=Strict cookie (never the token itself)**; wrong token sets nothing; cookie works like the token; a wrong header isn't rescued by the cookie; made-up, logged-out and expired sessions refused; **sessions don't survive a restart**; login from another site rejected; `/` goes to `/app/`; app pages get `index.html` with CSP, `nosniff`, `no-store`; built files served; **files outside the build never served**; app loads without a token but data doesn't; unbuilt app says how to build; app routes stay out of `/docs`; outbox has contact id, filled-in notes and tag choices (none once skipped); unskip and resolve only from the right states. |
-| One-off messages and Send now | `test_one_off.py` | 19 | `write` makes a draft with no occasion (label, source personal, trimmed text); later date and custom label; empty text, past date and unknown contact refused; can't be redrafted but can be edited; `plan` leaves them alone; the daily send sends them; export shows the label. **Send now**: sends one; **never twice** (and the daily run then sends nothing); needs approval; **respects pause**; dry run only prints and stays approved; won't send early or more than a day late; failure and timeout recorded (timeout stays unknown); **claims the message before sending, so a second sender finds nothing**. API write/send/status; CLI `write` and `send-now`. |
-| Activity and reports | `test_activity.py` | 46 | Against a fake chat.db: daily and monthly sent/received per contact (months are the days summed); **group contacts match either chat id style** (`any;+;chat…` or `iMessage;+;chat…`, for activity and send checks); **group chats count for the group, never the person** (activity and last sent / heard from; group chats get their own dates); a person's SMS and iMessage chats merge; non-contacts ignored; only the sync window is refilled (older months kept) and re-syncing doesn't double; **the query never selects message text**; removing a contact removes their activity. Months across a year boundary; report totals and trend, **longest silence first by default; sort by most / least messages or name**, unknown sort refused, one tag, unknown tag; tag report (in touch, last 30 days, quiet); quiet months filled with zeros; CLI views; `contact list --sort frequent` and **`--days` / `--months` timeframes** (a timeframe alone sorts by frequency, an explicit sort wins, both together refused, a note until daily counts are synced); window totals at day boundaries; **usual rhythm**: median gap (one long break doesn't skew it), not enough history under 4 days, older than a year ignored, **slipping at twice the gap but never under a week**, `--slipping` most overdue first, tag median gap and slipping, the rhythm sentence, API; API endpoints need the token, `/report?sort=`, `/contacts?days=|months=` carries `recent_messages` for that timeframe. **Ollama stays on this Mac**: cloud models and remote URLs refused unless allowed, and a refused model is never called. |
-| Importing from vCard | `test_vcard.py` | 23 | **Apple export** (folded lines, item groups, anniversary as `X-ABDATE`, birthday without a year as 1604, company cards, photos), Google / vCard 4.0 and old vCard 2.1 quoted-printable; date and phone formats; preview marks new / fills gaps / already here / skipped (company, no number, duplicate in the file), matched on any number or email; filters by name, birthday and **last messaged**; not a vCard refused; **import only fills gaps, never overwrites**, never imports notes, tags and groups-as-tags, only the chosen cards, repeatable; a bad tag stops before anything is added; CLI preview, confirm and `--yes`; API needs the token. |
-| More numbers per person, syncing new people | `test_handles.py` | 11 | Extra numbers / emails per person: blank and main dropped, promoted to main, **one person per number or email in any format** (nothing half-added), none for groups; **activity and last contact count every handle** (a friend who iMessages from their email); adding someone (CLI, API, vCard import) **syncs their Messages history right away**, or says why it couldn't; the report **warns about contacts added since the last sync**; `--also` / `--drop`; imports keep every handle and match on them; tests never read this Mac's real Messages history (shared `conftest.py`). |
-| Conversation patterns | `test_patterns.py` | 17 | Against a fake chat.db with reactions, attachments, links, voice notes, stickers and system events: **message kinds** (reactions taken back and system events left out); **the query never selects message text**; who starts (a new conversation after 12 hours), **reply times each way** (reactions aren't replies), hours and weekdays, kinds and balance; group chats have no reply speed; **group members**: who's in it now, who left, conversations each started and messages each sent (reactions counted, not starts), linked to contacts, the "starts most often" sentence (left out of what Ollama gets); **a group's numbers and the one-to-one numbers with its members stay apart**; every handle counted, messages older than a year left out; **older Messages databases** without the newer columns still work; the plain summary (most / equal / too few, durations, balance); **Ollama summary off by default, refused for cloud models, and given only the numbers** (never text); CLI, report column, API, `/status` says whether Ollama is set up. |
-| Notes and reminders | `test_reminders.py` | 35 | Intervals (`30d`, `3w`, `2m`, off; out of range refused), calendar months for `--in 1m`, how intervals read; **the most frequent tag wins and a person's own setting beats tags**; **who's due** by interval and by usual rhythm, most overdue first, never-in-touch at the top, due-in for the rest; **a logged call counts as being in touch**; snooze (and it running out), never; nobody listed without an interval or rhythm; the notes timeline with touches, latest note, editing, no future notes; removing a contact removes their notes and reminders; follow-ups (soonest first, due only, done / undo, edit, no past days); the digest's Reminders and Reach out sections (top 5, then a count); run-daily includes them; CLI and API end to end, the latest note in `/report`. |
-| Finding chats | `test_chats.py` | 29 | Messages faked, fake chat.db: group chats most recent first, with members as contact names, the id sending uses, last activity, and the contact a chat already is (matched although the id prefix differs); one-to-one only with `--all`; **filter by chat name, member name, number or id, any case**; **filter by phone numbers or emails in any format (chats with all of them)**, one-to-one included with `--all`, blank refused; **filter by timeframe** (`--months` counts this month as 1, `--since`), not possible without Full Disk Access (says so), filters combine; without Automation permission the database's ids are used, with a note; without Full Disk Access it still lists from Messages; **never selects message text**; CLI output; API needs the token. |
-| Daily run | `test_run_daily.py` | 4 | Each run starts with a dated header (dry run / live, paused); **a missing or unreadable chat.db is skipped, not fatal** (e.g. no Full Disk Access); the digest is texted to `CRM_MY_HANDLE`; paused runs text nothing; no digest when there's nothing new. |
-| Contacts and occasions | `test_manage.py` | 26 | Add/edit/remove contacts and occasions; duplicate handles and occasions refused; changing a handle keeps the same contact and history; removing a contact cascades; holidays by name, with fixed date/label; custom occasions with templates; validation errors; **changing an occasion's date skips its approved message and redrafts**; removing an occasion keeps sent history; CLI round trip, short error messages, `remove` needs `--yes` when not interactive; **nicknames** fill `{first}` (two-word nicknames, groups too), clear with `""`, CSV column (blank clears, missing keeps). |
-| Local API | `test_api.py` | 9 | Token required (missing / wrong -> 401); right token works; approve through the API; **DNS-rebinding Host rejected**; **cross-origin request rejected before it changes anything**; same-origin allowed; token from `CRM_API_TOKEN` or else the Keychain. |
-| Sending safety and reliability | `test_reliability.py` | 24 | Send cap defers the rest to the next run; pause sends and changes nothing; settings read from env; **timeout -> `unknown`, never re-sent, approve/retry refused**; crash mid-send leaves `unknown`; resolve; errors recorded, retry clears them; unskip; send times recorded; service choice (manual > detected > iMessage); groups take no service; time zone validation; SMS uses the SMS account and passes text as an argument (no injection); timeout and RCS errors; migration 0002 keeps existing messages; **verify** against a fake chat.db: unknown -> sent, "Not Delivered" -> failed, delivery confirmed once, no evidence -> left alone, groups matched by chat id and never to a person, two sends claim different chat.db rows; service detection picks the most recent. CLI shows errors and explains `unknown`. |
-| CLI help | `test_cli_help.py` | 57 | `crm help` lists every command; bare `crm` shows help; every command and sub-action has a description and examples (new commands fail this test until documented). |
-
-### What they can't cover
-
-These depend on the real Mac and are covered by the manual tests below:
-
-- Messages and AppleScript actually sending (iMessage and SMS)
-- The real `chat.db` layout matching what the code expects
-- The Keychain (real key creation and lookup)
-- Full Disk Access, Text Message Forwarding, launchd scheduling
-- How the commands and wording feel to use
+They're described in **[AUTOMATED_TESTS.md](AUTOMATED_TESTS.md)**: how to run them, what
+runs on every push (ruff, pytest, the web app's lint and build), and what each test file
+covers. This plan is for the **manual** tests: what needs a real Mac, Messages and you.
 
 ---
 
@@ -94,6 +43,8 @@ These depend on the real Mac and are covered by the manual tests below:
 | M15 | Usual rhythm and importing contacts | No |
 | M16 | Daily job on its own Python, private log | Digest to you |
 | M17 | Conversation patterns | No |
+| M18 | Notes and reminders | Digest to you |
+| M19 | Names, looking people up, short chat ids | No |
 
 ### M1. Setup and encryption
 
@@ -568,6 +519,28 @@ after a backup).
 | 18.14 | Web: a tag's page → **Keep in touch** | Set an interval; Reach out picks it up | |
 | 18.15 | Web: Report | Each person's latest note under their name | |
 | 18.16 | Clean-up: delete the test note, the call and the test reminder | Gone from their page | |
+
+---
+
+### M19. Names, looking people up, short chat ids
+
+About 10 minutes, nothing is sent. Run `make restart` (migration 0014 runs on its own,
+after a backup). 19.8–19.10 need Full Disk Access (and Automation for Messages), like
+`crm chats`.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 19.1 | `crm contact names --unclear` | People whose name has 3+ words, with how it splits and `<- check`; the rest aren't listed | |
+| 19.2 | Fix one: `crm contact edit <id> --first "<first name>" --last "<last name>"`, then `crm contact names` | Theirs shows `(set)` and no `<- check` | |
+| 19.3 | `crm contact show <id>` | Every field, one per line (name, first, last, nickname, handles, tags, birthday, last contact) | |
+| 19.4 | `crm contact show id nickname --name <part of a name>` | One tab-separated line per match | |
+| 19.5 | `crm contact show first last --handle <one of their numbers, typed differently>` | Their first and last name | |
+| 19.6 | `crm contact show --tag <tag> --json`, and `crm contact list --json` | JSON lists | |
+| 19.7 | `crm message add Christmas "Merry Christmas, {first} {last}!" --contact <id>` then `crm message list --contact <id>`; remove it after (`crm message remove <message id>`) | Accepted ({last} is known) | |
+| 19.8 | `crm chats` | Ids shortened (`…456789`) with a note; `crm chats --full` shows them whole | |
+| 19.9 | Add a test group with `crm contact add "Test group" --chat "<a group's name>"` | `Group chat: <name> (…id)` then `Added #…`; `crm contact list` shows the full id. Then remove it: `crm contact remove <id> --yes` | |
+| 19.10 | Same with the short id: `crm contact add "Test group" <its last digits from crm chats> --group`; then remove it | Added with the full id | |
+| 19.11 | Web: a person's page → **Edit** | **First name** and **Last name** fields, with the split shown faintly when empty; saving works | |
 
 ---
 

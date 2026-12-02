@@ -79,7 +79,7 @@ def rhythms(conn, today: date, lookback: int = RHYTHM_DAYS) -> dict[int, dict]:
         days.setdefault(r["contact_id"], []).append(date.fromisoformat(r["day"]))
     out = {}
     for cid, active in days.items():
-        gaps = [(b - a).days for a, b in zip(active, active[1:])]
+        gaps = [(b - a).days for a, b in zip(active, active[1:], strict=False)]
         usual = max(1, round(median(gaps))) if len(active) >= MIN_ACTIVE_DAYS else None
         silence = (today - active[-1]).days
         slipping = usual is not None and silence >= max(2 * usual, SLIPPING_FLOOR)
