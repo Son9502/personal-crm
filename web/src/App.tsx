@@ -4,6 +4,7 @@ import { del, get, setUnauthorizedHandler } from './api.ts'
 import Contact from './pages/Contact.tsx'
 import Contacts from './pages/Contacts.tsx'
 import Drafts from './pages/Drafts.tsx'
+import Help from './pages/Help.tsx'
 import Holiday from './pages/Holiday.tsx'
 import Holidays from './pages/Holidays.tsx'
 import ImportContacts from './pages/ImportContacts.tsx'
@@ -56,6 +57,7 @@ export default function App() {
         {status.dry_run && !status.paused && (
           <span className="pill" title="CRM_DRY_RUN=1: messages are only printed">Dry run</span>
         )}
+        <NavLink to="/help" className="help-link">Help</NavLink>
         <button className="link" onClick={logout}>Log out</button>
       </header>
       <Routes>
@@ -70,6 +72,7 @@ export default function App() {
         <Route path="/tags/:name" element={<Tag />} />
         <Route path="/report" element={<Report />} />
         <Route path="/reach-out" element={<ReachOut />} />
+        <Route path="/help" element={<Help />} />
         <Route path="*" element={<main className="page"><h1>Not found</h1></main>} />
       </Routes>
     </StatusContext.Provider>

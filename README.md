@@ -334,6 +334,9 @@ days or until `crm serve` restarts. So far it has:
   local model is set up. Report has a **You start** column.
 - **Import contacts:** Contacts → Import from Contacts (.vcf): choose an exported vCard
   file, narrow it (name, birthday, messaged recently), untick anyone, add tags, import.
+- **Help** (top bar): how a message goes from draft to sent, each page, approving by
+  reply, the menu bar icon, privacy, what to do when something goes wrong, and the
+  commands used most.
 
 Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
 http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.

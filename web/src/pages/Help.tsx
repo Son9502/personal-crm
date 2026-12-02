@@ -1,0 +1,214 @@
+import { useContext } from 'react'
+import { Link } from 'react-router'
+import { StatusContext } from '../status.ts'
+
+/** Help: how the app works, each page, approving by reply, the menu bar icon, privacy,
+ *  what to do when something goes wrong, and the commands used most. Static text; each
+ *  new feature adds its section here. */
+
+const SECTIONS = [
+  ['how', 'How it works'],
+  ['pages', 'The pages'],
+  ['reply', 'Approving by reply'],
+  ['menubar', 'The menu bar icon'],
+  ['privacy', 'Privacy'],
+  ['trouble', 'When something goes wrong'],
+  ['commands', 'Commands'],
+] as const
+
+function Cmd({ children }: { children: string }) {
+  return <code className="cmd">{children}</code>
+}
+
+function Faq({ q, children }: { q: string; children: React.ReactNode }) {
+  return (
+    <details className="faq">
+      <summary>{q}</summary>
+      <div className="faq-body">{children}</div>
+    </details>
+  )
+}
+
+export default function Help() {
+  const status = useContext(StatusContext)
+  const mode = status.paused ? 'Sending is paused (CRM_PAUSE=1): drafts are still made, nothing is sent.'
+    : status.dry_run ? 'Dry run (CRM_DRY_RUN=1): sends are only printed, nothing really goes out.'
+      : 'Live: approved messages are really sent.'
+
+  return (
+    <main className="page help">
+      <div className="page-head">
+        <div>
+          <h1>Help</h1>
+          <p className="muted">How personal-crm works, and what to do when it doesn't. Right now: {mode}</p>
+        </div>
+      </div>
+
+      <nav className="card toc" aria-label="On this page">
+        {SECTIONS.map(([id, title]) => <a key={id} href={`#${id}`}>{title}</a>)}
+      </nav>
+
+      <section id="how" className="card stack">
+        <h2>How it works</h2>
+        <ol className="steps">
+          <li><strong>Occasions</strong>: birthdays, anniversaries, holidays (given to people directly or
+            through a <Link to="/tags">tag</Link>) and custom dates.</li>
+          <li><strong>Drafts</strong>: a few days before each one (3 by default; each occasion and holiday
+            can change it) a draft is written: your personal message, else a tag's, else one from the
+            holiday's pool, else the default template.</li>
+          <li><strong>You approve</strong>: in <Link to="/drafts">Drafts</Link>, by replying to the digest
+            text, or with <Cmd>crm approve</Cmd>. Nothing is ever sent without it, and editing an approved
+            message sends it back to draft.</li>
+          <li><strong>Sent on the day</strong> by the daily run, from your own number through Messages.
+            A greeting more than a day late isn't sent (it's marked missed). Approved messages due today
+            also have <strong>Send now</strong>.</li>
+        </ol>
+        <p><strong>The daily run</strong> (9:05 every morning, or when the Mac wakes): reads Messages and
+          WhatsApp (times and counts only), checks the last week's sends were delivered, acts on your replies,
+          makes new drafts, sends what's approved and due (at most 25 a run), then texts you a digest:
+          new drafts, reminders due, and who to reach out to.</p>
+      </section>
+
+      <section id="pages" className="card stack">
+        <h2>The pages</h2>
+        <dl className="defs">
+          <dt><Link to="/drafts">Drafts</Link></dt>
+          <dd>Everything waiting, by tab: To review, Approved, Needs attention (failed or unknown sends),
+            Sent, Skipped. Approve, edit, redraft, reroll, skip; approve or skip many at once with Bulk approve / skip.</dd>
+          <dt><Link to="/reach-out">Reach out</Link></dt>
+          <dd>Who's due a message (past their tag's or their own interval, or well past their usual
+            rhythm), and your follow-up reminders. Mark that you called or saw someone, or snooze them for a week.</dd>
+          <dt><Link to="/contacts">Contacts</Link></dt>
+          <dd>Everyone, with search, tags and "most in touch". A contact's page has tabs: Overview
+            (details, keep-in-touch, write a message), Notes, Activity (chart and conversation patterns),
+            Occasions, History. Import from a vCard file under Contacts.</dd>
+          <dt><Link to="/holidays">Holidays</Link></dt>
+          <dd>Every holiday and its next date. On a holiday's page: its date rule, who gets it (tags,
+            people, exclusions), and its messages (personal, tag, pool).</dd>
+          <dt><Link to="/tags">Tags</Link></dt>
+          <dd>Groups of people. A tag can give holidays, have its own holiday messages, and set how often
+            to reach out to its members.</dd>
+          <dt><Link to="/report">Report</Link></dt>
+          <dd>Who you're in touch with: longest silence first, messages each way (Messages and WhatsApp,
+            with a WhatsApp column when there's any), usual rhythm, slipping, who starts. Also by tag.</dd>
+        </dl>
+      </section>
+
+      <section id="reply" className="card stack">
+        <h2>Approving by reply</h2>
+        <p>Reply to the digest text from your phone, one command per line:</p>
+        <table className="data-table small">
+          <tbody>
+            <tr><td><Cmd>y 4 5</Cmd></td><td>approve drafts #4 and #5 (also yes, ok)</td></tr>
+            <tr><td><Cmd>y all</Cmd></td><td>approve every draft the latest digest listed</td></tr>
+            <tr><td><Cmd>skip 6</Cmd></td><td>skip draft #6 (also n, no)</td></tr>
+            <tr><td><Cmd>done 3</Cmd></td><td>mark reminder 3 done</td></tr>
+            <tr><td><Cmd>snooze 4</Cmd></td><td>no reach-out reminder for contact #4 for a week (<Cmd>snooze 4 2w</Cmd>)</td></tr>
+            <tr><td><Cmd>called 4</Cmd></td><td>log a call with contact #4 (<Cmd>saw 4</Cmd>: in person)</td></tr>
+          </tbody>
+        </table>
+        <p>It's checked every 15 minutes (or run <Cmd>crm replies</Cmd>), and you get a short
+          "crm: …" text back. A draft is only approved if a digest from the last week showed it to you
+          and its text hasn't changed since; otherwise approve it here. <Cmd>crm replies --list</Cmd> shows
+          what was done.</p>
+      </section>
+
+      <section id="menubar" className="card stack">
+        <h2>The menu bar icon</h2>
+        <p>Turn it on with <Cmd>make menubar</Cmd> (off: <Cmd>make menubar-off</Cmd>). It shows counts
+          only, never names.</p>
+        <dl className="defs">
+          <dt><code>✉ 3</code></dt><dd>3 drafts waiting for you.</dd>
+          <dt><code>!</code></dt><dd>a send failed or needs checking (Drafts → Needs attention).</dd>
+          <dt><code>⏸</code></dt><dd>sending is paused.</dd>
+          <dt><code>?</code></dt><dd>it couldn't read the database; open the menu for why.</dd>
+        </dl>
+        <p>Its menu opens the right page, starts the web app if it isn't running, and says when the daily
+          run last ran (and if it's late).</p>
+      </section>
+
+      <section id="privacy" className="card stack">
+        <h2>Privacy</h2>
+        <ul>
+          <li><strong>Everything stays on this Mac</strong>, in an encrypted database whose key is in your
+            Keychain. This page is only reachable from this Mac.</li>
+          <li><strong>Read from Messages and WhatsApp:</strong> when messages were sent and received, which
+            way, and with whom. <strong>Never their text</strong>, never WhatsApp names or group chats.</li>
+          <li><strong>The one exception:</strong> your replies to the digest, in your chat with yourself
+            only, after a recent digest. Only the command is stored (<code>approve 4 5</code>), never the
+            text.</li>
+          <li><strong>Stored:</strong> contacts, dates, your notes and messages, and counts. Exports
+            (<Cmd>crm export</Cmd>) are not encrypted: keep them somewhere safe.</li>
+          <li><strong>The optional local model</strong> (Ollama) only rewords default drafts, only on this
+            Mac, and only sees a first name, the occasion and your notes.</li>
+          <li><strong>Losing the Keychain key means losing the database.</strong> Back it up (README → Backups).</li>
+        </ul>
+      </section>
+
+      <section id="trouble" className="card stack">
+        <h2>When something goes wrong</h2>
+        <Faq q="A send says “unknown”">
+          <p>Messages didn't answer in time, so it may or may not have gone. It's never retried on its own
+            (so nobody gets it twice). Check Messages, then mark it in <Link to="/drafts?tab=attention">Needs
+            attention</Link>, or <Cmd>crm resolve 12 sent</Cmd> / <Cmd>crm resolve 12 failed</Cmd>. The
+            daily run also settles it when it finds the message.</p>
+        </Faq>
+        <Faq q="A send failed">
+          <p>The error is on the draft in <Link to="/drafts?tab=attention">Needs attention</Link>. Common
+            ones: "Not Delivered" (try SMS: <Cmd>crm contact edit 4 --service sms</Cmd>), a missed day
+            (more than a day late, so it wasn't sent). Retry with <Cmd>crm retry 12</Cmd>.</p>
+        </Faq>
+        <Faq q="Nobody has any activity, or last in touch is out of date">
+          <p>Reading Messages needs Full Disk Access. Run <Cmd>crm sync-stats</Cmd> in Terminal: if it can't
+            read Messages, give Terminal (or VS Code) Full Disk Access in System Settings → Privacy &amp;
+            Security. For the daily run, it's the job's own Python that needs it:
+            <Cmd>~/.personal-crm/runtime/bin/python</Cmd>.</p>
+        </Faq>
+        <Faq q="The daily run didn't run">
+          <p>Check <Cmd>tail -40 ~/.personal-crm/daily.log</Cmd> (each run starts with a dated line) and
+            <Cmd>launchctl list | grep personal-crm</Cmd>. Run it now with
+            <Cmd>launchctl kickstart gui/$(id -u)/com.personal-crm.daily</Cmd>, or reinstall with
+            <Cmd>ops/install-daily.sh</Cmd>.</p>
+        </Faq>
+        <Faq q="The web app won't start, or shows old pages">
+          <p><Cmd>make status</Cmd> and <Cmd>make logs</Cmd> say why. After pulling changes,
+            <Cmd>make restart</Cmd> rebuilds it. If the menu bar icon couldn't start it, the reason is in
+            <Cmd>~/.personal-crm/menubar.log</Cmd>.</p>
+        </Faq>
+        <Faq q="My reply to the digest did nothing">
+          <p><Cmd>crm replies --list</Cmd> shows what was read and done. Nothing listed: the reply wasn't a
+            command, or came more than a week after the digest. Acted on but no "crm:" text back: Messages
+            was slow to send it; the command still happened.</p>
+        </Faq>
+        <Faq q="Someone isn't getting a holiday message">
+          <p>On the holiday's page, "Who gets it" lists everyone and why (direct, a tag, or excluded). A
+            holiday whose date changes each year needs this year's date listed, or no draft is made.</p>
+        </Faq>
+        <Faq q="I want to stop all sending for a while">
+          <p>Put <Cmd>CRM_PAUSE=1</Cmd> in <code>.env</code> (remove it to resume). Drafts are still made;
+            nothing is sent. Restart the web app and the menu bar icon to see it.</p>
+        </Faq>
+      </section>
+
+      <section id="commands" className="card stack">
+        <h2>Commands</h2>
+        <p className="muted small">In Terminal, from the project folder. <Cmd>crm help</Cmd> lists everything;
+          <Cmd>crm help &lt;command&gt;</Cmd> gives details and examples.</p>
+        <table className="data-table small">
+          <tbody>
+            <tr><td><Cmd>make up</Cmd> / <Cmd>make down</Cmd> / <Cmd>make restart</Cmd></td><td>start, stop, rebuild the web app</td></tr>
+            <tr><td><Cmd>make menubar</Cmd></td><td>the menu bar icon, now and at every login</td></tr>
+            <tr><td><Cmd>crm outbox</Cmd></td><td>what's waiting and its status</td></tr>
+            <tr><td><Cmd>crm approve 4 5</Cmd> / <Cmd>crm skip 6</Cmd></td><td>approve or skip drafts</td></tr>
+            <tr><td><Cmd>crm plan</Cmd></td><td>make any drafts due now</td></tr>
+            <tr><td><Cmd>crm due</Cmd></td><td>who to reach out to</td></tr>
+            <tr><td><Cmd>crm report</Cmd></td><td>who you're in touch with</td></tr>
+            <tr><td><Cmd>crm sync-stats</Cmd></td><td>read Messages and WhatsApp now</td></tr>
+            <tr><td><Cmd>crm run-daily</Cmd></td><td>do the whole daily run now</td></tr>
+            <tr><td><Cmd>crm export</Cmd></td><td>everything to CSV (unencrypted)</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+  )
+}
