@@ -58,7 +58,7 @@ def describe_every(days: int | None) -> str:
         return "not set"
     if days == 0:
         return "never"
-    for unit, size, word in (("y", 365, "year"), ("m", 30, "month"), ("w", 7, "week")):
+    for size, word in ((365, "year"), (30, "month"), (7, "week")):
         if days % size == 0:
             n = days // size
             return f"every {word}" if n == 1 else f"every {n} {word}s"

@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 import csv
+import random
 from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
-import random
-
 from . import holidays, messages, occasions, sender, tags
-from .errors import UserError
 from .config import Settings
-
+from .errors import UserError
 
 # ---------- import ----------
 
@@ -190,7 +188,8 @@ def bulk_targets(conn, action: str, *, holiday=None, tag=None, source=None,
                  include_flagged: bool = False):
     """What bulk approve/skip would change: (rows, flagged_left_out). Approve takes drafts
     only and leaves out flagged ones (a * note) unless include_flagged."""
-    from . import manage, tags as tags_mod
+    from . import manage
+    from . import tags as tags_mod
     if not (holiday or tag or source):
         raise UserError("Say which messages: a holiday, a tag or a source")
     rows = select_messages(

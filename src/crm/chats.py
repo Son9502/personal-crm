@@ -162,3 +162,60 @@ def find(conn, settings: Settings, *, name: str | None = None,
         problems.append("ids come from Messages' database; if sending to one fails, allow "
                         "Automation and run crm chats again")
     return {"chats": chats, "problems": problems}
+
+
+# ---------- short ids ----------
+
+SHORT = 6   # characters of the chat id shown by default
+
+
+def short_ids(chat_ids) -> dict[str, str]:
+    """Each id -> its shortest unique ending among these, at least SHORT characters:
+    "iMessage;+;chat123456789" -> "…456789". Ids that are already short stay whole."""
+    keys = {cid: _key(cid) for cid in chat_ids}
+    out = {}
+    for cid, key in keys.items():
+        n = SHORT
+        while n < len(key) and sum(1 for k in keys.values() if k.endswith(key[-n:])) > 1:
+            n += 1
+        out[cid] = key if n + 4 >= len(key) else "…" + key[-n:]   # short already: keep it
+    return out
+
+
+def _one(matches: list[dict], what: str) -> dict:
+    if len(matches) == 1:
+        return matches[0]
+    if not matches:
+        raise UserError(f"No group chat matches {what}: see crm chats")
+    shown = short_ids([c["id"] for c in matches])
+    listing = "; ".join(f"{c['name']} ({shown[c['id']]})" for c in matches[:5])
+    more = f" and {len(matches) - 5} more" if len(matches) > 5 else ""
+    raise UserError(f"{len(matches)} group chats match {what}: {listing}{more}. "
+                    "Be more specific, or give the id")
+
+
+def resolve_id(conn, settings: Settings, text: str) -> str:
+    """A group chat's full id from what you typed: the full id as is (no lookup), or
+    "chat123456789", or its last digits ("456789", at least 4 characters)."""
+    text = text.strip().lstrip("…")
+    if ";+;" in text:
+        return text
+    if len(text) < 4:
+        raise UserError("Give at least the last 4 characters of the chat id")
+    found = find(conn, settings)
+    if not found["chats"] and found["problems"]:
+        raise UserError(f"Couldn't look up chats: {found['problems'][0]}")
+    needle = text.casefold()
+    return _one([c for c in found["chats"] if c["group"] and _key(c["id"]).casefold().endswith(needle)],
+                repr(text))["id"]
+
+
+def by_name(conn, settings: Settings, text: str) -> dict:
+    """The one group chat whose name or members match `text` (as crm chats --name does);
+    an exact name match wins over partial ones."""
+    found = find(conn, settings, name=text)
+    groups = [c for c in found["chats"] if c["group"]]
+    if not groups and found["problems"]:
+        raise UserError(f"Couldn't look up chats: {found['problems'][0]}")
+    exact = [c for c in groups if c["named"] and c["name"].casefold() == text.strip().casefold()]
+    return _one(exact if len(exact) == 1 else groups, repr(text))

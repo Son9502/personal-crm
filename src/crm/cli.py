@@ -11,9 +11,27 @@ import textwrap
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import (activity, chatdb, chats, config, db, drafts, holidays, manage, messages, notes,
-               occasions, patterns, reminders, sender, service, tags, vcard)
-
+from . import (
+    activity,
+    chatdb,
+    chats,
+    config,
+    db,
+    drafts,
+    holidays,
+    lookup,
+    manage,
+    messages,
+    names,
+    notes,
+    occasions,
+    patterns,
+    reminders,
+    sender,
+    service,
+    tags,
+    vcard,
+)
 
 _RAW = argparse.RawDescriptionHelpFormatter
 
@@ -78,7 +96,8 @@ def build_parser() -> argparse.ArgumentParser:
         "Safe to run any time. Existing databases are backed up before upgrading.",
         ["crm init"])
     imp = top("import", "add or update contacts from a CSV file",
-              "Columns: name,nickname,kind,handle,birthday,anniversary,holidays,tags,notes (nickname, tags and holidays optional). Rows are matched "
+              "Columns: name,nickname,kind,handle,birthday,anniversary,holidays,tags,notes "
+              "(nickname, tags and holidays optional). Rows are matched "
               "on handle, so re-importing updates names, notes and dates. See README > CSV "
               "format and contacts.example.csv.",
               ["crm import data/contacts.csv"])
@@ -139,6 +158,8 @@ def build_parser() -> argparse.ArgumentParser:
     when.add_argument("--since", metavar="YYYY-MM-DD",
                       help="only chats with a message on or after this day")
     ch.add_argument("--all", action="store_true", help="include one-to-one chats too")
+    ch.add_argument("--full", action="store_true",
+                    help="show whole chat ids (they're shortened to their last digits otherwise)")
 
     # ----- people and dates -----
     contact = top("contact", "list, add, edit or remove contacts",
@@ -153,6 +174,9 @@ def build_parser() -> argparse.ArgumentParser:
                             "crm contact list --sort frequent --days 30",
                             "crm contact list --months 12"])
     cl.add_argument("--tag", help="only contacts with this tag")
+    cl.add_argument("--json", action="store_true",
+                    help="everyone's details as JSON (id, name, first, last, nickname, handles, "
+                         "kind, tags, birthday, last contact), for scripts")
     cl.add_argument("--sort", choices=["name", "id", "recent", "frequent"], default=None,
                     help="name (default), id, recent = last in touch first, or frequent = "
                          "most messages first, over --days / --months (default the last 3 "
@@ -164,6 +188,29 @@ def build_parser() -> argparse.ArgumentParser:
     window.add_argument("--months", type=int, metavar="N",
                         help="count messages over the last N months (this month included); "
                              "implies --sort frequent unless you pick another sort")
+    cs = _command(csub, "show", "look someone up: the details you want, by what you know",
+                  "Give the fields you want (any of: " + ", ".join(lookup.FIELDS) + ") and "
+                  "how to find them. With no fields, everything is shown. With fields, each "
+                  "match is one tab-separated line (lists joined by commas), for scripts. No "
+                  "match is an error (exit 1). --json prints a list of objects instead.",
+                  ["crm contact show 4", "crm contact show id nickname --name Sam",
+                   "crm contact show first last --handle +12065550199",
+                   "crm contact show id handle --tag family", "crm contact show --name Sam --json"])
+    cs.add_argument("items", nargs="*", metavar="field|id",
+                    help="fields to show, and/or a contact id")
+    cs.add_argument("--id", type=int, dest="find_id", metavar="ID")
+    cs.add_argument("--name", help="their name contains this (any case)")
+    cs.add_argument("--nickname", help="their nickname contains this")
+    cs.add_argument("--handle", metavar="PHONE|EMAIL", help="one of their numbers or emails, any format")
+    cs.add_argument("--tag", help="they have this tag")
+    cs.add_argument("--json", action="store_true", help="a JSON list of objects")
+    cn = _command(csub, "names", "how each person's name splits into first and last",
+                  "First = the first word of the full name, last = the last word, unless you "
+                  "set them (crm contact edit --first / --last) or a vCard import did. Names "
+                  "of three words or more are marked: check those. {first} uses the nickname "
+                  "first; {last} the last name.",
+                  ["crm contact names", "crm contact names --unclear"])
+    cn.add_argument("--unclear", action="store_true", help="only names worth checking")
     ca = _command(csub, "add", "add a person or a group chat",
                   "Prints the new contact's id; use it to add occasions.",
                   ['crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"',
@@ -171,8 +218,15 @@ def build_parser() -> argparse.ArgumentParser:
                    'crm contact add "Robert Smith" +12065550123 --nickname Rob',
                    'crm contact add "Family Chat" "iMessage;+;chat123" --group'])
     ca.add_argument("name", help="full name; messages use the first word")
-    ca.add_argument("handle", help="phone number, email, or group chat id (see crm chats)")
+    ca.add_argument("handle", nargs="?",
+                    help="phone number, email, or a group chat's id: the whole id, or its last "
+                         "digits as crm chats shows them")
     ca.add_argument("--group", action="store_true", help="the handle is a group chat")
+    ca.add_argument("--chat", metavar="NAME",
+                    help="add a group chat by its name or members instead of its id "
+                         "(as crm chats --name finds it); implies --group")
+    ca.add_argument("--first", metavar="NAME", help="first name, if it isn't the first word")
+    ca.add_argument("--last", metavar="NAME", help="last name, if it isn't the last word")
     ca.add_argument("--notes", help="private notes (encrypted)")
     ca.add_argument("--nickname", help="what you call them; {first} in messages uses it")
     ca.add_argument("--also", action="append", default=[], metavar="HANDLE",
@@ -188,7 +242,8 @@ def build_parser() -> argparse.ArgumentParser:
                   ["crm contact edit 4 --handle +12065550100", 'crm contact edit 4 --notes ""',
                    "crm contact edit 4 --service sms", "crm contact edit 4 --timezone Asia/Tokyo",
                    "crm contact edit 4 --wants-personal", "crm contact edit 4 --nickname Rob",
-                   "crm contact edit 4 --every 3w", "crm contact edit 4 --every never"])
+                   "crm contact edit 4 --every 3w", "crm contact edit 4 --every never",
+                   'crm contact edit 4 --first "Mary Ann" --last Lee'])
     ce.add_argument("id", type=int, help="contact id (from crm contact list)")
     ce.add_argument("--name")
     ce.add_argument("--handle")
@@ -202,6 +257,10 @@ def build_parser() -> argparse.ArgumentParser:
                     help="sms for Android; auto = use what sync-stats detected")
     ce.add_argument("--wants-personal", action=argparse.BooleanOptionalAction, default=None,
                     help="flag their holiday drafts when no personal message is written")
+    ce.add_argument("--first", metavar="NAME",
+                    help='their first name, when the full name doesn\'t start with it; "" = the first word again')
+    ce.add_argument("--last", metavar="NAME",
+                    help='their last name (used by {last}), e.g. "van der Berg"; "" = the last word again')
     ce.add_argument("--every", metavar="INTERVAL",
                     help="how often to reach out to them: e.g. 21d, 3w, 2m; never = no reach-out "
                          "reminders; tags = go by their tags again")
@@ -353,7 +412,7 @@ def build_parser() -> argparse.ArgumentParser:
         "A birth or wedding year enables {years} in templates. A holiday takes its date "
         "from the holiday itself: see crm holiday list, or add your own with crm holiday "
         "add.\n\n"
-        "Template placeholders: {first} {name} {label} {greeting} {years}",
+        "Template placeholders: {first} {last} {name} {label} {greeting} {years}",
         ["crm occasion add 4 birthday 1995-03-14",
          "crm occasion add 4 anniversary 09-18 --lead-days 7",
          "crm occasion add 4 holiday Christmas",
@@ -530,7 +589,7 @@ def build_parser() -> argparse.ArgumentParser:
               "holiday's pool, then the default template. Pool picks go to the message the "
               "person has gone longest without, and people sharing a tag get different ones "
               "where the pool is big enough. A message is reused every "
-              "year unless given --year. Placeholders: {first} {name} {label} {greeting} "
+              "year unless given --year. Placeholders: {first} {last} {name} {label} {greeting} "
               "{years}",
               ['crm message add Christmas "Merry Christmas Mom, love you!" --contact 4',
                'crm message add Christmas "Happy holidays, {first}!" --tag coworkers',
@@ -708,9 +767,9 @@ def build_parser() -> argparse.ArgumentParser:
     top("api-token", "print the token the local API requires", examples=["crm api-token"])
 
     lines = []
-    for group, names in _GROUPS:
+    for group, commands in _GROUPS:
         lines.append(f"{group}:")
-        lines += [f"  {n:<12} {summaries[n]}" for n in names]
+        lines += [f"  {n:<12} {summaries[n]}" for n in commands]
         lines.append("")
     lines.append("Run `crm help <command>` or `crm <command> --help` for details and examples.")
     p.epilog = "\n".join(lines)
@@ -845,7 +904,8 @@ def _dispatch(args, conn, settings, today) -> int:
         return _patterns(args, conn, settings)
     elif args.cmd == "stale":
         for r in service.stale_contacts(conn, args.days):
-            print(f"{r['name']}: last sent {r['last_sent_at'] or 'never'}, last heard {r['last_received_at'] or 'never'}")
+            print(f"{r['name']}: last sent {r['last_sent_at'] or 'never'}, "
+                  f"last heard {r['last_received_at'] or 'never'}")
     elif args.cmd == "run-daily":
         return _run_daily(conn, settings, today)
     elif args.cmd == "contact":
@@ -867,7 +927,54 @@ def _dispatch(args, conn, settings, today) -> int:
     return 0
 
 
+def _contact_show(args, conn) -> int:
+    import json
+    ids = [int(i) for i in args.items if i.isdigit()]
+    wanted = lookup.check_fields([i for i in args.items if not i.isdigit()])
+    if len(ids) > 1 or (ids and args.find_id is not None and ids[0] != args.find_id):
+        raise manage.UserError("Give one contact id")
+    rows = lookup.find(conn, id=ids[0] if ids else args.find_id, name=args.name,
+                       nickname=args.nickname, handle=args.handle, tag=args.tag)
+    if not rows:
+        print("Nobody matches.", file=sys.stderr)
+        return 1
+    fields = wanted or list(lookup.FIELDS)
+    if args.json:
+        print(json.dumps([{f: r[f] for f in fields} for r in rows], indent=2, ensure_ascii=False))
+    elif wanted:
+        for r in rows:
+            print("\t".join(lookup.as_text(r[f]) for f in fields))
+    else:
+        for n, r in enumerate(rows):
+            if n:
+                print()
+            for f in fields:
+                print(f"{f + ':':<15}{lookup.as_text(r[f]) or '-'}")
+    return 0
+
+
 def _contact(args, conn, settings, today) -> int:
+    if args.action == "show":
+        return _contact_show(args, conn)
+    if args.action == "names":
+        rows = [r for r in manage.list_contacts(conn) if r["kind"] == "person"
+                and (not args.unclear or names.unclear(r))]
+        if not rows:
+            print("No names to check." if args.unclear else "No people yet.")
+        for r in rows:
+            how = "set" if (r["first_name"] or r["last_name"]) else "split"
+            mark = "  <- check" if names.unclear(r) else ""
+            print(f"#{r['id']:<4} {r['name']:<28} first {names.first(r) or '-':<14} "
+                  f"last {names.last(r) or '-':<16} ({how}){mark}")
+        if any(names.unclear(r) for r in rows):
+            print('\nFix one with: crm contact edit <id> --first "Mary Ann" --last Lee')
+        return 0
+    if args.action == "list" and args.json:
+        import json
+        only = {c["id"] for c in tags.members(conn, args.tag)} if args.tag else None
+        rows = [r for r in lookup.records(conn) if only is None or r["id"] in only]
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        return 0
     if args.action == "list":
         if args.sort is None:  # a timeframe on its own means "most in touch over it"
             args.sort = "frequent" if (args.days or args.months) else "name"
@@ -907,9 +1014,21 @@ def _contact(args, conn, settings, today) -> int:
             print(f"#{r['id']:<4} {shown:<24} {r['kind']:<6} {handle:<28} {via:<14} "
                   f"{r['occasions']} occasion(s){tag_text}{tz}{notes}")
     elif args.action == "add":
-        kind = "group" if args.group else "person"
-        new_id = manage.add_contact(conn, args.name, args.handle, kind, args.notes, args.service,
-                                    args.nickname, other_handles=args.also)
+        kind = "group" if (args.group or args.chat) else "person"
+        handle = args.handle
+        if args.chat:
+            if handle:
+                raise manage.UserError("Give a chat id or --chat, not both")
+            chat = chats.by_name(conn, settings, args.chat)
+            handle = chat["id"]
+            print(f"Group chat: {chat['name']} ({chats.short_ids([handle])[handle]})")
+        elif not handle:
+            raise manage.UserError("Give their phone number or email (or --chat NAME for a group chat)")
+        elif kind == "group":
+            handle = chats.resolve_id(conn, settings, handle)
+        new_id = manage.add_contact(conn, args.name, handle, kind, args.notes, args.service,
+                                    args.nickname, other_handles=args.also,
+                                    first_name=args.first, last_name=args.last)
         given = sum(tags.tag_contacts(conn, t, [new_id])["added"] for t in args.tag)
         extra = f" Tags gave them {given} holiday(s)." if given else ""
         print(f"Added #{new_id} {args.name}.{extra} Next: crm occasion add {new_id} birthday MM-DD")
@@ -924,10 +1043,13 @@ def _contact(args, conn, settings, today) -> int:
             if missing:
                 raise manage.UserError(f"{missing[0]} isn't one of their other numbers or emails")
             others = [h for h in current if manage._norm(h) not in drop] + args.also
+        if args.handle and manage.get_contact(conn, args.id)["kind"] == "group":
+            args.handle = chats.resolve_id(conn, settings, args.handle)
         every = args.every.strip().lower() if args.every is not None else None
         fields = dict(name=args.name, handle=args.handle, notes=args.notes,
                       service=args.service, timezone=args.timezone,
-                      wants_personal=args.wants_personal, nickname=args.nickname)
+                      wants_personal=args.wants_personal, nickname=args.nickname,
+                      first_name=args.first, last_name=args.last)
         if any(v is not None for v in fields.values()) or others is not None or every is None:
             manage.edit_contact(conn, args.id, **fields, other_handles=others)
         if every is not None:
@@ -1344,6 +1466,8 @@ def _chats(args, settings, today) -> int:
     finally:
         conn.close()
     rows = found["chats"]
+    shown_id = ({c["id"]: c["id"] for c in rows} if args.full
+                else chats.short_ids([c["id"] for c in rows]))
     what = "chats" if args.all else "group chats"
     filters = [f"with {' and '.join(args.number)}" if args.number else "",
                f'matching "{args.name}"' if args.name else "",
@@ -1359,13 +1483,17 @@ def _chats(args, settings, today) -> int:
         if c["group"] and c["members"] and c["named"]:
             shown = ", ".join(c["members"][:6]) + (" …" if len(c["members"]) > 6 else "")
             print(f"    with {shown}")
-        print(f"    id: {c['id']}")
+        print(f"    id: {shown_id[c['id']]}")
         if c["contact"]:
             print(f"    already contact #{c['contact']['id']} {c['contact']['name']}")
     new = next((c for c in rows if c["group"] and not c["contact"]), None)
     if new:
-        label = new["name"] if new["named"] else "Group name"
-        print(f'\nAdd one: crm contact add "{label}" "{new["id"]}" --group')
+        if new["named"]:
+            print(f'\nAdd one: crm contact add "{new["name"]}" --chat "{new["name"]}"')
+        else:
+            print(f'\nAdd one: crm contact add "Group name" {shown_id[new["id"]].lstrip("…")} --group')
+        if not args.full:
+            print("(ids are shortened: crm chats --full shows them whole)")
     for problem in found["problems"]:
         print(f"Note: {problem}", file=sys.stderr)
     return 0
@@ -1466,7 +1594,7 @@ def _patterns(args, conn, settings) -> int:
     print("  By hour:      " + _spark(p["hours"]) + "   (midnight to 11pm)")
     print("  By weekday:   " + "  ".join(f"{d} {n}" for d, n in
                                        zip(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
-                                           p["weekdays"])))
+                                           p["weekdays"], strict=True)))
     kinds = [(k, v) for k, v in p["kinds"].items() if v["sent"] or v["received"]]
     print("  Kinds:        " + ", ".join(f"{k} {v['sent']}/{v['received']}" for k, v in kinds)
           + "   (sent/received)")

@@ -15,11 +15,11 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from .config import Settings
 
-APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=timezone.utc)
+APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=UTC)
 
 # A message counts as "ours" if Messages recorded it within this window after the send.
 MATCH_WINDOW = timedelta(minutes=2)
@@ -78,7 +78,7 @@ def apple_time_to_iso(value: int | None) -> str | None:
 
 
 def _parse_iso(value: str) -> datetime:
-    return datetime.strptime(value, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    return datetime.strptime(value, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
 
 
 def _to_apple(when: datetime, nanoseconds: bool) -> int:
@@ -216,7 +216,7 @@ def sync_activity(conn, settings: Settings, today: date | None = None,
     src = _open(settings)
     try:
         newest = src.execute("SELECT MAX(date) FROM message").fetchone()[0] or 0
-        since = _to_apple(datetime(start.year, start.month, 1, tzinfo=timezone.utc)
+        since = _to_apple(datetime(start.year, start.month, 1, tzinfo=UTC)
                           - timedelta(days=1), newest > 1e12)  # a day early: local time
         rows = src.execute(_ACTIVITY_SQL, (since,)).fetchall()
     finally:
@@ -355,7 +355,7 @@ def sync_patterns(conn, settings: Settings, today: date | None = None,
     try:
         src.row_factory = sqlite3.Row
         newest = src.execute("SELECT MAX(date) FROM message").fetchone()[0] or 0
-        since = _to_apple(datetime(first.year, first.month, first.day, tzinfo=timezone.utc)
+        since = _to_apple(datetime(first.year, first.month, first.day, tzinfo=UTC)
                           - timedelta(days=1), newest > 1e12)
         rows = src.execute(_pattern_sql(src), (since,)).fetchall()
         members: dict[str, list[str]] = {}   # chat key -> current members' handles
@@ -423,7 +423,7 @@ def verify_outbox(conn, settings: Settings, now: datetime | None = None) -> dict
     Nothing found leaves the message as it is, since a missing match could mean the
     message didn't send *or* that it couldn't be matched; never guess and resend.
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     candidates = conn.execute(
         """SELECT x.id, x.status, COALESCE(x.attempted_at, x.sent_at) AS anchor,
                   c.kind, c.handle

@@ -14,7 +14,7 @@ interface Props {
   allowImport?: boolean
 }
 
-const PLACEHOLDERS = '{first} {name} {label} {greeting} {years}'
+const PLACEHOLDERS = '{first} {last} {name} {label} {greeting} {years}'
 const SCOPE_TEXT: Record<Scope, string> = {
   personal: 'for one person', tag: 'for everyone with a tag', pool: 'pool: one picked per person',
 }

@@ -28,7 +28,7 @@ def _is_integrity_error(exc: Exception) -> bool:
 def list_contacts(conn):
     return conn.execute(
         """SELECT c.id, c.name, c.nickname, c.kind, c.handle, c.notes, c.service, c.timezone,
-                  c.wants_personal,
+                  c.wants_personal, c.first_name, c.last_name,
                   s.service AS detected_service, COUNT(o.id) AS occasions,
                   MAX(COALESCE(s.last_sent_at, ''), COALESCE(s.last_received_at, '')) AS last_contact
            FROM contacts c
@@ -138,7 +138,8 @@ def _check_timezone(name: str) -> str | None:
 
 def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str | None = None,
                 service: str | None = None, nickname: str | None = None,
-                other_handles=()) -> int:
+                other_handles=(), first_name: str | None = None,
+                last_name: str | None = None) -> int:
     name, handle = name.strip(), handle.strip()
     if not name or not handle:
         raise UserError("Name and handle can't be empty")
@@ -150,9 +151,13 @@ def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str |
     _check_handle_free(conn, kind, handle)
     if kind == "person":
         _check_person_handle_free(conn, handle)
+    if kind == "group" and (_clean(first_name) or _clean(last_name)):
+        raise UserError("Group chats don't have first or last names")
     cur = conn.execute(
-        "INSERT INTO contacts (name, kind, handle, notes, service, nickname) VALUES (?, ?, ?, ?, ?, ?)",
-        (name, kind, handle, (notes or "").strip() or None, service, _clean(nickname)),
+        "INSERT INTO contacts (name, kind, handle, notes, service, nickname, first_name, last_name)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (name, kind, handle, (notes or "").strip() or None, service, _clean(nickname),
+         _clean(first_name), _clean(last_name)),
     )
     if other_handles:
         try:
@@ -166,10 +171,11 @@ def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str |
 
 def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
                  service=None, timezone=None, wants_personal=None, nickname=None,
-                 other_handles=None) -> None:
+                 other_handles=None, first_name=None, last_name=None) -> None:
     """Change fields in place. Changing the handle keeps the same contact (and history).
 
-    Pass notes="" to clear the notes, nickname="" to clear the nickname, service="auto" to go back to the detected service,
+    Pass notes="" to clear the notes, nickname="" to clear the nickname, first_name="" /
+    last_name="" to go back to splitting the full name, service="auto" to go back to the detected service,
     timezone="" to clear the time zone. other_handles replaces the extra numbers / emails.
     Pending messages pick up a new handle or service automatically, since both are looked
     up at send time.
@@ -197,6 +203,11 @@ def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
         updates["timezone"] = _check_timezone(timezone)
     if nickname is not None:
         updates["nickname"] = _clean(nickname)
+    for col, value in (("first_name", first_name), ("last_name", last_name)):
+        if value is not None:
+            if contact["kind"] == "group" and value.strip():
+                raise UserError("Group chats don't have first or last names")
+            updates[col] = _clean(value)
     if wants_personal is not None:
         updates["wants_personal"] = int(bool(wants_personal))
     if not updates and other_handles is None:

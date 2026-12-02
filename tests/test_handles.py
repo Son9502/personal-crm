@@ -3,7 +3,6 @@ right away: activity counts every handle, imports keep them all, and adding some
 syncs their Messages history (counts only)."""
 
 from dataclasses import replace
-from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -93,7 +92,7 @@ def test_without_the_email_only_the_number_counts(env):
 def test_refresh_messages_and_its_note(env, tmp_path):
     settings, conn, fake = env
     _sam_messages(fake)
-    sam = manage.add_contact(conn, "Sam", "+12065550101")
+    manage.add_contact(conn, "Sam", "+12065550101")
     assert service.refresh_messages(conn, settings, TODAY) is None
     assert activity.report(conn, TODAY, 1)["people"][0]["total"] == 3
     gone = replace(settings, chat_db=tmp_path / "missing.db")

@@ -127,7 +127,7 @@ def test_spread_only_counts_shared_tags_and_this_holiday_and_year(env):
 def test_reroll_swaps_for_a_different_pool_message(env):
     settings, conn = env
     a, b, c = _pool(conn, "A {first}", "B {first}", "C {first}")
-    cid = _person(conn, "Sam", "+1001")
+    _person(conn, "Sam", "+1001")
     [draft] = _plan(conn, settings, 2026)
     service.set_status(conn, draft, "approved")
     first = service.get_message(conn, draft)["message_id"]

@@ -18,7 +18,7 @@ DEFAULT_TEMPLATES = {
 }
 
 
-PLACEHOLDERS = ("first", "name", "label", "greeting", "years")
+PLACEHOLDERS = ("first", "last", "name", "label", "greeting", "years")
 
 
 class _SafeDict(dict):
@@ -40,12 +40,20 @@ def check_template(text: str) -> None:
 
 
 def first_name(contact) -> str:
-    """What {first} becomes: the nickname if set, else the first word of the name
-    ("everyone" for a group chat without a nickname)."""
+    """What {first} becomes: the nickname if set, else their first name (set, or the
+    first word of the name); "everyone" for a group chat without a nickname."""
+    from . import names
     nickname = contact.get("nickname") if hasattr(contact, "get") else contact["nickname"]
     if nickname:
         return nickname
-    return "everyone" if contact["kind"] == "group" else contact["name"].split()[0]
+    return "everyone" if contact["kind"] == "group" else names.first(contact) or contact["name"]
+
+
+def _last(contact) -> str:
+    """What {last} becomes: their last name (set, or the last word of a name of two words
+    or more); empty for a one-word name or a group chat."""
+    from . import names
+    return names.last(contact) or ""
 
 
 def fill(template: str, contact, occasion, occ_date: date) -> str:
@@ -58,6 +66,7 @@ def fill(template: str, contact, occasion, occ_date: date) -> str:
     return template.format_map(
         _SafeDict(
             first=first,
+            last=_last(contact),
             name=name,
             label=occasion["label"],
             greeting=greeting or f"Happy {occasion['label']}",

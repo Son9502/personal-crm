@@ -106,7 +106,7 @@ function OccasionRow({ occasion: o, onChanged }: { occasion: Occasion; onChanged
           </div>
           <div className="field">
             <label htmlFor={`occ-tpl-${o.id}`}>
-              Template (optional; {'{first}'} {'{name}'} {'{label}'} {'{greeting}'} {'{years}'}; empty = default)
+              Template (optional; {'{first}'} {'{last}'} {'{name}'} {'{label}'} {'{greeting}'} {'{years}'}; empty = default)
             </label>
             <input id={`occ-tpl-${o.id}`} value={template} onChange={(e) => setTemplate(e.target.value)} />
           </div>

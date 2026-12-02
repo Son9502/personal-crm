@@ -5,14 +5,14 @@ message text), plus the plain summary and the optional Ollama wording."""
 import sqlite3
 import urllib.request
 from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
 from crm import api, chatdb, cli, config, db, manage, patterns
 
-APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=timezone.utc)
+APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=UTC)
 TODAY = date(2026, 11, 29)
 TOKEN = "test-token"
 H = {"X-CRM-Token": TOKEN}
@@ -52,7 +52,7 @@ class FullChatDB:
 
     def msg(self, chat_id, when, from_me, *, assoc=0, audio=0, item=0, bundle=None,
             mime=None, sticker=0, sender=None):
-        ns = int((when.replace(tzinfo=timezone.utc) - APPLE_EPOCH).total_seconds() * 1e9)
+        ns = int((when.replace(tzinfo=UTC) - APPLE_EPOCH).total_seconds() * 1e9)
         mid = self.c.execute(
             """INSERT INTO message (date, is_from_me, handle_id, text, associated_message_type,
                is_audio_message, item_type, balloon_bundle_id, cache_has_attachments)

@@ -12,7 +12,6 @@ from __future__ import annotations
 from . import holidays, manage
 from .errors import UserError
 
-
 # ---------- tags ----------
 
 def _check_name(name: str) -> str:
