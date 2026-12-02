@@ -273,3 +273,23 @@ details.card ul { margin: 0.5rem 0; padding-left: 1.2rem; }
 .pager .actions { align-items: center; }
 .pager-size { display: flex; align-items: center; gap: 0.4rem; }
 .pager-size select { width: auto; }
+
+/* Help page */
+.help-link { color: var(--muted); text-decoration: none; padding: 0.2rem 0; }
+.help-link.active { color: var(--text); border-bottom: 2px solid var(--accent); }
+.help section { margin-top: 1rem; scroll-margin-top: 1rem; }
+.help h2 { margin: 0; font-size: 1.1rem; }
+.help p, .help ul, .help ol { margin: 0; line-height: 1.5; }
+.help ul, .help ol { padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.toc { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.toc a { text-decoration: none; }
+.defs { display: grid; grid-template-columns: max-content 1fr; gap: 0.5rem 1rem; margin: 0; }
+.defs dt { font-weight: 500; }
+.defs dd { margin: 0; }
+.cmd { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 0.3rem;
+  overflow-wrap: anywhere; }
+.faq { border-top: 1px solid var(--line); padding: 0.5rem 0; }
+.faq:first-of-type { border-top: none; }
+.faq summary { cursor: pointer; font-weight: 500; }
+.faq-body { padding: 0.5rem 0 0.25rem 1rem; }
+@media (max-width: 600px) { .defs { grid-template-columns: 1fr; } .defs dd { margin-bottom: 0.5rem; } }

@@ -49,6 +49,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M21 | Approve by replying to the digest | Texts to you |
 | M22 | Menu bar icon | No |
 | M23 | WhatsApp counts | No |
+| M24 | Help page | No |
 
 ### M1. Setup and encryption
 
@@ -630,6 +631,19 @@ The first command upgrades your database (schema v16; a backup is made first).
 | 23.9 | After 9:05 tomorrow: `grep -i whatsapp ~/.personal-crm/daily.log` | Nothing (it ran quietly). If it says "WhatsApp counting skipped", give the job's Python (~/.personal-crm/runtime/bin/python) Full Disk Access again | |
 
 ---
+
+### M24. Help page
+
+About 10 minutes. Sends nothing. `make restart` first.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 24.1 | Click **Help** in the top bar | The Help page, with "Right now: Live / Dry run / Sending is paused" matching the top bar | |
+| 24.2 | Click each entry in the list at the top | It jumps to that section | |
+| 24.3 | Click the page links (Drafts, Reach out, Contacts, Holidays, Tags, Report, Needs attention) | Each opens the right page (Needs attention opens on that tab) | |
+| 24.4 | Open and close each question under "When something goes wrong" | Each opens to its answer; the commands in them work when pasted into Terminal | |
+| 24.5 | Read it through | Nothing is wrong or out of date about how you use the app; note anything unclear | |
+| 24.6 | Narrow the browser window (or open it on a narrow screen) | Still readable; the definitions stack, long commands wrap | |
 
 ## 3. When to run what
 
