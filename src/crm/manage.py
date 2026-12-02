@@ -290,9 +290,12 @@ def add_occasion(
     lead_days defaults to the holiday's own, else 3. Adding a holiday someone already
     gets through a tag makes it theirs directly, so it stays if the tag goes.
     """
-    get_contact(conn, contact_id)
+    contact = get_contact(conn, contact_id)
     if kind not in OCCASION_KINDS:
         raise UserError(f"Kind must be one of {', '.join(OCCASION_KINDS)}")
+    if contact["kind"] == "group" and kind in ("birthday", "anniversary"):
+        raise UserError(f"Group chats don't have a {kind}: a group has many people. Add it to "
+                        "the person instead, or use a holiday or custom occasion for the group")
     if lead_days is not None:
         _check_lead_days(lead_days)
 

@@ -3,6 +3,8 @@ import { ApiError, get, post } from '../api.ts'
 import BulkPanel from '../components/BulkPanel.tsx'
 import DraftCard from '../components/DraftCard.tsx'
 import type { OutboxItem, PlanResult, Status } from '../types.ts'
+import Pager from '../components/Pager.tsx'
+import { usePaged } from '../usePaged.ts'
 
 const TABS: { key: string; label: string; statuses: Status[] }[] = [
   { key: 'review', label: 'To review', statuses: ['draft'] },
@@ -60,6 +62,8 @@ export default function Drafts() {
     }
   }
 
+  const paged = usePaged(items ?? [], 'drafts', tab.key)
+
   return (
     <main className="page">
       <div className="page-head">
@@ -94,10 +98,12 @@ export default function Drafts() {
             : 'Nothing here.'}
         </p>
       )}
+      <Pager paged={paged} noun="drafts" />
       <div className="stack">
-        {items?.map((item) => <DraftCard key={`${item.id}-${item.status}-${item.body}`} item={item}
+        {paged.rows.map((item) => <DraftCard key={`${item.id}-${item.status}-${item.body}`} item={item}
           onChanged={(m) => { setFlash(m ?? null); void load() }} />)}
       </div>
+      <Pager paged={paged} noun="drafts" />
     </main>
   )
 }

@@ -5,6 +5,8 @@ import { enc } from '../format.ts'
 import ContactPicker from '../components/ContactPicker.tsx'
 import type { Contact, Tag } from '../types.ts'
 import { useAction } from '../useAction.ts'
+import Pager from '../components/Pager.tsx'
+import { usePaged } from '../usePaged.ts'
 
 export default function Tags() {
   const [rows, setRows] = useState<Tag[] | null>(null)
@@ -15,6 +17,8 @@ export default function Tags() {
     get<Tag[]>('/tags').then(setRows)
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load tags'))
   }, [])
+
+  const paged = usePaged(rows ?? [], 'tags')
 
   return (
     <main className="page">
@@ -29,8 +33,9 @@ export default function Tags() {
       {error && <p className="error">{error}</p>}
       {rows === null && !error && <p className="muted">Loading…</p>}
       {rows?.length === 0 && <p className="muted empty">No tags yet.</p>}
+      <Pager paged={paged} noun="tags" />
       <ul className="contact-list">
-        {rows?.map((t) => (
+        {paged.rows.map((t) => (
           <li key={t.id}>
             <Link to={`/tags/${enc(t.name)}`} className="card contact-row">
               <strong>{t.name}</strong>

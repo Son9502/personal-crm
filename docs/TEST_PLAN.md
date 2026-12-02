@@ -45,6 +45,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M17 | Conversation patterns | No |
 | M18 | Notes and reminders | Digest to you |
 | M19 | Names, looking people up, short chat ids | No |
+| M20 | Web app polish: tabs, results per page, tag search, group occasions | No |
 
 ### M1. Setup and encryption
 
@@ -541,6 +542,26 @@ after a backup). 19.8–19.10 need Full Disk Access (and Automation for Messages
 | 19.9 | Add a test group with `crm contact add "Test group" --chat "<a group's name>"` | `Group chat: <name> (…id)` then `Added #…`; `crm contact list` shows the full id. Then remove it: `crm contact remove <id> --yes` | |
 | 19.10 | Same with the short id: `crm contact add "Test group" <its last digits from crm chats> --group`; then remove it | Added with the full id | |
 | 19.11 | Web: a person's page → **Edit** | **First name** and **Last name** fields, with the split shown faintly when empty; saving works | |
+
+---
+
+### M20. Web app polish
+
+About 10 minutes, nothing is sent. Run `make restart`.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 20.1 | Open a person's page | Tabs: **Overview, Notes & reminders, Activity, Occasions & messages, History**; Overview has details, waiting to send (with a count on the tab), Write a message and Keep in touch | |
+| 20.2 | Click each tab | Only that tab's sections show; the address ends in `?tab=…` | |
+| 20.3 | Reload on **Activity**, then use the browser's back button | Still on Activity after reload | |
+| 20.4 | Click a tab, then press → and ← | Moves between tabs | |
+| 20.5 | **Edit** from another tab | Jumps to Overview with the form | |
+| 20.6 | A group's page | The tab says **Activity & members**; **Occasions & messages → Add occasion** offers only Holiday and Custom | |
+| 20.7 | `crm occasion add <group id> birthday 03-14` | Refused: groups don't have a birthday | |
+| 20.8 | Contacts (with more than 10 people) | "1–25 of N contacts", Prev / Next, **Show 10 / 25 / 50 / 100 / All** | |
+| 20.9 | Pick 10, go to page 2, then search | Back to page 1 of the results; reload keeps 10 per page | |
+| 20.10 | Report, Drafts, Holidays, Tags, Reach out | The same pager when a list has more than 10 | |
+| 20.11 | A tag's page → **Add people** | Nobody listed until you type; typing part of a name or number lists matches; picked people show as chips; **Add** adds them | |
 
 ---
 

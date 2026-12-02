@@ -4,6 +4,8 @@ import { ApiError, get, post } from '../api.ts'
 import { friendlyDay } from '../dates.ts'
 import type { Holiday } from '../types.ts'
 import { useAction } from '../useAction.ts'
+import Pager from '../components/Pager.tsx'
+import { usePaged } from '../usePaged.ts'
 
 type Sort = 'date' | 'name'
 
@@ -25,6 +27,8 @@ export default function Holidays() {
     return list
   }, [rows, sort])
 
+  const paged = usePaged(shown, 'holidays', sort)
+
   return (
     <main className="page">
       <div className="page-head">
@@ -45,8 +49,9 @@ export default function Holidays() {
       {adding && <AddHoliday />}
       {error && <p className="error">{error}</p>}
       {rows === null && !error && <p className="muted">Loading…</p>}
+      <Pager paged={paged} noun="holidays" />
       <ul className="contact-list">
-        {shown.map((h) => (
+        {paged.rows.map((h) => (
           <li key={h.id}>
             <Link to={`/holidays/${h.id}`} className="card contact-row">
               <div>

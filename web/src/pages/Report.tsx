@@ -5,6 +5,8 @@ import Sparkline from '../components/Sparkline.tsx'
 import { monthLabel } from '../dates.ts'
 import { enc } from '../format.ts'
 import type { Report as ReportData, ReportPerson, Tag, TagReport } from '../types.ts'
+import Pager from '../components/Pager.tsx'
+import { usePaged } from '../usePaged.ts'
 
 type View = 'people' | 'tags'
 type Sort = 'silence' | 'most' | 'least' | 'name'
@@ -47,6 +49,9 @@ export default function Report() {
     () => (data?.people ?? []).filter((p: ReportPerson) =>
       (!quietOnly || !p.total) && (!slippingOnly || p.slipping)),
     [data, quietOnly, slippingOnly])
+
+  const pagedPeople = usePaged(people, 'report-people', `${months}|${tag}|${sort}|${quietOnly}|${slippingOnly}`)
+  const pagedTags = usePaged(tagData?.tags ?? [], 'report-tags', months)
 
   const sortText: Record<Sort, string> = {
     silence: 'Longest silence first', most: 'Most messages first',
@@ -133,6 +138,7 @@ export default function Report() {
       {view === 'people' && data && (
         <section className="card">
           <p className="muted small">{range}. {sortText[sort]}. Trend: one column per month, the latest highlighted.</p>
+          <Pager paged={pagedPeople} noun="people" />
           <div className="table-scroll">
             <table className="data-table">
               <thead>
@@ -140,7 +146,7 @@ export default function Report() {
                   <th className="num">Months</th><th>Trend</th><th>Usually</th><th className="num" title="Share of conversations you started (last year)">You start</th><th>Last in touch</th></tr>
               </thead>
               <tbody>
-                {people.map((p) => (
+                {pagedPeople.rows.map((p) => (
                   <tr key={p.id} className={p.total ? '' : 'quiet'}>
                     <td><Link to={`/contacts/${p.id}`}>{p.name}</Link>
                       {p.latest_note && <div className="muted small clip" title={`${p.latest_note.day}: ${p.latest_note.body}`}>
@@ -162,6 +168,7 @@ export default function Report() {
             </table>
           </div>
           {people.length === 0 && <p className="muted">Nobody here.</p>}
+          <Pager paged={pagedPeople} noun="people" />
         </section>
       )}
 
@@ -173,7 +180,7 @@ export default function Report() {
               <thead><tr><th>Tag</th><th className="num">In touch</th><th className="num">Last 30 days</th><th className="num">Sent</th>
                 <th className="num">Received</th><th>Median gap</th><th>Slipping</th><th>Not in touch</th></tr></thead>
               <tbody>
-                {tagData.tags.map((t) => (
+                {pagedTags.rows.map((t) => (
                   <tr key={t.name}>
                     <td><Link to={`/tags/${enc(t.name)}`}>{t.name}</Link></td>
                     <td className="num">{t.in_touch}/{t.members}</td>
@@ -189,6 +196,7 @@ export default function Report() {
             </table>
           </div>
           {tagData.tags.length === 0 && <p className="muted">No tags yet.</p>}
+          <Pager paged={pagedTags} noun="tags" />
         </section>
       )}
 

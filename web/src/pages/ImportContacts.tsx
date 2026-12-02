@@ -3,6 +3,8 @@ import { Link } from 'react-router'
 import { ApiError, post } from '../api.ts'
 import { splitTags } from '../format.ts'
 import { useAction } from '../useAction.ts'
+import Pager from '../components/Pager.tsx'
+import { usePaged } from '../usePaged.ts'
 
 /** One card from the vCard file, as the preview describes it. */
 interface Card {
@@ -77,6 +79,7 @@ export default function ImportContacts() {
     return () => clearTimeout(timer)
   }, [text, name, withBirthday, months])
 
+  const pagedCards = usePaged(plan?.cards ?? [], 'import', `${text?.length}|${name}|${withBirthday}|${months}`)
   const choosable = useMemo(() => (plan?.cards ?? []).filter(importable), [plan])
   const newCount = choosable.filter((c) => c.status === 'new' && picked.has(c.index)).length
   const updateCount = choosable.filter((c) => c.status === 'update' && picked.has(c.index)).length
@@ -191,6 +194,7 @@ export default function ImportContacts() {
               <button className="link" onClick={() => setPicked(new Set())}>Select none</button>
             </div>
           )}
+          <Pager paged={pagedCards} noun="cards" />
           <div className="table-scroll">
             <table className="data-table">
               <thead>
@@ -198,7 +202,7 @@ export default function ImportContacts() {
                   <th>What happens</th>{months > 0 && <th>Last messaged</th>}</tr>
               </thead>
               <tbody>
-                {plan.cards.map((c) => (
+                {pagedCards.rows.map((c) => (
                   <tr key={c.index} className={importable(c) ? '' : 'quiet'}>
                     <td>
                       <input type="checkbox" aria-label={`Import ${c.name}`} disabled={!importable(c)}
@@ -225,6 +229,7 @@ export default function ImportContacts() {
             </table>
           </div>
           {plan.cards.length === 0 && <p className="muted">Nobody matches.</p>}
+          <Pager paged={pagedCards} noun="cards" />
 
           {choosable.length > 0 && (
             <>

@@ -264,3 +264,12 @@ def test_cli_nickname(env, capsys):
     assert cli.main(["contact", "edit", "1", "--nickname", "Bobby"]) == 0
     assert cli.main(["contact", "list"]) == 0
     assert "Robert Smith (Bobby)" in capsys.readouterr().out
+
+
+def test_group_chats_get_no_birthday_or_anniversary(env):
+    _, conn = env
+    g = manage.add_contact(conn, "The Fam", "iMessage;+;chat1", kind="group")
+    for kind in ("birthday", "anniversary"):
+        with pytest.raises(manage.UserError, match="Group chats don't have"):
+            manage.add_occasion(conn, g, kind, "03-14")
+    assert manage.add_occasion(conn, g, "custom", "06-01", label="Reunion")

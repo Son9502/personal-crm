@@ -6,6 +6,8 @@ import MessagesSection from '../components/MessagesSection.tsx'
 import { describeChanges, enc, INTERVALS } from '../format.ts'
 import type { Contact, Holiday, Tag as TagRow } from '../types.ts'
 import { useAction } from '../useAction.ts'
+import Pager from '../components/Pager.tsx'
+import { usePaged } from '../usePaged.ts'
 
 export default function Tag() {
   const name = useParams().name ?? ''
@@ -64,6 +66,8 @@ export default function Tag() {
     if (r) navigate('/tags')
   }
 
+  const pagedMembers = usePaged(members, 'tag-members')
+
   if (error && !tag) return <main className="page"><p className="error">{error}</p><Link to="/tags">All tags</Link></main>
   if (!tag) return <main className="page"><p className="muted">Loading…</p></main>
 
@@ -112,7 +116,7 @@ export default function Tag() {
           )}
           {members.length === 0 && <p className="muted">Nobody.</p>}
           <ul className="plain chips">
-            {members.map((c) => (
+            {pagedMembers.rows.map((c) => (
               <li key={c.id} className="chip">
                 <Link to={`/contacts/${c.id}`}>{c.name}</Link>
                 <button className="link" disabled={act.busy} aria-label={`Remove ${c.name}`}
@@ -120,6 +124,7 @@ export default function Tag() {
               </li>
             ))}
           </ul>
+          <Pager paged={pagedMembers} noun="members" />
         </section>
 
         <section className="card stack">

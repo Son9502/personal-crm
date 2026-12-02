@@ -1031,7 +1031,9 @@ def _contact(args, conn, settings, today) -> int:
                                     first_name=args.first, last_name=args.last)
         given = sum(tags.tag_contacts(conn, t, [new_id])["added"] for t in args.tag)
         extra = f" Tags gave them {given} holiday(s)." if given else ""
-        print(f"Added #{new_id} {args.name}.{extra} Next: crm occasion add {new_id} birthday MM-DD")
+        hint = (f"crm occasion add {new_id} holiday Christmas" if kind == "group"
+                else f"crm occasion add {new_id} birthday MM-DD")
+        print(f"Added #{new_id} {args.name}.{extra} Next: {hint}")
         if note := service.refresh_messages(conn, settings, today):
             print(f"Note: {note}", file=sys.stderr)
     elif args.action == "edit":
