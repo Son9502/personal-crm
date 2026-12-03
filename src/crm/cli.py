@@ -48,7 +48,7 @@ _RAW = argparse.RawDescriptionHelpFormatter
 
 # Top-level help, grouped by task. Each command's own --help has details and examples.
 _GROUPS = [
-    ("Setup", ["init", "import", "import-vcard", "export", "chats"]),
+    ("Setup", ["init", "import", "import-vcard", "export", "chats", "cleanup", "reset"]),
     ("People and dates", ["contact", "family", "gift", "tag", "occasion", "holiday", "report", "patterns",
                           "stale", "sync-stats"]),
     ("Keeping in touch", ["due", "calendar", "note", "remind", "touched", "snooze"]),
@@ -113,6 +113,20 @@ def build_parser() -> argparse.ArgumentParser:
               "format and contacts.example.csv.",
               ["crm import data/contacts.csv"])
     imp.add_argument("csv", type=Path, help="path to the CSV file")
+    cu = top("cleanup", "delete in bulk: old skipped, draft and failed messages, finished reminders, unused "
+             "holidays and tags",
+             "Without names, lists each kind with how many there are. Skipped and draft messages "
+             "still to come are kept: deleted, the next plan would draft them again.",
+             ["crm cleanup", "crm cleanup skipped done_reminders"])
+    cu.add_argument("kinds", nargs="*", help="which to delete (names from crm cleanup)")
+    rs = top("reset", "delete every contact, or start over with an empty database",
+             "contacts: every contact with their occasions, messages, notes, reminders, family and "
+             "gift ideas (holidays, written messages, tags and settings stay). everything: a fresh, "
+             "empty database, as on the first day; phone access off, everyone logged out. Either "
+             "way a copy of the database is made first (still encrypted, next to it in "
+             "~/.personal-crm), and you type DELETE to confirm. The Keychain key stays.",
+             ["crm reset contacts", "crm reset everything"])
+    rs.add_argument("what", choices=["contacts", "everything"])
     exp = top("export", "copy everything to plain CSV files (a readable backup)",
               "Writes contacts.csv (same columns as crm import, so it can be imported again), "
               "occasions.csv, holidays.csv, messages.csv, outbox.csv, and contacts.vcf (people "
@@ -997,6 +1011,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "menubar":
         return _menubar()
+    if args.cmd == "reset":
+        return _reset(settings, args.what)
     if args.cmd == "open":
         return _open_app(settings, args.page)
 
@@ -1015,6 +1031,8 @@ def _dispatch(args, conn, settings, today) -> int:
         # connect() already applied any pending migrations
         mode = "UNENCRYPTED dev" if settings.insecure_dev else "encrypted"
         print(f"{mode} database at {settings.db_path}, schema v{db.schema_version(conn)}")
+    elif args.cmd == "cleanup":
+        return _cleanup(conn, args.kinds)
     elif args.cmd == "export":
         from . import export
         folder = args.folder or export.default_dir(settings.home)
@@ -2196,6 +2214,66 @@ def _whatsapp(args, conn, today: date) -> int:
         print(f"#{r['id']} {r['name']} ({r['label'] or 'message'}{late}): {r['body']}")
         print(f"   {r['web_link']}")
     print("Open a link (or the app's Drafts → WhatsApp tab), press send, then: crm whatsapp sent <id>")
+    return 0
+
+
+def _cleanup(conn, kinds: list[str]) -> int:
+    from . import cleanup
+
+    rows = {r["key"]: r for r in cleanup.counts(conn)}
+    if not kinds:
+        for r in rows.values():
+            print(f"  {r['key']:<16} {r['count']:>5}  {r['label']}. {r['help']}")
+        print("Delete with: crm cleanup <name> [<name> ...]")
+        return 0
+    unknown = [k for k in kinds if k not in rows]
+    if unknown:
+        raise manage.UserError(f"No kind {unknown[0]!r}: run crm cleanup to see them")
+    total = sum(rows[k]["count"] for k in kinds)
+    if total == 0:
+        print("Nothing to delete.")
+        return 0
+    for k in kinds:
+        print(f"  {rows[k]['count']:>5}  {rows[k]['label']}")
+    if input(f"Delete these {total}? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Cancelled.")
+        return 0
+    done = cleanup.delete(conn, kinds)
+    print("Deleted " + ", ".join(f"{n} {k}" for k, n in done.items()))
+    return 0
+
+
+def _reset(settings, what: str) -> int:
+    from . import cleanup
+
+    conn = db.connect(settings)
+    try:
+        people = conn.execute("SELECT COUNT(*) FROM contacts").fetchone()[0]
+    finally:
+        conn.close()
+    if what == "contacts":
+        print(f"This deletes all {people} contact(s) with their occasions, messages (sent history too), "
+              "notes, reminders, family and gift ideas. Holidays, written messages, tags and settings stay.")
+    else:
+        print(f"This starts over with an empty database: all {people} contact(s), holidays you added, "
+              "written messages, tags, settings and history. Phone access goes off and everyone is "
+              "logged out.")
+    print("A copy of the database is made first (still encrypted).")
+    answer = input(f"Type {cleanup.CONFIRM_WORD} to go ahead: ")
+    if answer.strip() != cleanup.CONFIRM_WORD:
+        print("Cancelled.")
+        return 0
+    if what == "contacts":
+        conn = db.connect(settings)
+        try:
+            done = cleanup.delete_all_contacts(conn, settings, answer)
+        finally:
+            conn.close()
+        print(f"Deleted {done['contacts']} contact(s). The copy from before: {done['backup']}")
+    else:
+        done = cleanup.factory_reset(settings, answer)
+        print(f"Started over with an empty database. The old one: {done['backup']}")
+        print("Restart the web app (make restart) and log in again (crm open).")
     return 0
 
 

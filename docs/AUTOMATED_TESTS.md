@@ -31,11 +31,11 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | Check | Where | What fails it |
 |---|---|---|
 | **ruff** | Python 3.11 and 3.12 | Unused imports and variables, likely bugs (bugbear), import order, lines over 120 characters, old syntax. Config in `pyproject.toml` |
-| **pytest** | Python 3.11 and 3.12 | Any of the 846 tests below |
+| **pytest** | Python 3.11 and 3.12 | Any of the 857 tests below |
 | **oxlint** | Node 22 | Any warning in `web/src` (React rules, hooks, purity) |
 | **TypeScript + Vite build** | Node 22 | Type errors in the web app, or a build that doesn't finish |
 
-## What the tests cover (846 tests)
+## What the tests cover (857 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -77,6 +77,7 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | Spreading the day's messages | `test_spread.py` | 8 | **Each message has its own minute in the window, spread out and never moving**; off sends everyone at the daily run and nothing changes between runs; **over an hour, each goes at its minute and not before**, all by the end; the window follows your daily run time; **late ones (an earlier day) don't wait**; **between daily runs nothing goes out after 9 PM** (or before your daily run time); people with a time zone get that window in their time; drafts show the window (here, or theirs); the CLI setting (only the listed choices). |
 | Staying logged in | `test_sessions.py` | 13 | **Only a hash of the login cookie is kept**, lasting 30 days; **logins survive a restart** (in `test_web.py`); expired logins stop working; logging out ends it for good; **`crm phone off` logs phones out, not the Mac**. **One-time login links**: log in once and go to the page, then used up (login page, no cookie); expire; stored as a hash; already logged in just opens the page without a new login; **only go to /app pages** (not //evil, https://…, /docs or backslashes); **never work through Tailscale**. `crm open`: refuses when the web app isn't running, opens a working link (the browser is faked; conftest blocks a real one). |
 | WhatsApp one-tap send | `test_onetap.py` | 13 | Links carry the full international number and the exact text (encoded); emails, group ids and short codes get none. **Only people with a number** can be set to WhatsApp, and their handle can't then become an email. **Never sent by the daily run or Send now**, and never failed for being late (the Messages contact next to them is sent as usual). Wait until their day, then stay until marked: late days counted, can't be marked early, drafts can't be marked, Messages contacts can't; **undo** puts it back to approved. **`crm verify` never opens Messages for them.** Digest section with wa.me links ("reply sent" when texted); run-daily includes it; **reply `sent 4`** marks them (and refuses others); menu bar count opening Drafts → WhatsApp; API (links, no handle in outbox rows, `/whatsapp`, mark and undo, send refused, needs the token); CLI (`--send-via`, list, sent, undo, send-now refused); export's `send_via` column. |
+| Cleaning up and starting over | `test_cleanup.py` | 9 | **Old skipped, draft and failed messages and year-old sent ones go; ones still to come (and yesterday's, which can still send) stay**; unused holidays go but ones a contact or a tag has stay; empty tags; finished reminders; unknown kinds refused. **Delete all contacts needs DELETE typed**, takes their occasions, messages and family, keeps holidays, **makes an owner-only copy first**. **Factory reset** needs DELETE, stops `tailscale serve` (faked), moves the old database aside (owner-only), and the new one has no contacts, logins or phone access, default settings and the default holidays back. API (`/cleanup`, `/holidays/delete` all-or-nothing, `/contacts/delete-all`, `/reset` logs you out). CLI (`crm cleanup` lists without names and asks; `crm reset` cancels unless DELETE). The import page's start-ticked setting. |
 
 Keep this table in step with the tests: when a file gains or loses tests, update its
 count and what it checks. `pytest --collect-only -q | grep :: | cut -d: -f1 | sort | uniq -c`

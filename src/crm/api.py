@@ -33,6 +33,7 @@ from . import (
     calls,
     chatdb,
     chats,
+    cleanup,
     config,
     db,
     family,
@@ -308,6 +309,19 @@ class PoolImport(BaseModel):
 
 class Resolve(BaseModel):
     outcome: Literal["sent", "failed"]
+
+
+class CleanupIn(BaseModel):
+    keys: list[str]
+
+
+class IdsIn(BaseModel):
+    ids: list[int]
+
+
+class Confirm(BaseModel):
+    """Type DELETE (the web app asks you to)."""
+    confirm: str
 
 
 class Choose(BaseModel):
@@ -617,6 +631,34 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         outcome = service.send_now(conn, settings, outbox_id, date.today())
         row = service.get_message(conn, outbox_id)
         return {"outcome": outcome, "status": row["status"], "error": row["error"]}
+
+    @app.post("/holidays/delete", dependencies=guarded)
+    def holidays_delete(payload: IdsIn, conn=Depends(get_conn)):
+        """Delete several holidays at once, taking them off everyone who has them (their unsent
+        messages for them are skipped; sent history is kept)."""
+        for i in payload.ids:
+            manage.get_holiday(conn, str(i))     # all exist, or nothing is deleted
+        done = [manage.remove_holiday(conn, str(i), force=True) for i in dict.fromkeys(payload.ids)]
+        return {"deleted": len(done), "occasions": sum(d["occasions"] for d in done)}
+
+    @app.get("/cleanup", dependencies=guarded)
+    def cleanup_counts(conn=Depends(get_conn)):
+        """What can be deleted in bulk, with how many of each."""
+        return cleanup.counts(conn)
+
+    @app.post("/cleanup", dependencies=guarded)
+    def cleanup_delete(payload: CleanupIn, conn=Depends(get_conn)):
+        return {"deleted": cleanup.delete(conn, payload.keys)}
+
+    @app.post("/contacts/delete-all", dependencies=guarded)
+    def contacts_delete_all(payload: Confirm, conn=Depends(get_conn)):
+        """Every contact and everything that's theirs. A copy of the database is made first."""
+        return cleanup.delete_all_contacts(conn, settings, payload.confirm)
+
+    @app.post("/reset", dependencies=guarded)
+    def factory_reset(payload: Confirm):
+        """Start over with an empty database (the old one is moved aside). Logs everyone out."""
+        return cleanup.factory_reset(settings, payload.confirm)
 
     @app.get("/whatsapp", dependencies=guarded)
     def whatsapp_due(conn=Depends(get_conn)):

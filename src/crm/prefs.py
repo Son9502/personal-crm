@@ -32,6 +32,7 @@ CHOICES: dict[str, tuple[str, list[tuple[str, str]]]] = {
     "send_spread": ("0", [("0", "Off: all at once"), ("15", "15 minutes"), ("30", "30 minutes"),
                           ("60", "1 hour"), ("120", "2 hours")]),
     "page_size": ("25", [("10", "10"), ("25", "25"), ("50", "50"), ("100", "100"), ("0", "All")]),
+    "import_ticked": ("all", [("all", "Everyone ticked"), ("none", "No one ticked")]),
 }
 TIME_KEY, TIME_DEFAULT = "daily_run_time", "09:05"
 KEYS = (*CHOICES, TIME_KEY)

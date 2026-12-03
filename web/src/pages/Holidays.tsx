@@ -14,11 +14,26 @@ export default function Holidays() {
   const [error, setError] = useState<string | null>(null)
   const [sort, setSort] = useState<Sort>('date')
   const [adding, setAdding] = useState(false)
+  const [selecting, setSelecting] = useState(false)
+  const [picked, setPicked] = useState<Set<number>>(new Set())
+  const [flash, setFlash] = useState<string | null>(null)
+  const removing = useAction()
 
-  useEffect(() => {
-    get<Holiday[]>('/holidays').then(setRows)
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load holidays'))
-  }, [])
+  const load = () => get<Holiday[]>('/holidays').then(setRows)
+    .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load holidays'))
+  // oxlint-disable-next-line react/set-state-in-effect
+  useEffect(() => { void load() }, [])
+
+  async function removePicked() {
+    const chosen = (rows ?? []).filter((h) => picked.has(h.id))
+    const people = chosen.reduce((n, h) => n + (h.contacts ?? 0), 0)
+    const who = people
+      ? ` ${people} contact(s) have them: they're taken off, and unsent messages for them are skipped (sent history is kept).`
+      : ''
+    if (!window.confirm(`Delete ${chosen.length} holiday(s)?${who}\n\n${chosen.map((h) => h.name).join(', ')}`)) return
+    const r = await removing.run(() => post<{ deleted: number }>('/holidays/delete', { ids: chosen.map((h) => h.id) }))
+    if (r) { setFlash(`Deleted ${r.deleted} holiday(s).`); setPicked(new Set()); setSelecting(false); void load() }
+  }
 
   const shown = useMemo(() => {
     const list = [...(rows ?? [])]
@@ -41,18 +56,39 @@ export default function Holidays() {
               <option value="name">Name</option>
             </select>
           </div>
+          <button onClick={() => { setSelecting((v) => !v); setPicked(new Set()) }}>
+            {selecting ? 'Done' : 'Delete several…'}</button>
           <button className="primary" onClick={() => setAdding((v) => !v)}>
             {adding ? 'Cancel' : 'Add holiday'}
           </button>
         </div>
       </div>
       {adding && <AddHoliday />}
+      {selecting && (
+        <div className="card actions small">
+          <span>{picked.size} picked</span>
+          <button className="link" onClick={() => setPicked(new Set(shown.map((h) => h.id)))}>Select all</button>
+          <button className="link" onClick={() => setPicked(new Set())}>Select none</button>
+          <button className="danger-quiet" disabled={!picked.size || removing.busy} onClick={removePicked}>
+            Delete {picked.size || ''}</button>
+        </div>
+      )}
+      {removing.error && <p className="error">{removing.error}</p>}
+      {flash && <p className="ok" role="status">{flash}</p>}
       {error && <p className="error">{error}</p>}
       {rows === null && !error && <p className="muted">Loading…</p>}
       <Pager paged={paged} noun="holidays" />
       <ul className="contact-list">
         {paged.rows.map((h) => (
-          <li key={h.id}>
+          <li key={h.id} className={selecting ? 'pick-row' : undefined}>
+            {selecting && (
+              <input type="checkbox" aria-label={`Pick ${h.name}`} checked={picked.has(h.id)}
+                onChange={(e) => setPicked((prev) => {
+                  const next = new Set(prev)
+                  if (e.target.checked) next.add(h.id); else next.delete(h.id)
+                  return next
+                })} />
+            )}
             <Link to={`/holidays/${h.id}`} className="card contact-row">
               <div>
                 <strong>{h.name}</strong>

@@ -5,6 +5,7 @@ import { fmtClock, fmtDateTime, fmtDay, type Prefs } from '../prefs.ts'
 import { PrefsContext } from '../prefsContext.ts'
 import { useAction } from '../useAction.ts'
 import PhoneSection from '../components/PhoneSection.tsx'
+import { CleanupSection, StartOverSection } from '../components/CleanupSection.tsx'
 
 /** Settings: how the app looks, how dates read, results per page, when the daily run
  *  happens, and exporting contacts as a .vcf file. Saved as soon as you change them. */
@@ -144,6 +145,8 @@ export default function Settings() {
           options={info.choices.page_size} onPick={pick} busy={act.busy} />
         <p className="muted small">Changing this applies to every list, including ones where you'd picked a
           different number.</p>
+        <Choices name="import_ticked" label="Importing contacts: start with" value={v.import_ticked}
+          options={info.choices.import_ticked} onPick={pick} busy={act.busy} />
       </section>
 
       <section className="card stack">
@@ -188,10 +191,9 @@ export default function Settings() {
           saved owner-only. To bring contacts in instead, see <Link to="/contacts/import">Import</Link>.</p>
       </section>
 
-      <section className="card stack">
-        <h2>Start over</h2>
-        <p><button className="danger-quiet" onClick={resetAll} disabled={act.busy}>Reset all settings</button></p>
-      </section>
+      <CleanupSection />
+
+      <StartOverSection resetSettings={resetAll} busy={act.busy} />
     </main>
   )
 }

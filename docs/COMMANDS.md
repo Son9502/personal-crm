@@ -86,6 +86,12 @@ crm whatsapp                 # what to send today, each with a link that opens W
 crm whatsapp sent 12         # you sent it; crm whatsapp undo 12 if not
 crm send-test                # really texts you (CRM_MY_HANDLE) to check Messages works
 
+# cleaning up (see the Guide: Cleaning up and starting over)
+crm cleanup                  # what can be deleted in bulk, with counts
+crm cleanup skipped done_reminders   # delete those kinds (asks first)
+crm reset contacts           # delete every contact (type DELETE; a copy is made first)
+crm reset everything         # start over with an empty database (same)
+
 # when sending goes wrong
 crm outbox --status failed   # errors are shown under each message
 crm retry 4                  # try a failed message again

@@ -194,6 +194,28 @@ project's own Python. It never reads Messages, so it isn't given Full Disk Acces
 never sends anything. Errors, including why the web app didn't start, go to
 `~/.personal-crm/menubar.log` (owner-only).
 
+## Cleaning up and starting over
+
+**Settings → Clean up** (or `crm cleanup`) deletes in bulk: skipped, draft and failed
+messages whose day has passed, sent messages older than a year (only the app's record, not
+your Messages history), finished reminders, holidays nobody gets, and tags with no one in
+them. Skipped and draft messages still to come are kept on purpose: they remember what you
+decided, and deleted, the next plan would draft them again (skip them instead). To delete
+several holidays you choose, use **Holidays → Delete several…**.
+
+**Settings → Start over** has three steps, from mild to total:
+- **Reset all settings:** appearance, formats and the daily run time back to the defaults.
+- **Delete all contacts…** (`crm reset contacts`): every contact with their occasions,
+  messages (sent history too), notes, reminders, family and gift ideas. Holidays, written
+  messages, tags and settings stay.
+- **Delete everything…** (`crm reset everything`): an empty database, as on the first day,
+  with the default holidays. Phone access goes off and everyone is logged out.
+
+Both deletes ask you to type DELETE and copy the database first, next to it in
+`~/.personal-crm` (`crm.db.before-deleting-contacts-<date-time>` or
+`crm.db.before-reset-<date-time>`), still encrypted with the same Keychain key. To undo,
+stop the web app (`make down`), put the copy back as `crm.db`, and `make up`.
+
 ## Local API
 
 `crm serve` runs it at http://127.0.0.1:8765 (interactive docs at `/docs`). Every request

@@ -60,6 +60,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M32 | Spreading the day's messages | A few approved messages |
 | M33 | Staying logged in, `crm open` | No |
 | M34 | WhatsApp one-tap send | One WhatsApp message (to yourself or someone who expects it) |
+| M35 | Import start, clean up, start over | No (35.8–35.10 on a copy only) |
 
 ### M1. Setup and encryption
 
@@ -841,6 +842,25 @@ second number of your own.
 | 34.9 | `crm send-now <id of another approved WhatsApp message>` (approve one first, or skip this) | "is for WhatsApp: send it with its link…"; nothing sent | |
 | 34.10 | Next morning, with one approved for that day: `grep -A12 "run-daily" ~/.personal-crm/daily.log \| tail -14` and your digest text | "To send on WhatsApp (tap the link, then send):" with the wa.me link; the daily run didn't send it. Reply `sent <id>`: a "crm: marked #… sent on WhatsApp" text comes back | |
 | 34.11 | Set the contact back to iMessage/SMS if you prefer | Their approved messages go through Messages again | |
+
+### M35. Import start, clean up, start over
+
+About 10 minutes. Sends nothing. Merge, then `make restart`. **35.8–35.10 delete real
+data:** do them only if you mean it, or skip them (the automated tests cover them on fake
+data). If you do them, `crm export` first as well.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 35.1 | Contacts → Import → From the Contacts app | Everyone importable is ticked (as before) | |
+| 35.2 | Above the list: Start with → **no one ticked** | Every box clears; "Import 0" | |
+| 35.3 | Change a filter (e.g. Only people with a birthday) | The list redraws with no one ticked. Settings → Lists shows "No one ticked" | |
+| 35.4 | Settings → Clean up | Each kind with a count; ones with 0 are greyed out | |
+| 35.5 | Tick one kind with a count (e.g. Skipped messages whose day has passed) → Delete | A confirm listing what goes; then "Deleted N"; the count is 0 | |
+| 35.6 | `crm cleanup` | The same kinds and counts, no names | |
+| 35.7 | Holidays → **Delete several…** → tick one you don't use (or add a test one first) → Delete | A confirm naming it (and how many people have it); it's gone | |
+| 35.8 | Optional, real data: Settings → Start over → **Delete all contacts…**, type something other than DELETE | "Cancelled"; nothing deleted | |
+| 35.9 | Optional, real data: the same, typing DELETE | "Deleted N contact(s). The copy from before is …"; that file exists in `~/.personal-crm` (`ls -la ~/.personal-crm`, owner-only) | |
+| 35.10 | Optional: undo 35.9 (`make down`, `cp` the copy back to `crm.db`, `make up`) | Everyone is back | |
 
 ## 3. When to run what
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router'
 import { ApiError, post } from '../api.ts'
 import { splitTags } from '../format.ts'
@@ -6,6 +6,7 @@ import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
 import { fmtUtcDay } from '../prefs.ts'
+import { PrefsContext } from '../prefsContext.ts'
 
 /** One card from the vCard file, as the preview describes it. */
 interface Card {
@@ -50,6 +51,11 @@ export default function ImportContacts() {
   const [months, setMonths] = useState(0)  // 0 = anyone
   const [plan, setPlan] = useState<Preview | null>(null)
   const [picked, setPicked] = useState<Set<number>>(new Set())
+  // Start with everyone ticked, or no one (Settings → Lists, or the choice above the list).
+  const { info: prefsInfo, save: savePrefs } = useContext(PrefsContext)
+  const startTicked = prefsInfo?.values.import_ticked === 'none' ? 'none' : 'all'
+  const startRef = useRef(startTicked)
+  useEffect(() => { startRef.current = startTicked }, [startTicked])
   const [tagText, setTagText] = useState('')
   const [groupsAsTags, setGroupsAsTags] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
@@ -84,7 +90,7 @@ export default function ImportContacts() {
       })
         .then((p) => {
           setPlan(p)
-          setPicked(new Set(p.cards.filter(importable).map((c) => c.index)))
+          setPicked(new Set(startRef.current === 'all' ? p.cards.filter(importable).map((c) => c.index) : []))
           setError(null)
         })
         .catch((err) => { setPlan(null); setError(err instanceof ApiError ? err.message : 'Preview failed') })
@@ -228,6 +234,15 @@ export default function ImportContacts() {
               <button className="link" onClick={() => setPicked(new Set(choosable.map((c) => c.index)))}>
                 Select all</button>
               <button className="link" onClick={() => setPicked(new Set())}>Select none</button>
+              <span className="muted">· Start with</span>
+              <select aria-label="Start with" value={startTicked} onChange={(e) => {
+                const value = e.target.value
+                setPicked(new Set(value === 'all' ? choosable.map((c) => c.index) : []))
+                void savePrefs({ import_ticked: value })
+              }}>
+                <option value="all">everyone ticked</option>
+                <option value="none">no one ticked</option>
+              </select>
             </div>
           )}
           <Pager paged={pagedCards} noun="cards" />
