@@ -328,6 +328,11 @@ def add_occasion(
         if not label:
             raise UserError("A custom occasion needs a --label")
         lead_days = 3 if lead_days is None else lead_days
+        if kind == "anniversary":  # their own anniversary replaces one shared from a partner
+            for copy in conn.execute("SELECT id FROM occasions WHERE contact_id = ? AND kind = 'anniversary' "
+                                     "AND label = ? AND shared_from IS NOT NULL", (contact_id, label)).fetchall():
+                _retire_pending(conn, copy["id"], "replaced by their own anniversary")
+                conn.execute("DELETE FROM occasions WHERE id = ?", (copy["id"],))
 
     try:
         cur = conn.execute(
@@ -340,6 +345,9 @@ def add_occasion(
         if _is_integrity_error(exc):
             raise UserError(f"This contact already has a {kind} occasion called {label!r}") from None
         raise
+    if kind == "anniversary":
+        from . import family
+        family.sync(conn)
     conn.commit()
     return cur.lastrowid
 
@@ -381,6 +389,11 @@ def edit_occasion(
     drafts them again for the new date.
     """
     occ = get_occasion(conn, occasion_id)
+    if occ["shared_from"] is not None and (when is not None or label is not None):
+        owner = conn.execute("SELECT c.name FROM occasions o JOIN contacts c ON c.id = o.contact_id "
+                             "WHERE o.id = ?", (occ["shared_from"],)).fetchone()
+        raise UserError(f"This anniversary is shared from {owner[0] if owner else 'their partner'}: "
+                        "change the date there")
     updates: dict = {}
     if when is not None:
         if occ["kind"] == "holiday":
@@ -413,6 +426,9 @@ def edit_occasion(
         occ["day"],
     )
     retired = _retire_pending(conn, occasion_id, "occasion date changed") if date_changed else 0
+    if occ["kind"] == "anniversary":
+        from . import family
+        family.sync(conn)   # a partner's shared copy follows
     conn.commit()
     return retired
 
@@ -428,7 +444,14 @@ def remove_occasion(conn, occasion_id: int) -> int:
             (occ["holiday_id"], occ["contact_id"]),
         )
     retired = _retire_pending(conn, occasion_id, "occasion removed")
+    from . import family
+    if occ["shared_from"] is not None:
+        family.stop_sharing(conn, occ)
+    for copy in conn.execute("SELECT id FROM occasions WHERE shared_from = ?", (occasion_id,)).fetchall():
+        retired += _retire_pending(conn, copy["id"], "occasion removed")
     conn.execute("DELETE FROM occasions WHERE id = ?", (occasion_id,))
+    if occ["kind"] == "anniversary":
+        family.sync(conn)
     conn.commit()
     return retired
 

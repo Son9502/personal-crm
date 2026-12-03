@@ -4,6 +4,8 @@ import { ApiError, del, get, patch } from '../api.ts'
 import ActivityChart from '../components/ActivityChart.tsx'
 import Composer from '../components/Composer.tsx'
 import DraftCard from '../components/DraftCard.tsx'
+import FamilySection from '../components/FamilySection.tsx'
+import GiftsSection from '../components/GiftsSection.tsx'
 import KeepInTouch from '../components/KeepInTouch.tsx'
 import MessagesSection from '../components/MessagesSection.tsx'
 import NotesSection from '../components/NotesSection.tsx'
@@ -25,6 +27,7 @@ const TABS = [
   { key: 'notes', label: 'Notes & reminders' },
   { key: 'activity', label: 'Activity' },
   { key: 'occasions', label: 'Occasions & messages' },
+  { key: 'family', label: 'Family & gifts' },
   { key: 'history', label: 'History' },
 ] as const
 type TabKey = typeof TABS[number]['key']
@@ -209,6 +212,16 @@ export default function Contact() {
             <PatternsSection contactId={id} firstName={contact.nickname ?? contact.name.split(' ')[0]} />
           </>
         )}
+
+        {tab === 'family' && (contact.kind === 'group'
+          ? <p className="muted">Family and gift ideas are for people, not group chats.</p>
+          : (
+            <>
+              <FamilySection contactId={id} name={contact.nickname ?? contact.name.split(' ')[0]}
+                onChanged={(m) => changed(m)} />
+              <GiftsSection contactId={id} name={contact.nickname ?? contact.name.split(' ')[0]} />
+            </>
+          ))}
 
         {tab === 'occasions' && (
           <>

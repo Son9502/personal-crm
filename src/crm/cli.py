@@ -19,6 +19,8 @@ from . import (
     config,
     db,
     drafts,
+    family,
+    gifts,
     holidays,
     lookup,
     maccontacts,
@@ -44,7 +46,7 @@ _RAW = argparse.RawDescriptionHelpFormatter
 # Top-level help, grouped by task. Each command's own --help has details and examples.
 _GROUPS = [
     ("Setup", ["init", "import", "import-vcard", "export", "chats"]),
-    ("People and dates", ["contact", "tag", "occasion", "holiday", "report", "patterns",
+    ("People and dates", ["contact", "family", "gift", "tag", "occasion", "holiday", "report", "patterns",
                           "stale", "sync-stats"]),
     ("Keeping in touch", ["due", "calendar", "note", "remind", "touched", "snooze"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
@@ -311,6 +313,61 @@ def build_parser() -> argparse.ArgumentParser:
     cnd.add_argument("a", type=int)
     cnd.add_argument("b", type=int)
     cnd.add_argument("--undo", action="store_true", help="suggest them again")
+
+    fm = top("family", "who's related to whom: partners, children, parents, siblings",
+             "Link someone to another contact (kept both ways), or add a relative who isn't a "
+             "contact by name, with a birthday if you know it. The relation can be partner, "
+             "child, parent, sibling, or your own word (wife, son, stepdad, best friend). "
+             "Partners share an anniversary: if only one has one, the other gets it too, so "
+             "both get a message (--no-share turns that off). The daily digest mentions "
+             "relatives' birthdays in the coming week.",
+             ["crm family list 4", "crm family add 4 wife --contact 9",
+              "crm family add 4 son --name Leo --birthday 2021-12-04",
+              "crm family edit 12 --no-share", "crm family remove 12"])
+    fsub = fm.add_subparsers(dest="action", metavar="<action>", required=True)
+    fl = _command(fsub, "list", "someone's family, with link ids and birthdays", examples=["crm family list 4"])
+    fl.add_argument("id", type=int, help="contact id")
+    fa = _command(fsub, "add", "link a relative",
+                  examples=["crm family add 4 partner --contact 9", "crm family add 4 daughter --name Mia"])
+    fa.add_argument("id", type=int, help="contact id")
+    fa.add_argument("relation", help="partner, child, parent, sibling, or a word like wife or son")
+    fwho = fa.add_mutually_exclusive_group(required=True)
+    fwho.add_argument("--contact", type=int, metavar="ID", help="the relative is this contact")
+    fwho.add_argument("--name", help="the relative's name, if they aren't a contact")
+    fa.add_argument("--birthday", metavar="DATE", help="YYYY-MM-DD or MM-DD (with --name)")
+    fe = _command(fsub, "edit", "change a family link (id from crm family list)",
+                  examples=["crm family edit 12 --relation husband", "crm family edit 13 --birthday 2021-12-04",
+                            "crm family edit 12 --no-share"])
+    fe.add_argument("link", type=int, help="link id")
+    fe.add_argument("--relation")
+    fe.add_argument("--name")
+    fe.add_argument("--birthday", metavar="DATE", help='YYYY-MM-DD or MM-DD; "" clears it')
+    fshare = fe.add_mutually_exclusive_group()
+    fshare.add_argument("--share", dest="share", action="store_true", default=None,
+                        help="partners: share an anniversary (the default)")
+    fshare.add_argument("--no-share", dest="share", action="store_false",
+                        help="partners: each keeps their own anniversary, or none")
+    fr = _command(fsub, "remove", "remove a family link (both ways)", examples=["crm family remove 12"])
+    fr.add_argument("link", type=int, help="link id")
+
+    gf = top("gift", "gift ideas per person, shown in the digest before their birthday",
+             "Two weeks before someone's birthday, and again one week before, the daily digest "
+             "lists their ideas that aren't given yet. Mark one given when you've given it.",
+             ['crm gift add 4 "the new Le Guin book"', "crm gift list 4", "crm gift given 7",
+              "crm gift remove 7"])
+    gsub = gf.add_subparsers(dest="action", metavar="<action>", required=True)
+    gl = _command(gsub, "list", "someone's gift ideas (or everyone's with a birthday soon)",
+                  examples=["crm gift list 4", "crm gift list"])
+    gl.add_argument("id", type=int, nargs="?", help="contact id (none: birthdays in the next two weeks)")
+    ga = _command(gsub, "add", "add a gift idea", examples=['crm gift add 4 "a scarf, green"'])
+    ga.add_argument("id", type=int, help="contact id")
+    ga.add_argument("text")
+    gg = _command(gsub, "given", "mark a gift idea given (or --undo)", examples=["crm gift given 7"])
+    gg.add_argument("gift", type=int, help="gift idea id")
+    gg.add_argument("--on", metavar="YYYY-MM-DD", type=date.fromisoformat, help="when (default today)")
+    gg.add_argument("--undo", action="store_true", help="not given after all")
+    gr = _command(gsub, "remove", "delete a gift idea", examples=["crm gift remove 7"])
+    gr.add_argument("gift", type=int, help="gift idea id")
 
     tg = top("tag", "group contacts with tags, e.g. family or coworkers",
              "A holiday given to a tag (crm holiday assign) reaches everyone with it, "
@@ -1005,6 +1062,10 @@ def _dispatch(args, conn, settings, today) -> int:
         return _settings(args, conn)
     elif args.cmd == "calendar":
         return _calendar(args, conn, today)
+    elif args.cmd == "family":
+        return _family(args, conn, today)
+    elif args.cmd == "gift":
+        return _gift(args, conn, today)
     elif args.cmd == "replies":
         return _replies(args, conn, settings, today)
     elif args.cmd == "contact":
@@ -1908,6 +1969,66 @@ def _replies(args, conn, settings, today) -> int:
     return 0
 
 
+def _family(args, conn, today) -> int:
+    if args.action == "list":
+        c = manage.get_contact(conn, args.id)
+        rows = family.list_for(conn, args.id, today)
+        if not rows:
+            print(f"No family for {c['name']} yet: crm family add {args.id} partner --contact <id>")
+            return 0
+        for r in rows:
+            who = f"{r['name']} (#{r['other_id']})" if r["other_id"] else r["name"]
+            bits = []
+            if r["birthday"]:
+                bits.append(f"birthday {r['birthday']}" + (f", turns {r['turns']}" if r["turns"] else ""))
+            if r["share_anniversary"] is not None:
+                bits.append("shares an anniversary" if r["share_anniversary"] else "anniversary not shared")
+            print(f"[{r['id']}] {r['word']}: {who}" + (f"   {'; '.join(bits)}" if bits else ""))
+    elif args.action == "add":
+        if args.birthday and args.contact:
+            raise manage.UserError("A contact's birthday is on their own page: crm occasion add")
+        rid = family.add(conn, args.id, args.relation, other_id=args.contact, name=args.name,
+                         birthday=args.birthday)
+        print(f"Added family link {rid}")
+    elif args.action == "edit":
+        if args.relation is None and args.name is None and args.birthday is None and args.share is None:
+            raise manage.UserError("Nothing to change")
+        family.edit(conn, args.link, relation_word=args.relation, name=args.name, birthday=args.birthday,
+                    share_anniversary=args.share)
+        print(f"Family link {args.link}: updated")
+    elif args.action == "remove":
+        family.remove(conn, args.link)
+        print(f"Removed family link {args.link}")
+    return 0
+
+
+def _gift(args, conn, today) -> int:
+    if args.action == "list":
+        if args.id is None:
+            soon = gifts.coming_up(conn, today)
+            if not soon:
+                print("Nobody with gift ideas has a birthday in the next two weeks.")
+            for e in soon:
+                print(f"{e['name']} (#{e['contact_id']}): birthday in {e['days']} day(s), {e['birthday_on']}")
+                for idea in e["ideas"]:
+                    print(f"  - {idea}")
+            return 0
+        rows = gifts.list_for(conn, args.id)
+        if not rows:
+            print(f'No gift ideas yet: crm gift add {args.id} "..."')
+        for r in rows:
+            print(f"[{r['id']}] {r['body']}" + (f"   (given {r['given_on']})" if r["given_on"] else ""))
+    elif args.action == "add":
+        print(f"Added gift idea {gifts.add(conn, args.id, args.text)}")
+    elif args.action == "given":
+        gifts.edit(conn, args.gift, given=not args.undo, given_on=args.on or today)
+        print(f"Gift idea {args.gift}: " + ("not given" if args.undo else "given"))
+    elif args.action == "remove":
+        gifts.remove(conn, args.gift)
+        print(f"Removed gift idea {args.gift}")
+    return 0
+
+
 def _calendar(args, conn, today) -> int:
     start = args.start or today
     if args.days < 1:
@@ -2040,7 +2161,8 @@ def _run_daily(conn, settings, today) -> int:
         warnings.append(f"{report.deferred} message(s) over the send cap will go out next run.")
 
     texted = bool(settings.my_handle) and not settings.paused
-    keep_up = reminders.digest(conn, today, reply=texted)
+    keep_up = "\n\n".join(filter(None, [reminders.digest(conn, today, reply=texted),
+                                        family.digest(conn, today), gifts.digest(conn, today)]))
     done = ("From your replies: " + "; ".join(reply_results)) if reply_results else ""
     message = "\n".join(filter(None, [done, service.digest(conn, new_ids, reply=texted),
                                        keep_up and "\n" + keep_up if new_ids else keep_up, *warnings]))

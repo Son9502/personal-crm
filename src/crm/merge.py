@@ -219,7 +219,9 @@ def plan(conn, keep_id: int, other_id: int) -> dict:
     for n, what in ((count("SELECT COUNT(*) FROM outbox WHERE contact_id = ?"), "message(s), sent and waiting"),
                     (count("SELECT COUNT(*) FROM contact_notes WHERE contact_id = ?"), "note(s)"),
                     (count("SELECT COUNT(*) FROM contact_touches WHERE contact_id = ?"), "call(s) and catch-up(s)"),
-                    (count("SELECT COUNT(*) FROM reminders WHERE contact_id = ?"), "reminder(s)")):
+                    (count("SELECT COUNT(*) FROM reminders WHERE contact_id = ?"), "reminder(s)"),
+                    (count("SELECT COUNT(*) FROM gift_ideas WHERE contact_id = ?"), "gift idea(s)"),
+                    (count("SELECT COUNT(*) FROM relations WHERE contact_id = ?"), "family link(s)")):
         if n:
             moves.append(f"{n} {what}")
     new_tags = sorted(set(tags.tags_by_contact(conn).get(other_id, []))
@@ -288,7 +290,19 @@ def _merge(conn, keep, other) -> None:
                 conn.execute("UPDATE outbox SET occasion_id = ? WHERE id = ?", (match["id"], x["id"]))
         conn.execute("DELETE FROM occasions WHERE id = ?", (occ["id"],))
 
-    for table in ("outbox", "contact_notes", "contact_touches", "reminders"):
+    # family: their links become yours, unless you already have that person (or it's you)
+    for r in conn.execute("SELECT * FROM relations WHERE contact_id = ? OR other_id = ?", (o, o)).fetchall():
+        mine_side = r["contact_id"] == o
+        partner = r["other_id"] if mine_side else r["contact_id"]
+        if partner == k or (partner is not None and conn.execute(
+                "SELECT 1 FROM relations WHERE contact_id = ? AND other_id = ?",
+                (k, partner) if mine_side else (partner, k)).fetchone()):
+            conn.execute("DELETE FROM relations WHERE id = ?", (r["id"],))
+        elif mine_side:
+            conn.execute("UPDATE relations SET contact_id = ? WHERE id = ?", (k, r["id"]))
+        else:
+            conn.execute("UPDATE relations SET other_id = ? WHERE id = ?", (k, r["id"]))
+    for table in ("outbox", "contact_notes", "contact_touches", "reminders", "gift_ideas"):
         conn.execute(f"UPDATE {table} SET contact_id = ? WHERE contact_id = ?", (k, o))
     for m in conn.execute("SELECT * FROM messages WHERE scope = 'personal' AND contact_id = ?", (o,)).fetchall():
         if _message_clash(conn, k, m):
@@ -310,3 +324,5 @@ def _merge(conn, keep, other) -> None:
     conn.executemany("INSERT INTO contact_handles (contact_id, handle) VALUES (?, ?)",
                      [(k, h) for h in moving])
     tags.sync(conn)
+    from . import family
+    family.sync(conn)

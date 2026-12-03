@@ -53,6 +53,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M25 | Settings | No |
 | M26 | Calendar | No |
 | M27 | Import from the Contacts app, merge duplicates | No |
+| M28 | Family and gift ideas | Digest text to you |
 
 ### M1. Setup and encryption
 
@@ -711,6 +712,26 @@ contacts you add for it. `make restart` first; the first command upgrades the da
 | 27.9 | **Merge into …**, OK | "Merged …"; the kept one's page has both numbers, the note and the reminder; the other's page is gone | |
 | 27.10 | On the kept one's page: **Merge with…**, pick another test contact, Compare, then Cancel; then Remove the test contacts | The same plan view from a person's page; nothing merged after Cancel | |
 | 27.11 | `crm contact duplicates` | The same suggestions as the page, with the merge command for each | |
+
+### M28. Family and gift ideas
+
+About 15 minutes, plus a look at the next morning's digest. Sends nothing to anyone else
+(the digest goes to you). `make restart` first; the first command upgrades the database
+(schema v19; a backup is made first).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 28.1 | A person's page → **Family & gifts** → Add someone: "wife" (or husband/partner), One of my contacts, pick their partner | Listed as Wife, with a link; the partner's page lists them as Partner | |
+| 28.2 | If only one of the two has an anniversary: open the other's Occasions | Their anniversary is there, "shared from …", with no date box under Edit | |
+| 28.3 | Change the original anniversary's date, then look at the partner's again | It followed | |
+| 28.4 | Untick **Share an anniversary**, then tick it again | The partner's copy goes away, then comes back | |
+| 28.5 | Add someone who isn't a contact: "son", a name, a birthday 3–6 days from today | "Son Leo · Birthday …, turns N on …" | |
+| 28.6 | Calendar on that day | "…'s son Leo's birthday (turns N)", linking to the parent's Family tab | |
+| 28.7 | Gift ideas: add two for someone whose birthday is 8–14 days away, tick one as given | One left; "Show given (1)" shows the given one with today's date; a note says their birthday is in N days | |
+| 28.8 | `crm family list <id>` and `crm gift list` | The links with ids and birthdays; who has a birthday in the next two weeks with their ideas | |
+| 28.9 | Next morning's digest (text or `~/.personal-crm/daily.log`) | A "Family:" line for the relative's birthday ("turns N on …") and a "Gift ideas:" line for the person (the idea not given yet) | |
+| 28.10 | The morning after | The gift line doesn't repeat (it comes back once at a week before) | |
+| 28.11 | Remove the test links and ideas (Remove / Delete) | Gone from both pages; the shared anniversary copy is gone too | |
 
 ## 3. When to run what
 
