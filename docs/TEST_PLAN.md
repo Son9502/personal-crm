@@ -662,7 +662,7 @@ database (schema v17; a backup is made first).
 | 25.5 | Reload the page, then open the app in another browser (log in) | Your choices are still there, in both, with no flash of the default look on reload | |
 | 25.6 | Dates: try each format, then look at Drafts, a contact's page (last sent, notes, history), Holidays and Reach out | Dates everywhere follow the format; times (a sent message, Report's "as of") follow 12-hour / 24-hour | |
 | 25.7 | Results per page: 10, then open Report and Contacts | Both start at 10 per page, even where you'd picked another number before | |
-| 25.8 | Daily run: set 7:30 | It asks to confirm (messages go out then too); after Yes, "now happens at 7:30 AM" | |
+| 25.8 | Daily run: open the time list, then pick 7:30 and Save time | The list only has 6:00 AM to 12:00 PM, every 5 minutes; it asks to confirm (messages go out then too); after Yes, "now happens at 7:30 AM" | |
 | 25.9 | Set 5:30 by typing in `crm settings set daily_run_time 5:30` | Refused: "from 6:00 AM to 12:00 noon" | |
 | 25.10 | `ops/install-daily.sh` (once, so the job follows the setting), then `launchctl list \| grep daily` | Installed; "checked every 5 minutes" | |
 | 25.11 | Next morning: `grep "=== run-daily" ~/.personal-crm/daily.log \| tail -2` and `crm settings` | One run that morning, at or within 5 minutes after your time (not one every 5 minutes); "Last scheduled daily run" is that morning | |

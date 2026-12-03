@@ -36,6 +36,17 @@ function Choices({ name, label, value, options, onPick, busy, swatch }: {
   )
 }
 
+/** Every 5 minutes from `earliest` to `latest` ("HH:MM"), plus `current` if it's off that
+ *  grid (set with `crm settings`), so the list only offers times the app accepts. */
+function runTimes(earliest: string, latest: string, current: string): string[] {
+  const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
+  const hhmm = (n: number) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
+  const out: string[] = []
+  for (let n = mins(earliest); n <= mins(latest); n += 5) out.push(hhmm(n))
+  if (!out.includes(current)) out.push(current)
+  return out.sort()
+}
+
 function clearSavedPageSizes(): void {
   try {
     for (const key of Object.keys(localStorage)) if (key.startsWith('pageSize:')) localStorage.removeItem(key)
@@ -133,8 +144,11 @@ export default function Settings() {
           {' '}{fmtClock(run.latest)}); it starts within 5 minutes of that time, or when the Mac wakes.</p>
         <form className="field inline" onSubmit={saveRunTime}>
           <label htmlFor="run-time" className="sr-only">Daily run time</label>
-          <input id="run-time" type="time" min={run.earliest} max={run.latest} step={300} required
-            value={timeShown} onChange={(e) => setRunTime(e.target.value)} />
+          <select id="run-time" value={timeShown} disabled={act.busy} onChange={(e) => setRunTime(e.target.value)}>
+            {runTimes(run.earliest, run.latest, v.daily_run_time).map((t) => (
+              <option key={t} value={t}>{fmtClock(t)}</option>
+            ))}
+          </select>
           <button className="primary" disabled={act.busy || runTime === null || runTime === v.daily_run_time}>
             Save time</button>
           {timeShown < run.early && <span className="warn-text small">Early: messages go out then too.</span>}
