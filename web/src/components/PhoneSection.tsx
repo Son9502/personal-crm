@@ -65,8 +65,9 @@ export default function PhoneSection() {
             <p><button className="primary" disabled={act.busy} onClick={makeCode}>
               {code ? 'That code expired: make another' : 'Make a pairing code'}</button></p>
           )}
-          <p className="muted small">Logged in now: {info.sessions} browser(s) and phone(s).
-            {' '}<button className="link" disabled={act.busy} onClick={logoutOthers}>Log out all the others</button></p>
+          <p className="muted small">Logged in now: {info.sessions} browser(s) and phone(s).</p>
+          <p className="small"><button className="link danger-link" disabled={act.busy} onClick={logoutOthers}>
+            Log out all the others</button></p>
           <p className="muted small">Turn it off with <code>crm phone off</code>. After the app restarts on the Mac,
             pair the phone again.</p>
         </>
