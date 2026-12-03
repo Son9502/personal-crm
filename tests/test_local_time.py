@@ -185,3 +185,55 @@ def test_api_says_when_it_goes_out_there(env):
     rows = {r["name"]: r for r in client.get("/outbox", headers=H).json()}
     assert rows["Lon"]["local_send"]["their_time"] == "09:05"
     assert rows["Here"]["local_send"] is None
+
+
+# ---------- which time zones to offer ----------
+
+@pytest.mark.parametrize("handle,code,first", [
+    ("+44 7700 900123", "44", "Europe/London"), ("+353 87 123 4567", "353", "Europe/Dublin"),
+    ("+81 90 1234 5678", "81", "Asia/Tokyo"), ("+61 412 345 678", "61", "Australia/Sydney"),
+])
+def test_suggested_from_their_number(handle, code, first):
+    from crm import zones
+    s = zones.suggest([handle])
+    assert (s["code"], s["zones"][0]["zone"]) == (code, first)
+
+
+@pytest.mark.parametrize("handles", [
+    ["+1 206 555 0101"], ["(206) 555-0101"], ["sam@example.com"], ["+999 1234567"], []])
+def test_no_suggestion_for_your_country_emails_or_unknown_codes(handles):
+    from crm import zones
+    assert zones.suggest(handles) is None
+
+
+def test_suggestions_follow_your_home_country(monkeypatch):
+    from crm import zones
+    monkeypatch.setenv("CRM_DEFAULT_COUNTRY", "44")
+    assert zones.suggest(["07700 900123"]) is None
+    assert zones.suggest(["+1 206 555 0101"])["zones"][0]["zone"] == "America/New_York"
+
+
+def test_any_other_number_of_theirs_counts(env):
+    from crm import zones
+    assert zones.suggest(["+1 206 555 0101", "+44 7700 900123"])["country"] == "UK"
+
+
+def test_every_offered_zone_is_real():
+    from zoneinfo import available_timezones
+
+    from crm import zones
+    known = available_timezones()
+    offered = [z for _, (_, zs) in zones.COUNTRY_ZONES.items() for z, _ in zs] + [z for z, _ in zones.COMMON]
+    assert [z for z in offered if z not in known] == []
+    assert 20 <= len(zones.COMMON) <= 45     # short, not the full list
+
+
+def test_contact_page_offers_their_zones(env):
+    settings, conn = env
+    uk = manage.add_contact(conn, "Ana", "+44 7700 900123")
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    choices = client.get(f"/contacts/{uk}", headers=H).json()["timezone_choices"]
+    assert choices["suggested"]["zones"] == [{"zone": "Europe/London", "label": "London"}]
+    assert {"zone": "Asia/Tokyo", "label": "Tokyo"} in choices["common"]
+    group = manage.add_contact(conn, "Club", "chat1", kind="group")
+    assert client.get(f"/contacts/{group}", headers=H).json()["timezone_choices"] is None

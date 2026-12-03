@@ -13,7 +13,7 @@ import Occasions from '../components/Occasions.tsx'
 import PatternsSection from '../components/PatternsSection.tsx'
 import RemindersSection from '../components/RemindersSection.tsx'
 import { enc, splitTags } from '../format.ts'
-import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm } from '../types.ts'
+import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm, TimezoneChoices } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import { usePaged } from '../usePaged.ts'
 import Pager from '../components/Pager.tsx'
@@ -188,6 +188,10 @@ export default function Contact() {
               </section>
             )}
 
+            {!contact.timezone && contact.timezone_choices?.suggested && !editing && (
+              <TimezoneHint contactId={id} suggested={contact.timezone_choices.suggested} onChanged={changed} />
+            )}
+
             {unsent.length > 0 && (
               <section className="stack">
                 <h2>Waiting to send</h2>
@@ -276,6 +280,30 @@ export default function Contact() {
   )
 }
 
+/** Their number is from another country but they have no time zone: offer its zones. */
+function TimezoneHint({ contactId, suggested, onChanged }: {
+  contactId: number; suggested: NonNullable<TimezoneChoices['suggested']>; onChanged: (m?: string) => void
+}) {
+  const act = useAction()
+  async function use(zone: string, label: string) {
+    if (await act.run(() => patch(`/contacts/${contactId}`, { timezone: zone }))) {
+      onChanged(`Time zone set to ${label}: their messages now go out at your daily run time there.`)
+    }
+  }
+  return (
+    <section className="note small stack">
+      <span>Their number is from {suggested.country} (+{suggested.code}), but no time zone is set, so their
+        messages go out at your daily run time here. Use their time instead?</span>
+      <span className="actions">
+        {suggested.zones.slice(0, 4).map((z) => (
+          <button key={z.zone} disabled={act.busy} onClick={() => use(z.zone, z.label)}>{z.label}</button>
+        ))}
+      </span>
+      {act.error && <span className="error">{act.error}</span>}
+    </section>
+  )
+}
+
 function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: () => void }) {
   const { run, busy, error } = useAction()
   const [name, setName] = useState(contact.name)
@@ -285,6 +313,9 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
   const [handle, setHandle] = useState(contact.handle)
   const [service, setService] = useState(contact.service ?? 'auto')
   const [timezone, setTimezone] = useState(contact.timezone ?? '')
+  const tzChoices = contact.timezone_choices
+  const listedZones = new Set([...(tzChoices?.suggested?.zones ?? []), ...(tzChoices?.common ?? [])].map((z) => z.zone))
+  const [otherTz, setOtherTz] = useState(Boolean(contact.timezone) && !listedZones.has(contact.timezone ?? ''))
   const [tags, setTags] = useState(contact.tags.join(', '))
   const [others, setOthers] = useState(contact.other_handles.join(', '))
   const [wantsPersonal, setWantsPersonal] = useState(Boolean(contact.wants_personal))
@@ -354,10 +385,28 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
           </div>
         )}
         <div className="field">
-          <label htmlFor="ed-tz">Time zone (optional)</label>
-          <input id="ed-tz" value={timezone} onChange={(e) => setTimezone(e.target.value)}
-            placeholder="America/New_York" list="tz-names" />
-          <datalist id="tz-names">{TIME_ZONES.map((z) => <option key={z} value={z} />)}</datalist>
+          <label htmlFor="ed-tz">Time zone</label>
+          <select id="ed-tz" value={otherTz ? '__other' : timezone} onChange={(e) => {
+            if (e.target.value === '__other') { setOtherTz(true) } else { setOtherTz(false); setTimezone(e.target.value) }
+          }}>
+            <option value="">None: send at my daily run time</option>
+            {tzChoices?.suggested && (
+              <optgroup label={`From their number (+${tzChoices.suggested.code}, ${tzChoices.suggested.country})`}>
+                {tzChoices.suggested.zones.map((z) => <option key={z.zone} value={z.zone}>{z.label}</option>)}
+              </optgroup>
+            )}
+            <optgroup label="Common">
+              {(tzChoices?.common ?? []).map((z) => <option key={z.zone} value={z.zone}>{z.label}</option>)}
+            </optgroup>
+            <option value="__other">Other…</option>
+          </select>
+          {otherTz && (
+            <>
+              <input aria-label="Time zone name" value={timezone} onChange={(e) => setTimezone(e.target.value)}
+                placeholder="Start typing a city, e.g. Europe/Lisbon" list="tz-names" />
+              <datalist id="tz-names">{TIME_ZONES.map((z) => <option key={z} value={z} />)}</datalist>
+            </>
+          )}
           <span className="muted small">Their messages go out at your daily run time there.</span>
         </div>
       </div>

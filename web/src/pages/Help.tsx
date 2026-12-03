@@ -67,7 +67,8 @@ export default function Help() {
           you changed it; or when the Mac wakes): reads Messages,
           WhatsApp and your call history (times and counts only), checks the last week's sends were delivered, acts on your replies,
           makes new drafts, sends what's approved and due (at most 25 a run; someone with a time zone gets theirs
-          at that time where they live, never after 9 PM there), then texts you a digest:
+          at that time where they live, never after 9 PM there; set it on their page, which suggests one from a
+          foreign number), then texts you a digest:
           new drafts, reminders due, who to reach out to, family birthdays this week, and gift ideas two weeks
           and one week before someone’s birthday.</p>
       </section>

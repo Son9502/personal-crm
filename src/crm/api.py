@@ -50,6 +50,7 @@ from . import (
     service,
     tags,
     vcard,
+    zones,
 )
 from .config import Settings
 from .errors import UserError
@@ -389,6 +390,9 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
             "whatsapp_last_received_at": wa["last_received_at"] if wa else None,
             # Calls from this Mac's call history: last connected call each way, recent counts.
             "calls": calls.summary(conn, contact_id, today),
+            # For the time zone box: their number's country's zones (if not yours), common ones.
+            "timezone_choices": zones.choices([row["handle"], *manage.extra_handles(conn, contact_id)])
+            if row["kind"] == "person" else None,
             "occasions": occ,
             "outbox": [{**dict(x), "note": service.show_note(x["note"], x["id"])
                         if x["note"] else None} for x in outbox]}

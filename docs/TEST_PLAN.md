@@ -754,17 +754,18 @@ the Mac signed in to the same Apple Account).
 
 ### M30. Local time and international numbers
 
-About 15 minutes, plus a check at the right moment. `make restart` first. If you have no one
-abroad, use your own contact for 30.4–30.6 (set its time zone, then clear it after).
+About 15 minutes, plus a check the next day. Merge PR #21 and `make restart` first. If you have no
+one abroad, use your own contact for 30.4–30.6b (set its time zone with Edit, then clear it after).
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
 | 30.1 | `crm sync-stats`, then Report | The same people in touch as before (US numbers match exactly as they did) | |
 | 30.2 | Someone with a number from another country (saved as +44…, or the local way): their page | Their activity and last message show, as before or better | |
-| 30.3 | A person's page → Edit → Time zone: start typing "Europe/" | A list of time zones to pick from; after saving, the header shows "Europe/London (time there)" | |
-| 30.4 | Write a message to them for tomorrow and approve it | The draft says "at 9:05 AM their time (… here)" (your daily run time, their clock) | |
-| 30.5 | The next day, before that time here and after it there (or the other way round) | It goes out at their time, not at your daily run: `grep -A1 "local-time send" ~/.personal-crm/daily.log \| tail -2` shows it | |
-| 30.6 | Clear the time zone (Edit → empty) | Drafts no longer say "their time"; messages go out at your daily run as before | |
+| 30.3 | Open someone whose number is from another country (+44…) and who has no time zone | A yellow note: "Their number is from UK (+44), but no time zone is set…" with a button per zone (e.g. London). People with US numbers get no note | |
+| 30.4 | Click the zone button | "Time zone set to London…"; the header shows "Europe/London (time there)" and the note is gone | |
+| 30.5 | Edit → Time zone | A short list: None, "From their number" (their country's zones), Common (about 40), and Other… (only then the full list, typed) | |
+| 30.6 | Write them a message for tomorrow and approve it | Under the date: "at 9:05 AM their time (… here)". Nothing like that appears for people without a time zone; that's expected | |
+| 30.6b | The next day: `grep -A1 "local-time send" ~/.personal-crm/daily.log \| tail -2` (after their 9:05) | It went out at their time, not at your daily run (if it's earlier there; later there, the daily run log says "waiting for their local time") | |
 | 30.7 | `crm contact add "Test UK" "07700 900123"`, then `crm contact show <id>`; remove it | With CRM_DEFAULT_COUNTRY unset it's kept as typed (no country); with CRM_DEFAULT_COUNTRY=44 in .env, searching `crm contact show --handle +447700900123` finds it | |
 
 ## 3. When to run what
