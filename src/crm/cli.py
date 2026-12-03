@@ -287,7 +287,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="how often to reach out to them: e.g. 21d, 3w, 2m; never = no reach-out "
                          "reminders; tags = go by their tags again")
     ce.add_argument("--timezone", metavar="ZONE",
-                    help='e.g. Europe/London; "" clears it (stored only, not used for sending yet)')
+                    help='e.g. Europe/London: their messages go out at your daily run time there; '
+                         '"" clears it')
     cr = _command(csub, "remove", "delete a contact",
                   "Also deletes their occasions and all their messages, including sent "
                   "history. Asks for confirmation unless --yes is given.",
@@ -872,12 +873,14 @@ def build_parser() -> argparse.ArgumentParser:
     # ----- automation and API -----
     rd = top("run-daily", "sync-stats, verify, plan, send-due, then print (and text you) a digest",
              "What the daily launchd job runs (see ops/com.personal-crm.daily.plist). Texts the "
-             "digest to CRM_MY_HANDLE if set. The job checks every 15 minutes with --if-due, which "
-             "runs only once a day, at or after your daily run time (crm settings; 9:05 by default).",
+             "digest to CRM_MY_HANDLE if set. The job checks every 5 minutes with --if-due, which "
+             "runs only once a day, at or after your daily run time (crm settings; 9:05 by default); "
+             "the other checks send messages to people with a time zone when it's that time where "
+             "they are.",
              ["crm run-daily", "crm run-daily --if-due"])
     rd.add_argument("--if-due", action="store_true",
                     help="run only if it's past your daily run time and it hasn't run today; "
-                         "otherwise do nothing, quietly")
+                         "otherwise only send what's due in other time zones, quietly")
     rp_ = top("replies", "act on your replies to the digest text (y 4 5, skip 6, done 3, ...)",
               "Reads only the chat with your own number (CRM_MY_HANDLE), only messages after a "
               "digest from the last week, and only replies that are commands; anything else "
@@ -1057,7 +1060,7 @@ def _dispatch(args, conn, settings, today) -> int:
                   f"last heard {r['last_received_at'] or 'never'}")
     elif args.cmd == "run-daily":
         if args.if_due and not prefs.run_due(conn, datetime.now()):
-            return 0  # quiet: checked every 5 minutes
+            return _send_local(conn, settings, today)  # quiet unless a message went out
         return _run_daily(conn, settings, today)
     elif args.cmd == "settings":
         return _settings(args, conn)
@@ -2123,6 +2126,17 @@ def _text_me(settings, message: str) -> bool:
     except Exception as exc:
         print(f"text to you failed: {exc}", file=sys.stderr)
         return False
+
+
+def _send_local(conn, settings, today) -> int:
+    """Between daily runs (the 5-minute check): send messages to people with a time zone
+    whose time has come there. Prints (to daily.log) only when something happened."""
+    report = service.send_due(conn, settings, today, only_local=True)
+    if report.sent or report.failed or report.unknown:
+        mode = "dry run" if settings.dry_run else "live"
+        print(f"=== local-time send {datetime.now():%Y-%m-%d %H:%M} ({mode}) ===")
+        print(report.summary(settings.dry_run))
+    return 1 if (report.failed or report.unknown) else 0
 
 
 def _run_daily(conn, settings, today) -> int:

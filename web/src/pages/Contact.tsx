@@ -17,9 +17,24 @@ import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm } from '../types.
 import { useAction } from '../useAction.ts'
 import { usePaged } from '../usePaged.ts'
 import Pager from '../components/Pager.tsx'
-import { fmtDay, fmtUtcDay } from '../prefs.ts'
+import { fmtClock, fmtDay, fmtUtcDay } from '../prefs.ts'
 
 const UNSENT = ['draft', 'approved', 'failed', 'unknown']
+
+/** Every time zone the browser knows, for the time zone box. */
+const TIME_ZONES: string[] = (() => {
+  try { return Intl.supportedValuesOf('timeZone') } catch { return [] }
+})()
+
+/** The time now in a time zone, in your time format. */
+function theirClock(zone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date())
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '00'
+    return fmtClock(`${get('hour')}:${get('minute')}`)
+  } catch { return '?' }
+}
 
 /** The contact page's tabs, kept in the address (?tab=notes) so back and links work. */
 const TABS = [
@@ -115,7 +130,7 @@ export default function Contact() {
             {contact.kind === 'group' ? 'Group chat' : contact.handle}
             {contact.other_handles.length > 0 && <> (also {contact.other_handles.join(', ')})</>}
             {service && <> · {service}</>}
-            {contact.timezone && <> · {contact.timezone}</>}
+            {contact.timezone && <> · {contact.timezone} ({theirClock(contact.timezone)} there)</>}
           </p>
         </div>
         <div className="actions">
@@ -341,7 +356,9 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
         <div className="field">
           <label htmlFor="ed-tz">Time zone (optional)</label>
           <input id="ed-tz" value={timezone} onChange={(e) => setTimezone(e.target.value)}
-            placeholder="America/New_York" />
+            placeholder="America/New_York" list="tz-names" />
+          <datalist id="tz-names">{TIME_ZONES.map((z) => <option key={z} value={z} />)}</datalist>
+          <span className="muted small">Their messages go out at your daily run time there.</span>
         </div>
       </div>
       {contact.kind === 'person' && (

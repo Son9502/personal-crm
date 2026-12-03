@@ -238,7 +238,9 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
   it. If Messages times out or the app crashes, the message stays `unknown` and is never
   retried automatically; `crm verify` (or you, with `crm resolve`) settles it.
 - **Limits:** at most `CRM_MAX_SENDS` (default 25) messages per run, and `CRM_PAUSE=1`
-  stops all sending.
+  stops all sending, including the local-time sends between daily runs.
+- **Never late at night where they are:** a message to someone with a time zone waits
+  for your daily run time there, and isn't sent after 9 PM there.
 - **No injection into AppleScript:** message text is passed as an argument, never
   spliced into the script.
 - **API is localhost-only and always needs `X-CRM-Token`** (random, kept in the Keychain;

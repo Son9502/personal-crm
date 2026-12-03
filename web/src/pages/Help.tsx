@@ -66,7 +66,8 @@ export default function Help() {
         <p><strong>The daily run</strong> (every morning at the time in <Link to="/settings">Settings</Link>, 9:05 unless
           you changed it; or when the Mac wakes): reads Messages,
           WhatsApp and your call history (times and counts only), checks the last week's sends were delivered, acts on your replies,
-          makes new drafts, sends what's approved and due (at most 25 a run), then texts you a digest:
+          makes new drafts, sends what's approved and due (at most 25 a run; someone with a time zone gets theirs
+          at that time where they live, never after 9 PM there), then texts you a digest:
           new drafts, reminders due, who to reach out to, family birthdays this week, and gift ideas two weeks
           and one week before someone’s birthday.</p>
       </section>

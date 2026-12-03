@@ -18,6 +18,14 @@ export interface OutboxItem {
   label: string | null
   holiday_id: number | null
   tag_choices: string[]
+  /** Someone with a time zone: it goes out at your daily run time there. */
+  local_send?: LocalSend | null
+}
+
+export interface LocalSend {
+  timezone: string
+  their_time: string      // "09:05", their clock
+  your_time: string       // ISO with offset: the same moment here
 }
 
 export interface BulkRow {
