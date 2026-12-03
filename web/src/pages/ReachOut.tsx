@@ -7,6 +7,7 @@ import type { DueRow, Reminder, Tag } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
+import { fmtDay } from '../prefs.ts'
 
 /** Who to reach out to (past how often you want to talk, or well past your usual rhythm)
  *  and the follow-up reminders that are due. */
@@ -107,7 +108,7 @@ export default function ReachOut() {
                   {r.kind === 'group' && <span className="badge">group</span>}
                   <div className="small">
                     {r.due ? <span className="warn-text">{r.summary}</span>
-                      : r.snoozed_until ? <span className="muted">Snoozed until {r.snoozed_until}</span>
+                      : r.snoozed_until ? <span className="muted">Snoozed until {fmtDay(r.snoozed_until)}</span>
                         : r.due_in !== null && <span className="muted">Due {whenText(r.due_in)}</span>}
                     {r.who_starts && <span className="muted"> · {r.who_starts}</span>}
                     {r.open_reminders > 0 && <span className="muted"> · {r.open_reminders} reminder(s)</span>}

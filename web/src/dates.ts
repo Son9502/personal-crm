@@ -1,4 +1,5 @@
 // Dates from the API are plain YYYY-MM-DD days, compared in local time.
+import { fmtDay } from './prefs.ts'
 
 function parseDay(day: string): Date {
   const [y, m, d] = day.split('-').map(Number)
@@ -13,8 +14,8 @@ export function daysFromToday(day: string): number {
 
 export function friendlyDay(day: string): string {
   const n = daysFromToday(day)
-  const date = parseDay(day).toLocaleDateString(undefined,
-    { weekday: 'short', month: 'short', day: 'numeric' })
+  const weekday = parseDay(day).toLocaleDateString(undefined, { weekday: 'short' })
+  const date = `${weekday}, ${fmtDay(day, n < -300 || n > 300)}`  // the year only when it's far off
   if (n === 0) return `${date} · today`
   if (n === 1) return `${date} · tomorrow`
   if (n > 1) return `${date} · in ${n} days`

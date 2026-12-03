@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install (or reinstall) the launchd jobs: `crm run-daily` at 9:05, and `crm replies` every
+# Install (or reinstall) the launchd jobs: the daily run at your chosen time (9:05 by
+# default, `crm settings`), and `crm replies` every
 # 15 minutes (acts on your replies to the digest text, if CRM_MY_HANDLE is set).
 #   ops/install-daily.sh              install, or reinstall after moving the repo or
 #                                     after a dependency changes
@@ -79,9 +80,12 @@ for name in "$LABEL" "$REPLIES_LABEL"; do
 done
 
 cat <<MSG
-Installed: crm run-daily runs every day at 9:05 (on wake, if the Mac was asleep), and
+Installed: crm run-daily runs once a day at your daily run time (9:05 unless you changed
+it in Settings or with crm settings), checked every 5 minutes (on wake, if the Mac was
+asleep), and
 crm replies every 15 minutes (your replies to the digest text: y 4 5, skip 6, ...).
-  Run it now:  launchctl kickstart $DOMAIN/$LABEL
+  Run it now:  (cd "$REPO" && "$RUNTIME/bin/python" -m crm.cli run-daily)
+               (launchctl kickstart $DOMAIN/$LABEL only runs it if it's due and hasn't run today)
   Logs:        ~/.personal-crm/daily.log, ~/.personal-crm/replies.log
 
 One-time permission: give the job's own Python Full Disk Access (System Settings >

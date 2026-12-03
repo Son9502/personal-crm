@@ -39,6 +39,7 @@ from . import (
     notes,
     occasions,
     patterns,
+    prefs,
     reminders,
     service,
     tags,
@@ -174,6 +175,23 @@ class ContactIds(BaseModel):
 
 class ContactId(BaseModel):
     contact_id: int
+
+
+def _preferences(conn) -> dict:
+    return {
+        "values": prefs.load(conn),
+        "defaults": prefs.defaults(),
+        "choices": {k: [{"value": v, "label": label} for v, label in options]
+                    for k, (_, options) in prefs.CHOICES.items()},
+        "daily_run": {"earliest": prefs.EARLIEST_RUN.strftime("%H:%M"),
+                      "latest": prefs.LATEST_RUN.strftime("%H:%M"),
+                      "early": prefs.EARLY_RUN.strftime("%H:%M"),
+                      "last_scheduled_run": prefs.last_scheduled_run(conn)},
+    }
+
+
+class PrefsReset(BaseModel):
+    keys: list[str] | None = None
 
 
 class TagRename(BaseModel):
@@ -571,6 +589,34 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         from .drafts import llm_problem
         return {"paused": settings.paused, "dry_run": settings.dry_run,
                 "llm": bool(settings.ollama_model) and not llm_problem(settings)}
+
+    @app.get("/preferences", dependencies=guarded)
+    def get_preferences(conn=Depends(get_conn)):
+        """Your settings (with defaults filled in), the choices for each, and when the
+        scheduled daily run last started (UTC)."""
+        return _preferences(conn)
+
+    @app.patch("/preferences", dependencies=guarded)
+    def patch_preferences(payload: dict[str, str], conn=Depends(get_conn)):
+        """Change some settings, e.g. {"theme": "dark", "daily_run_time": "08:30"}. All are
+        checked before any is saved."""
+        prefs.save(conn, payload)
+        return _preferences(conn)
+
+    @app.post("/preferences/reset", dependencies=guarded)
+    def reset_preferences(payload: PrefsReset, conn=Depends(get_conn)):
+        """Back to the defaults: the given settings ({"keys": [...]}), or all of them ({})."""
+        prefs.reset(conn, payload.keys)
+        return _preferences(conn)
+
+    @app.get("/export/contacts.vcf", dependencies=guarded)
+    def export_vcf(conn=Depends(get_conn)):
+        """Everyone (people, not group chats) as a vCard file to download. Not encrypted."""
+        from .export import contacts_vcf
+        text, _ = contacts_vcf(conn)
+        return Response(text, media_type="text/vcard; charset=utf-8", headers={
+            "Content-Disposition": f'attachment; filename="contacts-{date.today().isoformat()}.vcf"',
+            "Cache-Control": "no-store"})
 
     @app.get("/contacts/{contact_id}/activity", dependencies=guarded)
     def contact_activity(contact_id: int, months: int = 12, today: date | None = None,

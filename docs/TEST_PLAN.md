@@ -50,6 +50,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M22 | Menu bar icon | No |
 | M23 | WhatsApp counts | No |
 | M24 | Help page | No |
+| M25 | Settings | No |
 
 ### M1. Setup and encryption
 
@@ -173,7 +174,7 @@ their date. Do it at the Mac, since macOS asks for permission the first time.
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 6.1 | `ops/install-daily.sh` (from the repo folder) | `Installed: crm run-daily runs every day at 9:05 …` and a Python path | |
+| 6.1 | `ops/install-daily.sh` (from the repo folder) | `Installed: crm run-daily runs once a day at your daily run time …` (before M25: `… every day at 9:05 …`) and a Python path | |
 | 6.2 | System Settings > Privacy & Security > Full Disk Access > **+**, press Cmd+Shift+G, paste the Python path from 6.1, Open, make sure it's switched on | Python listed and on | |
 | 6.3 | `launchctl kickstart gui/$(id -u)/com.personal-crm.daily`, wait 10 seconds, `tail -20 ~/.personal-crm/daily.log` | `=== run-daily <today> <time> (dry run) ===`, **no** `chat.db sync/verify skipped` line, then the summary | |
 | 6.4 | `launchctl print gui/$(id -u)/com.personal-crm.daily` | Near the bottom: `last exit code = 0` | |
@@ -644,6 +645,31 @@ About 10 minutes. Sends nothing. `make restart` first.
 | 24.4 | Open and close each question under "When something goes wrong" | Each opens to its answer; the commands in them work when pasted into Terminal | |
 | 24.5 | Read it through | Nothing is wrong or out of date about how you use the app; note anything unclear | |
 | 24.6 | Narrow the browser window (or open it on a narrow screen) | Still readable; the definitions stack, long commands wrap | |
+
+---
+
+### M25. Settings
+
+About 20 minutes. Sends nothing. `make restart` first; the first command upgrades your
+database (schema v17; a backup is made first).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 25.1 | Click **Settings** in the top bar | Every setting shows its current choice (all defaults to start) | |
+| 25.2 | Theme: Dark, then Light, then Follow the Mac | The whole app switches each time, charts included; "Follow the Mac" matches System Settings → Appearance | |
+| 25.3 | Try each accent colour, in both light and dark | Buttons, the active tab and the top bar's underline change; text on buttons stays readable | |
+| 25.4 | Font and text size: try each | The app changes everywhere; Larger still fits the pages | |
+| 25.5 | Reload the page, then open the app in another browser (log in) | Your choices are still there, in both, with no flash of the default look on reload | |
+| 25.6 | Dates: try each format, then look at Drafts, a contact's page (last sent, notes, history), Holidays and Reach out | Dates everywhere follow the format; times (a sent message, Report's "as of") follow 12-hour / 24-hour | |
+| 25.7 | Results per page: 10, then open Report and Contacts | Both start at 10 per page, even where you'd picked another number before | |
+| 25.8 | Daily run: set 7:30 | It asks to confirm (messages go out then too); after Yes, "now happens at 7:30 AM" | |
+| 25.9 | Set 5:30 by typing in `crm settings set daily_run_time 5:30` | Refused: "from 6:00 AM to 12:00 noon" | |
+| 25.10 | `ops/install-daily.sh` (once, so the job follows the setting), then `launchctl list \| grep daily` | Installed; "checked every 5 minutes" | |
+| 25.11 | Next morning: `grep "=== run-daily" ~/.personal-crm/daily.log \| tail -2` and `crm settings` | One run that morning, at or within 5 minutes after your time (not one every 5 minutes); "Last scheduled daily run" is that morning | |
+| 25.12 | Export: Download contacts (.vcf) | It warns the file isn't encrypted; after OK, a contacts-<date>.vcf downloads | |
+| 25.13 | Open that file with Contacts (or import it into a test account), then delete it | Names, numbers, emails, birthdays (with and without a year) and anniversaries look right; no group chats. Delete the file and any test contacts after | |
+| 25.14 | `crm export`, then `ls -l` the folder it prints | contacts.vcf is there, `-rw-------`, with the CSV files | |
+| 25.15 | Reset all settings, then set the daily run time back to what you want | Everything back to the defaults | |
 
 ## 3. When to run what
 

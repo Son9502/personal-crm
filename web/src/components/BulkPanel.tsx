@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, get, post } from '../api.ts'
 import type { BulkResult, Holiday, Source, Tag } from '../types.ts'
+import { fmtDay } from '../prefs.ts'
 
 type Action = 'approve' | 'skip'
 
@@ -111,7 +112,7 @@ export default function BulkPanel({ onDone }: { onDone: () => void }) {
             : (
               <ul className="preview">
                 {preview.matched.map((r) => (
-                  <li key={r.id}>#{r.id} {r.send_on} <strong>{r.name}</strong> · {r.label}
+                  <li key={r.id}>#{r.id} {fmtDay(r.send_on)} <strong>{r.name}</strong> · {r.label}
                     <span className="muted"> — {r.body}</span></li>
                 ))}
               </ul>

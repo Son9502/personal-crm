@@ -7,6 +7,7 @@ import { enc } from '../format.ts'
 import type { Report as ReportData, ReportPerson, Tag, TagReport } from '../types.ts'
 import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
+import { fmtDateTime, fmtUtcDay } from '../prefs.ts'
 
 type View = 'people' | 'tags'
 type Sort = 'silence' | 'most' | 'least' | 'name'
@@ -163,7 +164,7 @@ export default function Report() {
                     <td><Sparkline values={p.trend} months={data.months} /></td>
                     <td className="muted" title={p.rhythm}>{every(p.usual_gap)}</td>
                     <td className="num muted">{p.you_start === null ? '–' : `${p.you_start}%`}</td>
-                    <td title={p.last_contact ?? undefined}>
+                    <td title={p.last_contact ? fmtUtcDay(p.last_contact) : undefined}>
                       <span className="muted">{ago(p.days_since)}</span>
                       {p.slipping && <span className="badge warn" title={p.rhythm}>slipping</span>}
                     </td>
@@ -205,7 +206,7 @@ export default function Report() {
         </section>
       )}
 
-      {data?.last_synced && <p className="muted small">From Messages as of {data.last_synced} UTC.</p>}
+      {data?.last_synced && <p className="muted small">From Messages as of {fmtDateTime(data.last_synced)}.</p>}
     </main>
   )
 }

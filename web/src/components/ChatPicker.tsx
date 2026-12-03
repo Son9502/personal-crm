@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ApiError, get } from '../api.ts'
 import type { Chat } from '../types.ts'
+import { fmtUtcDay } from '../prefs.ts'
 
 /** Search your Messages group chats and pick one; no copying ids by hand. */
 export default function ChatPicker({ selected, onPick }: {
@@ -76,7 +77,7 @@ export default function ChatPicker({ selected, onPick }: {
               <span className="muted small">
                 {c.contact ? `already contact: ${c.contact.name}`
                   : [c.members.length ? `${c.members.length} ${c.members.length === 1 ? 'person' : 'people'}` : '',
-                    c.last ? `last ${c.last.slice(0, 10)}` : ''].filter(Boolean).join(' · ')}
+                    c.last ? `last ${fmtUtcDay(c.last)}` : ''].filter(Boolean).join(' · ')}
               </span>
               {c.named && c.members.length > 0 && !c.contact && (
                 <span className="muted small chat-members">

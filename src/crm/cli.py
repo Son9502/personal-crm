@@ -26,6 +26,7 @@ from . import (
     notes,
     occasions,
     patterns,
+    prefs,
     reminders,
     replies,
     sender,
@@ -46,7 +47,7 @@ _GROUPS = [
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
-    ("Automation and API", ["run-daily", "replies", "serve", "api-token", "menubar"]),
+    ("Automation and API", ["run-daily", "replies", "serve", "api-token", "menubar", "settings"]),
 ]
 
 
@@ -106,7 +107,8 @@ def build_parser() -> argparse.ArgumentParser:
     imp.add_argument("csv", type=Path, help="path to the CSV file")
     exp = top("export", "copy everything to plain CSV files (a readable backup)",
               "Writes contacts.csv (same columns as crm import, so it can be imported again), "
-              "occasions.csv, holidays.csv, messages.csv and outbox.csv. The files are NOT "
+              "occasions.csv, holidays.csv, messages.csv, outbox.csv, and contacts.vcf (people "
+              "as vCards for Apple Contacts, Google or a phone). The files are NOT "
               "encrypted: they're owner-only and go to ~/.personal-crm/exports/<date-time>/ "
               "unless you give a folder. Keep them somewhere safe, never in the repo.",
               ["crm export", "crm export ~/Documents/crm-backup-2026-12"])
@@ -762,10 +764,14 @@ def build_parser() -> argparse.ArgumentParser:
                      help="text to send")
 
     # ----- automation and API -----
-    top("run-daily", "sync-stats, verify, plan, send-due, then print (and text you) a digest",
-        "What the daily launchd job runs (see ops/com.personal-crm.daily.plist). Texts the "
-        "digest to CRM_MY_HANDLE if set.",
-        ["crm run-daily"])
+    rd = top("run-daily", "sync-stats, verify, plan, send-due, then print (and text you) a digest",
+             "What the daily launchd job runs (see ops/com.personal-crm.daily.plist). Texts the "
+             "digest to CRM_MY_HANDLE if set. The job checks every 15 minutes with --if-due, which "
+             "runs only once a day, at or after your daily run time (crm settings; 9:05 by default).",
+             ["crm run-daily", "crm run-daily --if-due"])
+    rd.add_argument("--if-due", action="store_true",
+                    help="run only if it's past your daily run time and it hasn't run today; "
+                         "otherwise do nothing, quietly")
     rp_ = top("replies", "act on your replies to the digest text (y 4 5, skip 6, done 3, ...)",
               "Reads only the chat with your own number (CRM_MY_HANDLE), only messages after a "
               "digest from the last week, and only replies that are commands; anything else "
@@ -780,6 +786,23 @@ def build_parser() -> argparse.ArgumentParser:
         "Every request needs the X-CRM-Token header (crm api-token prints it).",
         ["crm serve"])
     top("api-token", "print the token the local API requires", examples=["crm api-token"])
+    se = top("settings", "show or change your settings (also on the web app's Settings page)",
+             "Settings: font, text_size, theme, accent, date_format, time_format and page_size "
+             "change how the web app looks; daily_run_time is when the daily run happens and the "
+             "day's messages go out (6:00 AM to 12:00 noon; 9:05 by default).",
+             ["crm settings", "crm settings set daily_run_time 8:30", "crm settings set theme dark",
+              "crm settings reset daily_run_time", "crm settings reset"])
+    se_sub = se.add_subparsers(dest="action")
+    se_set = _command(se_sub, "set", "change one setting",
+                      "The value must be one of the setting's choices (crm settings lists them all "
+                      "with their current values); daily_run_time takes 9:05, 08:30 or 7:45 AM.",
+                      ["crm settings set daily_run_time 8:30", "crm settings set date_format iso",
+                       "crm settings set page_size all"])
+    se_set.add_argument("key")
+    se_set.add_argument("value")
+    se_reset = _command(se_sub, "reset", "back to the default (one setting, or all of them)",
+                        examples=["crm settings reset theme", "crm settings reset"])
+    se_reset.add_argument("key", nargs="?")
     top("menubar", "show a menu bar icon with the drafts waiting (opens the web app)",
         "Counts only, no names: drafts waiting, sends to check, reminders due, people to "
         "reach out to, paused or dry run, and when the daily job last ran. Click an item to "
@@ -851,7 +874,7 @@ def _dispatch(args, conn, settings, today) -> int:
         counts = export.export_all(conn, folder)
         print(f"Exported to {folder.expanduser()}:")
         for name, n in counts.items():
-            print(f"  {name:<15} {n} row(s)")
+            print(f"  {name:<15} {n} {'card(s)' if name.endswith('.vcf') else 'row(s)'}")
         print("These files are NOT encrypted. Keep them somewhere private (not in the repo, "
               "not a shared folder), and delete old ones you don't need.")
     elif args.cmd == "import":
@@ -927,7 +950,11 @@ def _dispatch(args, conn, settings, today) -> int:
             print(f"{r['name']}: last sent {r['last_sent_at'] or 'never'}, "
                   f"last heard {r['last_received_at'] or 'never'}")
     elif args.cmd == "run-daily":
+        if args.if_due and not prefs.run_due(conn, datetime.now()):
+            return 0  # quiet: checked every 15 minutes
         return _run_daily(conn, settings, today)
+    elif args.cmd == "settings":
+        return _settings(args, conn)
     elif args.cmd == "replies":
         return _replies(args, conn, settings, today)
     elif args.cmd == "contact":
@@ -1785,6 +1812,29 @@ def _replies(args, conn, settings, today) -> int:
         print(f"  {r}")
     sys.stdout.flush()
     _text_me(settings, replies.confirmation(results))
+    return 0
+
+
+def _settings(args, conn) -> int:
+    if args.action == "set":
+        values = prefs.save(conn, {args.key: args.value})
+        shown = prefs.describe_time(values[args.key]) if args.key == prefs.TIME_KEY else values[args.key]
+        print(f"{args.key} = {shown}")
+        if args.key == prefs.TIME_KEY:
+            print("The daily run (and the day's messages) now happens at or soon after this time, "
+                  "within 15 minutes. If ops/install-daily.sh was last run before this setting "
+                  "existed, run it again once.")
+        return 0
+    values = prefs.reset(conn, [args.key] if args.key else None) if args.action == "reset" else prefs.load(conn)
+    if args.action == "reset":
+        print(f"Reset {args.key or 'every setting'} to the default.")
+    defaults = prefs.defaults()
+    for key in prefs.KEYS:
+        value = prefs.describe_time(values[key]) if key == prefs.TIME_KEY else values[key]
+        mark = "" if values[key] == defaults[key] else "   (changed)"
+        print(f"  {key:<16} {value}{mark}")
+    last = prefs.last_scheduled_run(conn)
+    print(f"Last scheduled daily run: {last + ' UTC' if last else 'not yet'}")
     return 0
 
 

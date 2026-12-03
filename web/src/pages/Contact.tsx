@@ -15,6 +15,7 @@ import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm } from '../types.
 import { useAction } from '../useAction.ts'
 import { usePaged } from '../usePaged.ts'
 import Pager from '../components/Pager.tsx'
+import { fmtDay, fmtUtcDay } from '../prefs.ts'
 
 const UNSENT = ['draft', 'approved', 'failed', 'unknown']
 
@@ -29,7 +30,7 @@ const TABS = [
 type TabKey = typeof TABS[number]['key']
 
 function day(ts: string | null): string {
-  return ts ? ts.slice(0, 10) : 'never'
+  return fmtUtcDay(ts)
 }
 
 export default function Contact() {
@@ -224,7 +225,7 @@ export default function Contact() {
                   {pagedHistory.rows.map((x) => (
                     <li key={x.id}>
                       <span className={`badge st-${x.status}`}>{x.status}</span>
-                      <span className="muted small"> {x.sent_at?.slice(0, 10) ?? x.send_on} · {x.label}</span>
+                      <span className="muted small"> {x.sent_at ? fmtUtcDay(x.sent_at) : fmtDay(x.send_on)} · {x.label}</span>
                       <div>{x.body}</div>
                     </li>
                   ))}

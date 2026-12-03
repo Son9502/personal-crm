@@ -1,0 +1,130 @@
+"""Your settings: how the web app looks, how dates read, results per page, and when the
+daily run happens. Stored in the database (preferences), so they're the same in every
+browser; a setting you never changed uses its default.
+
+Each setting has a fixed list of choices (or, for the daily run, a time range), checked
+here for both the web app and `crm settings`.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime, time
+
+from .errors import UserError
+
+EARLIEST_RUN, LATEST_RUN = time(6, 0), time(12, 0)
+EARLY_RUN = time(8, 0)   # before this the web app asks you to confirm: messages go out then too
+
+# key -> (default, [(value, label), ...]); daily_run_time is a time, checked separately.
+CHOICES: dict[str, tuple[str, list[tuple[str, str]]]] = {
+    "font": ("system", [("system", "System (San Francisco)"), ("serif", "Serif (New York)"),
+                        ("rounded", "Rounded"), ("mono", "Monospace")]),
+    "text_size": ("medium", [("small", "Small"), ("medium", "Medium"), ("large", "Large"),
+                             ("larger", "Larger")]),
+    "theme": ("system", [("system", "Follow the Mac"), ("light", "Light"), ("dark", "Dark")]),
+    "accent": ("green", [("green", "Green"), ("blue", "Blue"), ("purple", "Purple"),
+                         ("orange", "Orange"), ("pink", "Pink"), ("gray", "Gray")]),
+    "date_format": ("mdy_text", [("mdy_text", "Dec 2, 2026"), ("dmy_text", "2 Dec 2026"),
+                                 ("iso", "2026-12-02"), ("mdy", "12/02/2026"), ("dmy", "02/12/2026")]),
+    "time_format": ("12h", [("12h", "9:05 AM"), ("24h", "09:05")]),
+    "page_size": ("25", [("10", "10"), ("25", "25"), ("50", "50"), ("100", "100"), ("0", "All")]),
+}
+TIME_KEY, TIME_DEFAULT = "daily_run_time", "09:05"
+KEYS = (*CHOICES, TIME_KEY)
+
+
+def parse_run_time(text: str) -> str:
+    """"9:05", "09:05", "8:30am", "7 AM" -> "HH:MM", between 6:00 and 12:00."""
+    m = re.fullmatch(r"\s*(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?\s*", str(text), re.IGNORECASE)
+    if not m:
+        raise UserError(f"Daily run time must look like 9:05 or 8:30 AM, not {text!r}")
+    hour, minute = int(m.group(1)), int(m.group(2) or 0)
+    if m.group(3):
+        if not 1 <= hour <= 12:
+            raise UserError(f"{text!r} isn't a time")
+        hour = hour % 12 + (12 if m.group(3).lower().startswith("p") else 0)
+    if hour > 23 or minute > 59:
+        raise UserError(f"{text!r} isn't a time")
+    if not EARLIEST_RUN <= time(hour, minute) <= LATEST_RUN:
+        raise UserError("The daily run can be from 6:00 AM to 12:00 noon: it's also when the day's "
+                        "messages go out")
+    return f"{hour:02d}:{minute:02d}"
+
+
+def check(key: str, value) -> str:
+    """The value to store for `key`, or a UserError saying what's allowed."""
+    if key == TIME_KEY:
+        return parse_run_time(value)
+    if key not in CHOICES:
+        raise UserError(f"No setting {key!r}. Settings: {', '.join(KEYS)}")
+    value = str(value).strip().lower()
+    allowed = [v for v, _ in CHOICES[key][1]]
+    if key == "page_size" and value == "all":
+        value = "0"
+    if value not in allowed:
+        raise UserError(f"{key} must be one of: {', '.join(allowed)}")
+    return value
+
+
+def defaults() -> dict[str, str]:
+    return {**{k: d for k, (d, _) in CHOICES.items()}, TIME_KEY: TIME_DEFAULT}
+
+
+def load(conn) -> dict[str, str]:
+    """Every setting: what you chose, else the default. A stored value that's no longer
+    allowed (an older version's choice) falls back to the default."""
+    out = defaults()
+    for key, value in conn.execute("SELECT key, value FROM preferences"):
+        try:
+            out[key] = check(key, value)
+        except UserError:
+            pass
+    return out
+
+
+def save(conn, changes: dict) -> dict[str, str]:
+    """Check every change first (nothing is saved if one is wrong), then store them."""
+    clean = {key: check(key, value) for key, value in changes.items()}
+    for key, value in clean.items():
+        conn.execute("""INSERT INTO preferences (key, value) VALUES (?, ?)
+                        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')""",
+                     (key, value))
+    conn.commit()
+    return load(conn)
+
+
+def reset(conn, keys=None) -> dict[str, str]:
+    """Back to the default: the given settings, or all of them."""
+    for key in keys or KEYS:
+        if key not in KEYS:
+            raise UserError(f"No setting {key!r}. Settings: {', '.join(KEYS)}")
+        conn.execute("DELETE FROM preferences WHERE key = ?", (key,))
+    conn.commit()
+    return load(conn)
+
+
+def describe_time(hhmm: str) -> str:
+    """"07:30" -> "7:30 AM"."""
+    hour, minute = map(int, hhmm.split(":"))
+    return f"{hour % 12 or 12}:{minute:02d} {'AM' if hour < 12 else 'PM'}"
+
+
+# ---------- the scheduled daily run ----------
+
+def run_due(conn, now: datetime) -> bool:
+    """Whether the scheduled daily run should start now: it's at or past your daily run
+    time and it hasn't started today. If so, today is claimed first (so two checks at once
+    can't both run it)."""
+    at = load(conn)[TIME_KEY]
+    if now.strftime("%H:%M") < at:
+        return False
+    claimed = conn.execute("INSERT OR IGNORE INTO daily_runs (day) VALUES (?)",
+                           (now.date().isoformat(),)).rowcount
+    conn.commit()
+    return bool(claimed)
+
+
+def last_scheduled_run(conn) -> str | None:
+    row = conn.execute("SELECT MAX(started_at) FROM daily_runs").fetchone()
+    return row[0] if row else None

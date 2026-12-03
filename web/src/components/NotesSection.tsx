@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ApiError, del, get, patch, post } from '../api.ts'
 import type { TimelineItem } from '../types.ts'
 import { useAction } from '../useAction.ts'
+import { fmtDay } from '../prefs.ts'
 
 const TOUCH_WORDS = { call: 'Call', 'in-person': 'In person', other: 'In touch' } as const
 
@@ -106,7 +107,7 @@ export default function NotesSection({ contactId, onChanged }: { contactId: numb
         <ul className="plain timeline">
           {items.map((item) => (
             <li key={`${item.type}-${item.id}`}>
-              <span className="muted small timeline-day">{item.day}</span>
+              <span className="muted small timeline-day">{fmtDay(item.day)}</span>
               {editing === item.id && item.type === 'note' ? (
                 <form className="filters grow" onSubmit={(e) => saveEdit(e, item.id)}>
                   <div className="field grow">

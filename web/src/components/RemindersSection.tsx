@@ -4,6 +4,7 @@ import { ApiError, del, get, patch, post } from '../api.ts'
 import { whenText } from '../format.ts'
 import type { Reminder } from '../types.ts'
 import { useAction } from '../useAction.ts'
+import { fmtUtcDay } from '../prefs.ts'
 
 const IN_DAYS: [number, string][] = [[0, 'Today'], [1, 'Tomorrow'], [3, 'In 3 days'], [7, 'In a week'],
   [14, 'In 2 weeks'], [30, 'In a month'], [-1, 'On a day…']]
@@ -84,7 +85,7 @@ export function ReminderList({ rows, busy, onDone, onRemove, showName = false }:
       {rows.map((r) => (
         <li key={r.id} className={r.done_at ? 'quiet' : undefined}>
           <span className={`small timeline-day ${!r.done_at && r.days_left < 0 ? 'warn-text' : 'muted'}`}>
-            {r.done_at ? `done ${r.done_at.slice(0, 10)}` : whenText(r.days_left)}
+            {r.done_at ? `done ${fmtUtcDay(r.done_at)}` : whenText(r.days_left)}
           </span>
           <span className="grow">
             {showName && <><Link to={`/contacts/${r.contact_id}`}>{r.name}</Link>: </>}
