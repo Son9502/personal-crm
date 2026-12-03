@@ -129,6 +129,7 @@ def disable(conn) -> bool:
         pass   # Tailscale gone: forgetting the address is enough
     conn.execute("DELETE FROM phone_access")
     conn.execute("DELETE FROM pairing_codes")
+    conn.execute("DELETE FROM web_sessions WHERE via_phone = 1")   # phones are logged out
     conn.commit()
     return was
 

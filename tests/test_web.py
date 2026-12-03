@@ -96,12 +96,14 @@ def test_session_expires(env, monkeypatch):
     assert client.get("/outbox").status_code == 401
 
 
-def test_sessions_dont_survive_a_restart(env):
+def test_sessions_survive_a_restart(env):
     client, conn, settings, _ = env
     _login(client)
     sid = client.cookies.get("crm_session")
     fresh = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
     fresh.cookies.set("crm_session", sid)
+    assert fresh.get("/outbox").status_code == 200
+    fresh.cookies.set("crm_session", sid[:-2] + "xx")
     assert fresh.get("/outbox").status_code == 401
 
 

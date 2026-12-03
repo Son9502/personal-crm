@@ -9,7 +9,8 @@ Locked down because any website open in your browser can send requests to localh
   web page can't trigger approvals, even "blind" ones it can't read the answer to.
 - The web app (/app) logs in once with the token and gets a session cookie instead:
   HttpOnly (page scripts can't read it), SameSite=Strict (never sent from other sites),
-  random, and kept only in this process's memory, so restarting `crm serve` logs out.
+  random, lasting 30 days. The database keeps only its hash (see sessions.py), so
+  restarting `crm serve` doesn't log anyone out. `crm open` logs in with a one-time link.
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ from . import (
     prefs,
     reminders,
     service,
+    sessions,
     tags,
     vcard,
     zones,
@@ -62,7 +64,7 @@ PORT = 8765
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"  # `npm run build` in web/
 SESSION_COOKIE = "crm_session"
-SESSION_SECONDS = 7 * 24 * 3600
+SESSION_SECONDS = sessions.SESSION_SECONDS
 # The web app only loads its own files and talks only to this server.
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
@@ -458,31 +460,25 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     token_header = APIKeyHeader(name="X-CRM-Token", auto_error=False,
                                 description="Run `crm api-token` and paste the result")
 
-    sessions: dict[str, float] = {}  # session id -> expiry (time.time())
-
-    def _session_ok(sid: str | None) -> bool:
-        expiry = sessions.get(sid or "")
-        if expiry is None:
-            return False
-        if expiry < time.time():
-            sessions.pop(sid, None)
-            return False
-        return True
-
-    def check_token(x_crm_token: str | None = Security(token_header),
-                    crm_session: str | None = Cookie(default=None, include_in_schema=False)):
-        if x_crm_token is not None and secrets.compare_digest(x_crm_token, token):
-            return
-        if x_crm_token is None and _session_ok(crm_session):
-            return
-        raise HTTPException(status_code=401, detail="missing or bad X-CRM-Token")
-
     def get_conn():
         conn = db.connect(settings)
         try:
             yield conn
         finally:
             conn.close()
+
+    def check_token(x_crm_token: str | None = Security(token_header),
+                    crm_session: str | None = Cookie(default=None, include_in_schema=False),
+                    conn=Depends(get_conn)):
+        if x_crm_token is not None and secrets.compare_digest(x_crm_token, token):
+            return
+        if x_crm_token is None and sessions.valid(conn, crm_session):
+            return
+        raise HTTPException(status_code=401, detail="missing or bad X-CRM-Token")
+
+    def _set_cookie(response: Response, sid: str, secure: bool) -> None:
+        response.set_cookie(SESSION_COOKIE, sid, max_age=SESSION_SECONDS, httponly=True,
+                            samesite="strict", path="/", secure=secure)
 
     guarded = [Depends(check_token)]
 
@@ -495,8 +491,9 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     # ----- web app login -----
 
     @app.get("/session")
-    def session_state(crm_session: str | None = Cookie(default=None, include_in_schema=False)):
-        return {"logged_in": _session_ok(crm_session)}
+    def session_state(crm_session: str | None = Cookie(default=None, include_in_schema=False),
+                      conn=Depends(get_conn)):
+        return {"logged_in": sessions.valid(conn, crm_session)}
 
     bad_codes: list[float] = []   # wrong pairing codes in the last 10 minutes
 
@@ -516,11 +513,24 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         elif not secrets.compare_digest((payload.token or "").strip(), token):
             raise HTTPException(status_code=401, detail="That isn't the token. Run crm api-token "
                                                         "in Terminal and paste what it prints.")
-        sid = secrets.token_urlsafe(32)
-        sessions[sid] = time.time() + SESSION_SECONDS
-        response.set_cookie(SESSION_COOKIE, sid, max_age=SESSION_SECONDS, httponly=True,
-                            samesite="strict", path="/", secure=getattr(request.state, "via_phone", False))
+        via_phone = getattr(request.state, "via_phone", False)
+        _set_cookie(response, sessions.create(conn, via_phone=via_phone), via_phone)
         return {"logged_in": True}
+
+    @app.get(sessions.LINK_PATH, include_in_schema=False)
+    def login_link(request: Request, code: str = "", next: str = "/app/",
+                   crm_session: str | None = Cookie(default=None, include_in_schema=False),
+                   conn=Depends(get_conn)):
+        """`crm open` / the menu bar: a one-time link that logs this Mac's browser in."""
+        page = next if next.startswith("/app") and "//" not in next and "\\" not in next else "/app/"
+        if getattr(request.state, "via_phone", False) or not sessions.use_link(conn, code):
+            if sessions.valid(conn, crm_session):
+                return RedirectResponse(page, status_code=303)    # already logged in: just open it
+            return RedirectResponse("/app/", status_code=303)     # the login page
+        response = RedirectResponse(page, status_code=303)
+        if not sessions.valid(conn, crm_session):
+            _set_cookie(response, sessions.create(conn), False)
+        return response
 
     @app.post("/session/pair-code", dependencies=guarded)
     def pair_code(conn=Depends(get_conn)):
@@ -532,12 +542,10 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         return {"code": code, "minutes": minutes, "url": access.url}
 
     @app.post("/session/others/logout", dependencies=guarded)
-    def logout_others(crm_session: str | None = Cookie(default=None, include_in_schema=False)):
+    def logout_others(crm_session: str | None = Cookie(default=None, include_in_schema=False),
+                      conn=Depends(get_conn)):
         """Log out every other browser and phone (this one stays in)."""
-        others = [sid for sid in sessions if sid != crm_session]
-        for sid in others:
-            sessions.pop(sid, None)
-        return {"logged_out": len(others)}
+        return {"logged_out": sessions.end_others(conn, crm_session)}
 
     @app.get("/phone", dependencies=guarded)
     def phone_status(conn=Depends(get_conn)):
@@ -545,12 +553,13 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         access = phone.load(conn)
         return {"enabled": access is not None, "host": access.host if access else None,
                 "url": access.url if access else None, "login": access.login if access else None,
-                "sessions": len(sessions)}
+                "sessions": sessions.count(conn)}
 
     @app.delete("/session")
     def logout(response: Response,
-               crm_session: str | None = Cookie(default=None, include_in_schema=False)):
-        sessions.pop(crm_session or "", None)
+               crm_session: str | None = Cookie(default=None, include_in_schema=False),
+               conn=Depends(get_conn)):
+        sessions.end(conn, crm_session)
         response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict")
         return {"logged_in": False}
 

@@ -58,6 +58,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M30 | Local time and international numbers | One message to someone abroad (or a test) |
 | M31 | The app on your phone (Tailscale) | No |
 | M32 | Spreading the day's messages | A few approved messages |
+| M33 | Staying logged in, `crm open` | No |
 
 ### M1. Setup and encryption
 
@@ -802,6 +803,23 @@ About 5 minutes now, plus a look the morning after. Merge the PR and `make resta
 | 32.5 | Tomorrow after 10:05: `grep -A1 -E "run-daily\|scheduled send" ~/.personal-crm/daily.log \| tail -12` | The daily run sent some (or none) and says "N later today (spread out…)"; then several "scheduled send" entries at different minutes before 10:05 | |
 | 32.6 | Messages app | The messages went out at different times within the hour | |
 | 32.7 | Set it back to Off if you prefer | Drafts no longer show a window; everything goes at the daily run | |
+
+### M33. Staying logged in, and `crm open`
+
+About 5 minutes. Sends nothing. `make restart` first; it upgrades the database (schema v22;
+a backup is made first). That restart logs you out one last time. Then `make menubar`, so
+the menu bar icon runs the new code.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 33.1 | `crm open` | The browser opens on Drafts, already logged in; Terminal says "Opened http://127.0.0.1:8765/app/ (logged in)" | |
+| 33.2 | `crm open settings` | Settings opens (no second login made: still logged in) | |
+| 33.3 | `make restart`, then reload the page | Still logged in | |
+| 33.4 | Phone: pair it again if the first restart logged it out, then `make restart` and reload on the phone | Still logged in | |
+| 33.5 | Log out (top right), then menu bar icon → Open web app | Opens logged in | |
+| 33.6 | `make down`, then `crm open` | "The web app isn't running: start it with make restart …"; nothing opens. `make up` after | |
+| 33.7 | Log out, look at the login page | Says to run `crm open` or use the menu bar, and that you stay logged in for 30 days | |
+| 33.8 | Settings → Phone → Log out all the others | The phone goes back to the login page; this browser stays in | |
 
 ## 3. When to run what
 

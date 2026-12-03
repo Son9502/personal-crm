@@ -261,8 +261,10 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
   `crm api-token` prints it). Requests from other websites (`Origin`) or via DNS rebinding
   (`Host`) are rejected.
 - **Web app login** swaps the token for a random session cookie that page scripts can't
-  read (HttpOnly), that other sites never send (SameSite=Strict), and that lives only in
-  the `crm serve` process. The app's pages may only load their own files and talk only to
+  read (HttpOnly) and that other sites never send (SameSite=Strict). It lasts 30 days and
+  survives restarts; the database keeps only its hash. `crm open` and the menu bar log in
+  with a one-time link (works once, for a minute, only on this Mac, never through
+  Tailscale); the token never goes in a URL. `crm phone off` logs every phone out. The app's pages may only load their own files and talk only to
   this server (Content-Security-Policy), and can't be framed by another site.
 - **LLM is opt-in and local** (Ollama). Only first name, occasion and notes are sent, and
   only to Ollama on this Mac: an Ollama cloud model (`…-cloud`) or a `CRM_OLLAMA_URL` on
@@ -335,8 +337,9 @@ How it behaves:
   never touches the database, the Keychain or the daily job.
 - **The log:** it starts fresh on every `make up`.
 
-Open http://127.0.0.1:8765/app/, paste `crm api-token` once, and you stay logged in for 7
-days or until `crm serve` restarts. So far it has:
+Run `crm open` (or click the menu bar icon) and the app opens already logged in. You can
+also open http://127.0.0.1:8765/app/ and paste `crm api-token`. Either way you stay logged
+in for 30 days, through restarts. So far it has:
 
 - **Drafts:** tabs for To review, Approved, Needs attention (failed / unknown), Sent and
   Skipped. Each draft can be approved, edited, redrafted, rerolled (pool), switched to
