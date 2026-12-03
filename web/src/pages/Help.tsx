@@ -111,7 +111,8 @@ export default function Help() {
             usual rhythm, slipping, who starts. Also by tag. A call counts as being in touch, like a message.</dd>
           <dt><Link to="/settings">Settings</Link></dt>
           <dd>Theme (light, dark or follow the Mac), accent colour, font, text size, date and time format, the first day of the week,
-            results per page, when the daily run happens, and downloading your contacts as a .vcf file.</dd>
+            results per page, when the daily run happens, downloading your contacts as a .vcf file, and pairing your
+            phone.</dd>
         </dl>
       </section>
 
@@ -132,6 +133,16 @@ export default function Help() {
           "crm: …" text back. A draft is only approved if a digest from the last week showed it to you
           and its text hasn't changed since; otherwise approve it here. <Cmd>crm replies --list</Cmd> shows
           what was done.</p>
+      </section>
+
+      <section id="phone" className="card stack">
+        <h2>On your phone</h2>
+        <p>Over <strong>Tailscale</strong>, a private network of only your own devices (never the open internet).
+          Install it on the Mac and phone with the same account; in its admin console turn on MagicDNS and HTTPS
+          certificates; run <code>crm phone on</code>; then on the phone open the address it prints and enter a
+          pairing code from <Link to="/settings">Settings</Link> → Phone. Only your Tailscale login gets in, and the
+          Mac still does the sending. After the app restarts on the Mac, pair again. <code>crm phone off</code>
+          stops it.</p>
       </section>
 
       <section id="menubar" className="card stack">
