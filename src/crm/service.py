@@ -8,7 +8,7 @@ from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
-from . import holidays, messages, occasions, sender, tags
+from . import family, holidays, messages, occasions, sender, tags
 from .config import Settings
 from .errors import UserError
 
@@ -93,6 +93,7 @@ def plan_drafts(conn, settings: Settings, today: date, rng=random) -> list[int]:
     """Create a draft for every occasion inside its lead window. Idempotent.
     Which text each holiday draft gets: see messages.py."""
     tags.sync(conn)  # holidays given by tags reach contacts added since the last change
+    family.sync(conn)  # partners' shared anniversaries follow any change
     created: list[int] = []
     by_id = {h.id: h for h in holidays.load(conn)}
     rows = conn.execute(messages.OCCASION_SQL).fetchall()

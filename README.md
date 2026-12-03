@@ -158,6 +158,8 @@ crm remind list                                       # open reminders; crm remi
 crm tag edit close-friends --every 30d                # reach out to them at least monthly
 crm contact edit 4 --every 3w                         # their own interval (never / tags)
 crm contact duplicates                                # likely duplicates; crm contact merge 4 9
+crm family add 4 son --name Leo --birthday 2021-12-04   # family; crm family list 4
+crm gift add 4 "the new Le Guin book"                 # in the digest before their birthday
 crm due                                               # who's due, with their latest note
 crm calendar --days 30                                # what's coming up, day by day
 crm touched 4 --call                                  # a call counts as being in touch
@@ -182,8 +184,10 @@ if a digest in the last week showed it and its text hasn't changed since; edited
 need the app. Messages that aren't commands are ignored.
 
 `crm run-daily` does sync -> verify -> plan -> send -> digest. The digest lists new drafts,
-reminders due and who to reach out to; if `CRM_MY_HANDLE` is set, it's texted to you
-(notes included, so they travel through Messages to your own number). To run it every morning (at
+reminders due, who to reach out to, relatives' birthdays this week ("Sam Lee's son Leo
+turns 5 on Fri Dec 4") and gift ideas two weeks and one week before a birthday; if
+`CRM_MY_HANDLE` is set, it's texted to you (notes and gift ideas included, so they travel
+through Messages to your own number). To run it every morning (at
 9:05, or the time you choose in Settings or with `crm settings set daily_run_time 8:30`):
 
 ```bash

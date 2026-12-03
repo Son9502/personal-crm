@@ -136,6 +136,9 @@ export interface Occasion {
   template: string | null
   holiday_id: number | null
   source: 'direct' | 'tag'
+  /** An anniversary shared from a partner's (it follows theirs). */
+  shared_from: number | null
+  shared_from_contact?: { id: number; name: string } | null
 }
 
 export interface ContactDetail extends Omit<Contact, 'occasions' | 'recent_messages'> {
@@ -344,6 +347,8 @@ export interface CalendarEvent {
   done?: boolean
   overdue?: boolean
   due_now?: boolean          // reach_out: due today, not later
+  relation_id?: number       // birthday of a relative who isn't a contact
+  gift_ideas?: number        // birthday: ideas not given yet
 }
 
 export interface CalendarResponse {
@@ -351,4 +356,27 @@ export interface CalendarResponse {
   end: string
   today: string
   events: CalendarEvent[]
+}
+
+/** Someone's relative: another contact (other_id) or just a name. */
+export interface Relative {
+  id: number
+  contact_id: number
+  relation: 'partner' | 'child' | 'parent' | 'sibling' | 'other'
+  label: string | null
+  word: string
+  other_id: number | null
+  name: string
+  birthday: string | null
+  next_birthday: string | null
+  turns: number | null
+  share_anniversary: boolean | null
+}
+
+export interface GiftIdea {
+  id: number
+  contact_id: number
+  body: string
+  given_on: string | null
+  created_at: string
 }

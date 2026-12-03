@@ -87,7 +87,7 @@ function chipText(e: CalendarEvent): string {
 }
 
 function eventKey(e: CalendarEvent): string {
-  return [e.day, e.kind, e.occasion_id ?? e.holiday_id ?? e.outbox_id ?? e.reminder_id ?? e.contact_id].join(':')
+  return [e.day, e.kind, e.relation_id ? `r${e.relation_id}` : e.occasion_id ?? e.holiday_id ?? e.outbox_id ?? e.reminder_id ?? e.contact_id].join(':')
 }
 
 function isQuiet(e: CalendarEvent): boolean {
@@ -103,7 +103,12 @@ function Item({ e, today }: { e: CalendarEvent; today: string }) {
   switch (e.kind) {
     case 'birthday':
     case 'anniversary':
-      body = <>{person}’s {e.kind}{e.detail && <span className="muted"> ({e.detail})</span>}{draftOn}</>
+      body = e.relation_id
+        ? <><Link to={`/contacts/${e.contact_id}?tab=family`}>{e.name}</Link>’s birthday
+          {e.detail && <span className="muted"> ({e.detail})</span>}</>
+        : <>{person}’s {e.kind}{e.detail && <span className="muted"> ({e.detail})</span>}{draftOn}
+          {e.gift_ideas ? <> · <Link to={`/contacts/${e.contact_id}?tab=family`}>{e.gift_ideas} gift
+            idea{e.gift_ideas > 1 ? 's' : ''}</Link></> : null}</>
       break
     case 'occasion':
       body = <>{person}: {e.title}{e.detail && <span className="muted"> ({e.detail})</span>}{draftOn}</>

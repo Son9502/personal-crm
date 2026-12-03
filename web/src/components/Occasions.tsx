@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { del, get, patch, post } from '../api.ts'
 import { friendlyDay } from '../dates.ts'
 import type { Holiday, Occasion, OccasionKind } from '../types.ts'
@@ -45,7 +46,7 @@ function OccasionRow({ occasion: o, onChanged }: { occasion: Occasion; onChanged
   async function save(e: FormEvent) {
     e.preventDefault()
     const changes: Record<string, unknown> = {}
-    if (o.kind !== 'holiday' && date !== o.date) changes.date = date
+    if (o.kind !== 'holiday' && !o.shared_from && date !== o.date) changes.date = date
     if (o.kind === 'custom' && label !== o.label) changes.label = label
     if (Number(lead) !== o.lead_days) changes.lead_days = Number(lead)
     if (template !== (o.template ?? '')) changes.template = template
@@ -61,8 +62,10 @@ function OccasionRow({ occasion: o, onChanged }: { occasion: Occasion; onChanged
 
   async function remove() {
     const viaTag = o.source === 'tag'
+    const shared = o.shared_from_contact
     if (!window.confirm(`Remove ${o.label}?` + (viaTag
-      ? '\n\nThey get it through a tag, so this also stops the tag giving it back.' : ''))) return
+      ? '\n\nThey get it through a tag, so this also stops the tag giving it back.'
+      : shared ? `\n\nIt's shared from ${shared.name}; this stops sharing it (theirs stays).` : ''))) return
     const r = await run(() => del<{ skipped_messages: number }>(`/occasions/${o.id}`))
     if (r) onChanged(`Removed ${o.label}.`)
   }
@@ -72,7 +75,9 @@ function OccasionRow({ occasion: o, onChanged }: { occasion: Occasion; onChanged
       <div className="occasion-main">
         <div>
           <strong>{o.label}</strong>
-          <span className="muted small"> · {o.kind}{o.source === 'tag' && ' (via tag)'}</span>
+          <span className="muted small"> · {o.kind}{o.source === 'tag' && ' (via tag)'}
+            {o.shared_from_contact && <> (shared from <Link to={`/contacts/${o.shared_from_contact.id}`}>
+              {o.shared_from_contact.name}</Link>)</>}</span>
           <div className="muted small">
             {o.next ? `next ${friendlyDay(o.next)}` : 'no date listed for the coming years'}
             {o.date && ` · ${fmtDay(o.date)}`} · drafted {o.lead_days} day(s) ahead
@@ -89,7 +94,7 @@ function OccasionRow({ occasion: o, onChanged }: { occasion: Occasion; onChanged
       {editing && (
         <form className="stack edit-box" onSubmit={save}>
           <div className="filters">
-            {o.kind !== 'holiday' && (
+            {o.kind !== 'holiday' && !o.shared_from && (
               <div className="field">
                 <label htmlFor={`occ-date-${o.id}`}>Date (MM-DD or YYYY-MM-DD)</label>
                 <input id={`occ-date-${o.id}`} value={date} onChange={(e) => setDate(e.target.value)} />

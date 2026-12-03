@@ -33,6 +33,8 @@ from . import (
     chats,
     config,
     db,
+    family,
+    gifts,
     holidays,
     maccontacts,
     manage,
@@ -52,7 +54,7 @@ from .config import Settings
 from .errors import UserError
 
 HOST = "127.0.0.1"
-_NOT_FOUND = re.compile(r"^No (contact|holiday|tag|message|written message|occasion) [#']")
+_NOT_FOUND = re.compile(r"^No (contact|holiday|tag|message|written message|occasion|family link|gift idea) [#']")
 PORT = 8765
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"  # `npm run build` in web/
@@ -244,6 +246,35 @@ class ReminderEdit(BaseModel):
     done: bool | None = None
 
 
+class RelativeIn(BaseModel):
+    """relation: partner, child, parent, sibling, or a word like "wife", "son", "best
+    friend". Give other_id (another contact) or name (someone who isn't one), with an
+    optional birthday (YYYY-MM-DD or MM-DD)."""
+    relation: str
+    other_id: int | None = None
+    name: str | None = None
+    birthday: str | None = None
+
+
+class RelativeEdit(BaseModel):
+    """birthday "" clears it. share_anniversary: partners only."""
+    relation: str | None = None
+    name: str | None = None
+    birthday: str | None = None
+    share_anniversary: bool | None = None
+
+
+class GiftIn(BaseModel):
+    body: str
+
+
+class GiftEdit(BaseModel):
+    """given: true marks it given (on given_on, default today); false: not given."""
+    body: str | None = None
+    given: bool | None = None
+    given_on: date | None = None
+
+
 class KeepInTouch(BaseModel):
     """every_days: their own interval (0 = never remind me, null = go by their tags).
     snoozed_until: no reach-out reminder before this day (null = not snoozed)."""
@@ -321,6 +352,11 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
     occ = [_occasion_dict(o, by_holiday, today)
            for o in manage.list_occasions(conn, contact_id)]
     occ.sort(key=lambda o: (o["next"] or "9999", o["id"]))
+    for o in occ:
+        if o.get("shared_from"):
+            src = conn.execute("SELECT c.id, c.name FROM occasions x JOIN contacts c ON c.id = x.contact_id "
+                               "WHERE x.id = ?", (o["shared_from"],)).fetchone()
+            o["shared_from_contact"] = {"id": src["id"], "name": src["name"]} if src else None
     outbox = conn.execute(
         """SELECT x.id, x.send_on, x.status, x.source, x.body, x.note, x.occasion_id,
                   COALESCE(o.label, x.label) AS label
@@ -729,6 +765,57 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         today = today or date.today()
         return {"start": start.isoformat(), "end": end.isoformat(), "today": today.isoformat(),
                 "events": agenda.events(conn, start, end, today)}
+
+    # ----- family and gift ideas -----
+
+    @app.get("/contacts/{contact_id}/family", dependencies=guarded)
+    def family_list(contact_id: int, today: date | None = None, conn=Depends(get_conn)):
+        """Their partner, children, parents, siblings and others: contacts (linked both ways)
+        or names with a birthday. Each has next_birthday and turns when known."""
+        return family.list_for(conn, contact_id, today or date.today())
+
+    @app.post("/contacts/{contact_id}/family", dependencies=guarded, status_code=201)
+    def family_add(contact_id: int, payload: RelativeIn, today: date | None = None, conn=Depends(get_conn)):
+        rid = family.add(conn, contact_id, payload.relation, other_id=payload.other_id,
+                         name=payload.name, birthday=payload.birthday)
+        return next(r for r in family.list_for(conn, contact_id, today or date.today()) if r["id"] == rid)
+
+    @app.patch("/family/{relation_id}", dependencies=guarded)
+    def family_edit(relation_id: int, payload: RelativeEdit, today: date | None = None, conn=Depends(get_conn)):
+        if all(v is None for v in payload.model_dump().values()):
+            raise UserError("Nothing to change")
+        family.edit(conn, relation_id, relation_word=payload.relation, name=payload.name,
+                    birthday=payload.birthday, share_anniversary=payload.share_anniversary)
+        row = family.get(conn, relation_id)
+        return next(r for r in family.list_for(conn, row["contact_id"], today or date.today())
+                    if r["id"] == relation_id)
+
+    @app.delete("/family/{relation_id}", dependencies=guarded)
+    def family_remove(relation_id: int, conn=Depends(get_conn)):
+        family.remove(conn, relation_id)
+        return {"removed": relation_id}
+
+    @app.get("/contacts/{contact_id}/gifts", dependencies=guarded)
+    def gift_list(contact_id: int, today: date | None = None, conn=Depends(get_conn)):
+        """Gift ideas (not given yet first) and when their birthday is."""
+        upcoming = next((e for e in gifts.coming_up(conn, today or date.today()) if e["contact_id"] == contact_id),
+                        None)
+        return {"ideas": gifts.list_for(conn, contact_id),
+                "birthday_in_days": upcoming["days"] if upcoming else None}
+
+    @app.post("/contacts/{contact_id}/gifts", dependencies=guarded, status_code=201)
+    def gift_add(contact_id: int, payload: GiftIn, conn=Depends(get_conn)):
+        return dict(gifts.get(conn, gifts.add(conn, contact_id, payload.body)))
+
+    @app.patch("/gifts/{gift_id}", dependencies=guarded)
+    def gift_edit(gift_id: int, payload: GiftEdit, conn=Depends(get_conn)):
+        gifts.edit(conn, gift_id, text=payload.body, given=payload.given, given_on=payload.given_on)
+        return dict(gifts.get(conn, gift_id))
+
+    @app.delete("/gifts/{gift_id}", dependencies=guarded)
+    def gift_remove(gift_id: int, conn=Depends(get_conn)):
+        gifts.remove(conn, gift_id)
+        return {"removed": gift_id}
 
     @app.get("/reminders", dependencies=guarded)
     def reminders_list(contact_id: int | None = None, done: bool = False, due: bool = False,

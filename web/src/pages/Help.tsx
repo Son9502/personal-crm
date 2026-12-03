@@ -67,7 +67,8 @@ export default function Help() {
           you changed it; or when the Mac wakes): reads Messages and
           WhatsApp (times and counts only), checks the last week's sends were delivered, acts on your replies,
           makes new drafts, sends what's approved and due (at most 25 a run), then texts you a digest:
-          new drafts, reminders due, and who to reach out to.</p>
+          new drafts, reminders due, who to reach out to, family birthdays this week, and gift ideas two weeks
+          and one week before someone’s birthday.</p>
       </section>
 
       <section id="pages" className="card stack">
@@ -87,7 +88,10 @@ export default function Help() {
           <dt><Link to="/contacts">Contacts</Link></dt>
           <dd>Everyone, with search, tags and "most in touch". A contact's page has tabs: Overview
             (details, keep-in-touch, write a message), Notes, Activity (chart and conversation patterns),
-            Occasions, History. <Link to="/contacts/import">Import</Link> straight from the Contacts app
+            Occasions, Family &amp; gifts, History. <strong>Family &amp; gifts:</strong> link a partner, children,
+            parents or anyone else (another contact, or just a name and birthday for a child without a phone);
+            partners can share an anniversary so both get a message; gift ideas show in the digest before their
+            birthday, and stay once given so you don’t repeat one. <Link to="/contacts/import">Import</Link> straight from the Contacts app
             or a vCard file (only fills gaps; Who: everyone, only people you don’t have yet, or only people you
             already have, to just add their missing birthdays).{' '}
             <Link to="/contacts/duplicates">Find duplicates</Link> suggests people who look the same (name, nickname,

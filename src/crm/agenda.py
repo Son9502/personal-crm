@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from . import manage, occasions, reminders
+from . import family, gifts, manage, occasions, reminders
 from .errors import UserError
 
 MAX_DAYS = 100   # a month view shows 6 weeks; this leaves room
@@ -50,6 +50,14 @@ def _occasion_events(conn, start: date, end: date) -> list[dict]:
                         "occasion_id": r["id"],
                         "draft_on": (when - timedelta(days=r["lead_days"])).isoformat()})
     return out
+
+
+def _relative_events(conn, start: date, end: date) -> list[dict]:
+    """Birthdays of relatives who aren't contacts, under the contact they're linked to."""
+    return [{"day": e["day"].isoformat(), "kind": "birthday", "title": "Birthday",
+             "contact_id": e["contact_id"], "name": f"{e['contact_name']}’s {e['word']} {e['name']}",
+             "detail": f"turns {e['turns']}" if e["turns"] else None, "relation_id": e["relation_id"]}
+            for e in family.birthdays_between(conn, start, end)]
 
 
 def _holiday_events(conn, start: date, end: date) -> list[dict]:
@@ -112,10 +120,15 @@ def events(conn, start: date, end: date, today: date) -> list[dict]:
         raise UserError("The end is before the start")
     if (end - start).days + 1 > MAX_DAYS:
         raise UserError(f"Ask for at most {MAX_DAYS} days at a time")
-    found = (_occasion_events(conn, start, end) + _holiday_events(conn, start, end)
+    found = (_occasion_events(conn, start, end) + _relative_events(conn, start, end)
+             + _holiday_events(conn, start, end)
              + _message_events(conn, start, end) + _reminder_events(conn, start, end, today))
     if end >= today:
         found += _reach_out_events(conn, max(start, today), end, today)
+    ideas = gifts.open_counts(conn)
+    for e in found:
+        if e["kind"] == "birthday" and "occasion_id" in e and ideas.get(e["contact_id"]):
+            e["gift_ideas"] = ideas[e["contact_id"]]
     found.sort(key=lambda e: (e["day"], _ORDER[e["kind"]], (e.get("name") or e["title"]).lower()))
     return found
 
@@ -134,4 +147,6 @@ def describe(e: dict) -> str:
     if e["kind"] == "reach_out":
         return f"Reach out to {e['name']} (#{e['contact_id']}): {e['detail']}"
     extra = f", {e['detail']}" if e.get("detail") else ""
+    if e.get("gift_ideas"):
+        extra += f" ({e['gift_ideas']} gift idea{'s' if e['gift_ideas'] > 1 else ''})"
     return f"{who}{e['title']}{extra}"
