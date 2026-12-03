@@ -729,7 +729,7 @@ About 15 minutes, plus a look at the next morning's digest. Sends nothing to any
 | 28.6 | Calendar on that day | "…'s son Leo's birthday (turns N)", linking to the parent's Family tab | |
 | 28.7 | Gift ideas: add two for someone whose birthday is 8–14 days away, tick one as given | One left; "Show given (1)" shows the given one with today's date; a note says their birthday is in N days | |
 | 28.8 | `crm family list <id>` and `crm gift list` | The links with ids and birthdays; who has a birthday in the next two weeks with their ideas | |
-| 28.9 | Next morning's digest (text or `~/.personal-crm/daily.log`) | A "Family:" line for the relative's birthday ("turns N on …") and a "Gift ideas:" line for the person (the idea not given yet) | |
+| 28.9 | Next morning's digest: the text, or `tail -40 ~/.personal-crm/daily.log` | A "Family:" line for the relative's birthday ("turns N on …") and a "Gift ideas:" line for the person (the idea not given yet) | |
 | 28.10 | The morning after | The gift line doesn't repeat (it comes back once at a week before) | |
 | 28.11 | Remove the test links and ideas (Remove / Delete) | Gone from both pages; the shared anniversary copy is gone too | |
 
