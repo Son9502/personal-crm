@@ -31,6 +31,7 @@ from . import (
     names,
     notes,
     occasions,
+    onetap,
     patterns,
     phone,
     prefs,
@@ -52,7 +53,7 @@ _GROUPS = [
                           "stale", "sync-stats"]),
     ("Keeping in touch", ["due", "calendar", "note", "remind", "touched", "snooze"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
-                  "skip", "unskip", "send-due", "send-now"]),
+                  "skip", "unskip", "send-due", "send-now", "whatsapp"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
     ("Automation and API", ["run-daily", "replies", "serve", "open", "api-token", "menubar", "phone", "settings"]),
 ]
@@ -278,6 +279,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="remove one of their other numbers or emails")
     ce.add_argument("--service", choices=["imessage", "sms", "auto"],
                     help="sms for Android; auto = use what sync-stats detected")
+    ce.add_argument("--send-via", choices=["messages", "whatsapp"],
+                    help="whatsapp = one-tap send: their approved messages wait in crm whatsapp "
+                         "with a link that opens WhatsApp, instead of going through Messages")
     ce.add_argument("--wants-personal", action=argparse.BooleanOptionalAction, default=None,
                     help="flag their holiday drafts when no personal message is written")
     ce.add_argument("--first", metavar="NAME",
@@ -837,6 +841,17 @@ def build_parser() -> argparse.ArgumentParser:
              "like every send, and never sends a message twice.",
              ["crm send-now 12"])
     sn.add_argument("id", type=int, help="message id (from crm outbox)")
+    wa = top("whatsapp", "messages to send on WhatsApp yourself, one tap each (one-tap send)",
+             "For contacts set to send on WhatsApp (crm contact edit 4 --send-via whatsapp), "
+             "approved messages aren't sent by the daily run. From their day they're listed "
+             "here with a link that opens WhatsApp with the message filled in; press send, then "
+             "mark it sent. The digest lists them too (reply sent 4 to mark one).",
+             ["crm whatsapp", "crm whatsapp sent 12", "crm whatsapp undo 12"])
+    wa_sub = wa.add_subparsers(dest="wa_cmd")
+    wa_sent = _command(wa_sub, "sent", "you sent these on WhatsApp", examples=["crm whatsapp sent 12 13"])
+    wa_sent.add_argument("ids", type=int, nargs="+")
+    wa_undo = _command(wa_sub, "undo", "not sent after all: back to approved", examples=["crm whatsapp undo 12"])
+    wa_undo.add_argument("id", type=int)
     top("send-due", "send approved messages whose date is today (or yesterday)",
         "Messages more than a day late are marked failed instead of sent. At most "
         "CRM_MAX_SENDS (default 25) go out per run; the rest wait for the next run. "
@@ -1069,6 +1084,8 @@ def _dispatch(args, conn, settings, today) -> int:
                "failed": f"#{args.id}: failed: {service.get_message(conn, args.id)['error']}",
                }[outcome])
         return 0 if outcome in ("sent", "dry run") else 1
+    elif args.cmd == "whatsapp":
+        return _whatsapp(args, conn, today)
     elif args.cmd == "send-due":
         print(service.send_due(conn, settings, today).summary(settings.dry_run))
     elif args.cmd == "sync-stats":
@@ -1240,7 +1257,7 @@ def _contact(args, conn, settings, today) -> int:
         fields = dict(name=args.name, handle=args.handle, notes=args.notes,
                       service=args.service, timezone=args.timezone,
                       wants_personal=args.wants_personal, nickname=args.nickname,
-                      first_name=args.first, last_name=args.last)
+                      first_name=args.first, last_name=args.last, send_via=args.send_via)
         if any(v is not None for v in fields.values()) or others is not None or every is None:
             manage.edit_contact(conn, args.id, **fields, other_handles=others)
         if every is not None:
@@ -2160,6 +2177,28 @@ def _sync_stats(conn, settings, today) -> int:
     return code
 
 
+def _whatsapp(args, conn, today: date) -> int:
+    if args.wa_cmd == "sent":
+        for i in args.ids:
+            onetap.mark_sent(conn, i, today)
+            print(f"#{i}: marked sent on WhatsApp")
+        return 0
+    if args.wa_cmd == "undo":
+        onetap.undo(conn, args.id)
+        print(f"#{args.id}: back to approved (not sent)")
+        return 0
+    rows = onetap.due(conn, today)
+    if not rows:
+        print("Nothing to send on WhatsApp today.")
+        return 0
+    for r in rows:
+        late = f", {r['late_days']} day(s) late" if r["late_days"] else ""
+        print(f"#{r['id']} {r['name']} ({r['label'] or 'message'}{late}): {r['body']}")
+        print(f"   {r['web_link']}")
+    print("Open a link (or the app's Drafts → WhatsApp tab), press send, then: crm whatsapp sent <id>")
+    return 0
+
+
 def _browse(url: str) -> None:
     """Open a URL in the default browser (tests replace this)."""
     import webbrowser
@@ -2268,7 +2307,8 @@ def _run_daily(conn, settings, today) -> int:
         warnings.append(f"{report.deferred} message(s) over the send cap will go out next run.")
 
     texted = bool(settings.my_handle) and not settings.paused
-    keep_up = "\n\n".join(filter(None, [reminders.digest(conn, today, reply=texted),
+    keep_up = "\n\n".join(filter(None, [onetap.digest(conn, today, reply=texted),
+                                        reminders.digest(conn, today, reply=texted),
                                         family.digest(conn, today), gifts.digest(conn, today)]))
     done = ("From your replies: " + "; ".join(reply_results)) if reply_results else ""
     message = "\n".join(filter(None, [done, service.digest(conn, new_ids, reply=texted),

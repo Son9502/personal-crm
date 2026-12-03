@@ -28,7 +28,7 @@ def _is_integrity_error(exc: Exception) -> bool:
 def list_contacts(conn):
     return conn.execute(
         """SELECT c.id, c.name, c.nickname, c.kind, c.handle, c.notes, c.service, c.timezone,
-                  c.wants_personal, c.first_name, c.last_name,
+                  c.wants_personal, c.first_name, c.last_name, c.send_via,
                   s.service AS detected_service, COUNT(o.id) AS occasions,
                   MAX(COALESCE(a.last_sent_at, ''), COALESCE(a.last_received_at, ''),
                       COALESCE(k.last_call_at, '')) AS last_contact
@@ -174,12 +174,13 @@ def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str |
 
 def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
                  service=None, timezone=None, wants_personal=None, nickname=None,
-                 other_handles=None, first_name=None, last_name=None) -> None:
+                 other_handles=None, first_name=None, last_name=None, send_via=None) -> None:
     """Change fields in place. Changing the handle keeps the same contact (and history).
 
     Pass notes="" to clear the notes, nickname="" to clear the nickname, first_name="" /
     last_name="" to go back to splitting the full name, service="auto" to go back to the detected service,
     timezone="" to clear the time zone. other_handles replaces the extra numbers / emails.
+    send_via: "messages" or "whatsapp" (one-tap send, see onetap.py).
     Pending messages pick up a new handle or service automatically, since both are looked
     up at send time.
     """
@@ -213,6 +214,10 @@ def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
             updates[col] = _clean(value)
     if wants_personal is not None:
         updates["wants_personal"] = int(bool(wants_personal))
+    if send_via is not None or ("handle" in updates and contact["send_via"] == "whatsapp"):
+        from .onetap import check_via
+        updates["send_via"] = check_via(contact["kind"], updates.get("handle", contact["handle"]),
+                                        send_via if send_via is not None else contact["send_via"])
     if not updates and other_handles is None:
         raise UserError("Nothing to change")
     if updates:

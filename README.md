@@ -20,7 +20,8 @@ local UI/API ────┼──> core service ──> encrypted DB (SQLCipher
   from your own written messages, a pool, or a local LLM (optional). Nothing sends until
   you approve it, in the web app, the CLI, or by replying to the daily digest.
 - **Sends through Messages** each morning at your daily run time (or at each person's
-  local time, or spread over a window you choose).
+  local time, or spread over a window you choose). For people on WhatsApp: one tap opens
+  WhatsApp with the message filled in.
 - **Keeps you in touch:** who you haven't talked to in a while, notes, follow-up
   reminders, family and gift ideas, and how often you talk (Messages, WhatsApp and call
   counts; never message text).

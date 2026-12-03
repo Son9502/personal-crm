@@ -462,6 +462,7 @@ def verify_outbox(conn, settings: Settings, now: datetime | None = None) -> dict
                   c.kind, c.handle
            FROM outbox x JOIN contacts c ON c.id = x.contact_id
            WHERE COALESCE(x.attempted_at, x.sent_at) IS NOT NULL
+             AND x.sent_via IS NULL                -- not ones you sent on WhatsApp
              AND (x.status = 'unknown'
                   OR (x.status = 'sent' AND x.verified_at IS NULL
                       AND COALESCE(x.attempted_at, x.sent_at) >= ?))

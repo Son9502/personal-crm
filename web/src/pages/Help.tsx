@@ -10,6 +10,8 @@ const SECTIONS = [
   ['how', 'How it works'],
   ['pages', 'The pages'],
   ['reply', 'Approving by reply'],
+  ['whatsapp', 'Sending on WhatsApp'],
+  ['phone', 'On your phone'],
   ['menubar', 'The menu bar icon'],
   ['privacy', 'Privacy'],
   ['trouble', 'When something goes wrong'],
@@ -128,6 +130,7 @@ export default function Help() {
             <tr><td><Cmd>done 3</Cmd></td><td>mark reminder 3 done</td></tr>
             <tr><td><Cmd>snooze 4</Cmd></td><td>no reach-out reminder for contact #4 for a week (<Cmd>snooze 4 2w</Cmd>)</td></tr>
             <tr><td><Cmd>called 4</Cmd></td><td>log a call with contact #4 (<Cmd>saw 4</Cmd>: in person)</td></tr>
+            <tr><td><Cmd>sent 7</Cmd></td><td>you sent message #7 on WhatsApp (one-tap send)</td></tr>
           </tbody>
         </table>
         <p>It's checked every 15 minutes (or run <Cmd>crm replies</Cmd>), and you get a short
@@ -136,14 +139,27 @@ export default function Help() {
           what was done.</p>
       </section>
 
+      <section id="whatsapp" className="card stack">
+        <h2>Sending on WhatsApp</h2>
+        <p>WhatsApp can't be sent to automatically (not without breaking its rules), so it's one tap instead.
+          On a contact, Edit → Send with → <strong>WhatsApp (one tap)</strong>. Their approved messages aren't sent by
+          the daily run: on their day they wait in <Link to="/drafts?tab=whatsapp">Drafts → WhatsApp</Link> (and in
+          the digest, and the menu bar icon's count). <strong>Send on WhatsApp</strong> opens WhatsApp with the
+          message filled in, to them; press send there, then come back and say it sent. They wait until you do
+          (or skip them); a late one is never dropped.</p>
+        <p className="muted small">Needs a phone number with its country code, or one from your country. Best from
+          your phone (the app over Tailscale). Group chats can't: WhatsApp has no link for them. Marked sent by
+          mistake? Sent → <strong>Not sent after all</strong>, or <Cmd>crm whatsapp undo 7</Cmd>.</p>
+      </section>
+
       <section id="phone" className="card stack">
         <h2>On your phone</h2>
         <p>Over <strong>Tailscale</strong>, a private network of only your own devices (never the open internet).
           Install it on the Mac and phone with the same account; in its admin console turn on MagicDNS and HTTPS
           certificates; run <code>crm phone on</code>; then on the phone open the address it prints and enter a
           pairing code from <Link to="/settings">Settings</Link> → Phone. Only your Tailscale login gets in, and the
-          Mac still does the sending. After the app restarts on the Mac, pair again. <code>crm phone off</code>
-          stops it.</p>
+          Mac still does the sending. The phone stays logged in for 30 days. <code>crm phone off</code>
+          stops it and logs every phone out.</p>
       </section>
 
       <section id="menubar" className="card stack">

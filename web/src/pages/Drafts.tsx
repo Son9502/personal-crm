@@ -7,9 +7,11 @@ import type { OutboxItem, PlanResult, Status } from '../types.ts'
 import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
 
-const TABS: { key: string; label: string; statuses: Status[] }[] = [
+const TABS: { key: string; label: string; statuses: Status[]; match?: (i: OutboxItem) => boolean }[] = [
   { key: 'review', label: 'To review', statuses: ['draft'] },
   { key: 'approved', label: 'Approved', statuses: ['approved'] },
+  // One-tap send: approved WhatsApp messages whose day has come, for you to send.
+  { key: 'whatsapp', label: 'WhatsApp', statuses: ['approved'], match: (i) => Boolean(i.whatsapp?.due) },
   { key: 'attention', label: 'Needs attention', statuses: ['failed', 'unknown'] },
   { key: 'sent', label: 'Sent', statuses: ['sent'] },
   { key: 'skipped', label: 'Skipped', statuses: ['skipped'] },
@@ -35,9 +37,10 @@ export default function Drafts() {
       const all = await get<OutboxItem[]>('/outbox')
       setError(null)
       const next: Record<string, number> = {}
-      for (const t of TABS) next[t.key] = all.filter((i) => t.statuses.includes(i.status)).length
+      const inTab = (t: (typeof TABS)[number], i: OutboxItem) => t.statuses.includes(i.status) && (!t.match || t.match(i))
+      for (const t of TABS) next[t.key] = all.filter((i) => inTab(t, i)).length
       setCounts(next)
-      const shown = all.filter((i) => tab.statuses.includes(i.status))
+      const shown = all.filter((i) => inTab(tab, i))
       // Newest first for history, soonest first for what's still to send.
       if (tab.key === 'sent' || tab.key === 'skipped') shown.reverse()
       setItems(shown)
@@ -87,7 +90,7 @@ export default function Drafts() {
       {showBulk && <BulkPanel onDone={load} />}
 
       <div className="tabs" role="tablist">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t.key !== 'whatsapp' || counts.whatsapp || t.key === tab.key).map((t) => (
           <button key={t.key} role="tab" aria-selected={t.key === tab.key}
             className={t.key === tab.key ? 'tab active' : 'tab'} onClick={() => setTab(t)}>
             {t.label}{counts[t.key] ? <span className="count">{counts[t.key]}</span> : null}
@@ -100,7 +103,7 @@ export default function Drafts() {
       {items?.length === 0 && (
         <p className="muted empty">
           {tab.key === 'review' ? 'Nothing to review. New drafts appear here a few days before each occasion.'
-            : 'Nothing here.'}
+            : tab.key === 'whatsapp' ? 'Nothing to send on WhatsApp today.' : 'Nothing here.'}
         </p>
       )}
       <Pager paged={paged} noun="drafts" />

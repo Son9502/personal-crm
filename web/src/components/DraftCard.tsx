@@ -32,6 +32,7 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
   const [text, setText] = useState(item.body)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [opened, setOpened] = useState(false)   // tapped "Send on WhatsApp": ask whether it went
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true)
@@ -50,7 +51,9 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
   const path = `/outbox/${item.id}`
   const written = item.occasion_id === null && item.label !== null
   const due = daysFromToday(item.send_on)
-  const canSendNow = item.status === 'approved' && due <= 0 && due >= -1
+  const onWhatsApp = Boolean(item.whatsapp)
+  const canSendNow = item.status === 'approved' && due <= 0 && due >= -1 && !onWhatsApp
+  const tapToSend = item.status === 'approved' && item.whatsapp?.due
   const unsent = item.status === 'draft' || item.status === 'approved' || item.status === 'failed'
   const changedText = text.trim() !== item.body.trim()
   // Notes are written for the terminal. Here the tag dropdown does the switching.
@@ -81,6 +84,7 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
           {item.send_window && (
             <div>between {fmtClock(item.send_window.from)} and {fmtClock(item.send_window.until)}</div>
           )}
+          {onWhatsApp && <div>on WhatsApp: you send it (one tap)</div>}
         </div>
       </header>
 
@@ -105,7 +109,8 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
             </span>
           )}
         <span className={`badge st-${item.status}`}>{item.status}</span>
-        {item.sent_at && <span className="muted">sent {fmtDateTime(item.sent_at)}</span>}
+        {item.sent_at && <span className="muted">sent {fmtDateTime(item.sent_at)}
+          {item.sent_via === 'whatsapp' && ' on WhatsApp'}</span>}
       </div>
 
       {note && unsent && <p className="note">⚑ {note}</p>}
@@ -136,6 +141,26 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
             {item.status === 'failed' && (
               <button className="primary" disabled={busy}
                 onClick={() => run(() => post(`${path}/approve`))}>Retry</button>
+            )}
+            {tapToSend && !opened && item.whatsapp?.app_link && (
+              <a className="button-link primary-link" href={item.whatsapp.app_link}
+                onClick={() => setOpened(true)}>Send on WhatsApp</a>
+            )}
+            {tapToSend && opened && (
+              <>
+                <span className="small">Did it send?</span>
+                <button className="primary" disabled={busy}
+                  onClick={() => run(() => post(`${path}/whatsapp-sent`))}>Yes, mark sent</button>
+                <button disabled={busy} onClick={() => setOpened(false)}>No</button>
+              </>
+            )}
+            {tapToSend && !opened && (
+              <button disabled={busy} title="Already sent it on WhatsApp"
+                onClick={() => run(() => post(`${path}/whatsapp-sent`))}>Mark sent</button>
+            )}
+            {item.status === 'sent' && item.sent_via === 'whatsapp' && (
+              <button disabled={busy} title="Back to approved, to send it again"
+                onClick={() => run(() => post(`${path}/whatsapp-undo`))}>Not sent after all</button>
             )}
             {canSendNow && (
               <SendNowButton outboxId={item.id} name={item.name} body={item.body}
@@ -182,6 +207,11 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
           </>
         )}
       </div>
+      {tapToSend && !opened && item.whatsapp?.web_link && (
+        <p className="muted small">No WhatsApp app on this device? <a href={item.whatsapp.web_link}
+          target="_blank" rel="noreferrer" onClick={() => setOpened(true)}>Open in WhatsApp Web</a> (the message
+          goes to whatsapp.com in the address).</p>
+      )}
     </article>
   )
 }

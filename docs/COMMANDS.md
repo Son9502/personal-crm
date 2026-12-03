@@ -79,6 +79,11 @@ crm write 4 "Congrats on the new job!"            # draft for today; prints its 
 crm write 4 "Good luck tomorrow" --on 2026-12-03 --label Interview
 crm approve 12
 crm send-now 12              # send it now instead of at the next run
+
+# WhatsApp, one tap at a time (see the Guide)
+crm contact edit 4 --send-via whatsapp   # their approved messages wait for you to send
+crm whatsapp                 # what to send today, each with a link that opens WhatsApp
+crm whatsapp sent 12         # you sent it; crm whatsapp undo 12 if not
 crm send-test                # really texts you (CRM_MY_HANDLE) to check Messages works
 
 # when sending goes wrong

@@ -45,6 +45,7 @@ from . import (
     names,
     notes,
     occasions,
+    onetap,
     patterns,
     phone,
     prefs,
@@ -104,6 +105,7 @@ class ContactEdit(BaseModel):
     other_handles: list[str] | None = None
     first_name: str | None = None     # "" = the first word of the name again
     last_name: str | None = None      # "" = the last word of the name again
+    send_via: Literal["messages", "whatsapp"] | None = None   # whatsapp: one-tap send
 
 
 class OccasionIn(BaseModel):
@@ -375,6 +377,7 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
     every = reminders.intervals(conn).get(contact_id)
     due_row = next((r for r in reminders.due(conn, today, everyone=True) if r["id"] == contact_id), None)
     return {**dict(row), "tags": tags.tags_by_contact(conn).get(contact_id, []),
+            "whatsapp_ok": row["kind"] == "person" and onetap.number(row["handle"]) is not None,
             "first": names.first(row), "last": names.last(row),
             "keep_in_touch": {
                 "own_every_days": keep["every_days"],
@@ -567,13 +570,22 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     def outbox(status: str | None = None, conn=Depends(get_conn)):
         at, minutes = service.run_time(conn), service.spread(conn)
         window = service.send_window(at, minutes)
-        return [{**dict(r), "note": service.show_note(r["note"], r["id"]) if r["note"] else None,
+        pending = ("draft", "approved", "failed")
+
+        def by_messages(r) -> bool:
+            return r["status"] in pending and r["send_via"] != "whatsapp"
+        return [{**{k: r[k] for k in r.keys() if k != "handle"},
+                 "note": service.show_note(r["note"], r["id"]) if r["note"] else None,
                  # someone with a time zone: when it goes out there, and here
                  "local_send": service.local_send(r["send_on"], r["timezone"], at, minutes)
-                 if r["status"] in ("draft", "approved", "failed") else None,
+                 if by_messages(r) else None,
                  # sends spread out: the window here (people without a time zone)
-                 "send_window": window if r["status"] in ("draft", "approved", "failed")
-                 and not r["timezone"] else None,
+                 "send_window": window if by_messages(r) and not r["timezone"] else None,
+                 # one-tap send: links that open WhatsApp with the message filled in
+                 "whatsapp": {"app_link": onetap.app_link(r["handle"], r["body"]),
+                              "web_link": onetap.web_link(r["handle"], r["body"]),
+                              "due": r["send_on"] <= date.today().isoformat()}
+                 if r["send_via"] == "whatsapp" and r["status"] in ("draft", "approved") else None,
                  "tag_choices": messages.tag_options(conn, r["id"])
                  if r["source"] == "tag" and r["status"] in ("draft", "approved", "failed")
                  else []}
@@ -605,6 +617,23 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         outcome = service.send_now(conn, settings, outbox_id, date.today())
         row = service.get_message(conn, outbox_id)
         return {"outcome": outcome, "status": row["status"], "error": row["error"]}
+
+    @app.get("/whatsapp", dependencies=guarded)
+    def whatsapp_due(conn=Depends(get_conn)):
+        """Approved messages to send on WhatsApp yourself (one-tap send), due today or late."""
+        return onetap.due(conn, date.today())
+
+    @app.post("/outbox/{outbox_id}/whatsapp-sent", dependencies=guarded)
+    def whatsapp_sent(outbox_id: int, conn=Depends(get_conn)):
+        """You sent it on WhatsApp."""
+        onetap.mark_sent(conn, outbox_id, date.today())
+        return {"ok": True}
+
+    @app.post("/outbox/{outbox_id}/whatsapp-undo", dependencies=guarded)
+    def whatsapp_undo(outbox_id: int, conn=Depends(get_conn)):
+        """Not sent after all: back to approved."""
+        onetap.undo(conn, outbox_id)
+        return {"ok": True}
 
     @app.post("/outbox/{outbox_id}/unskip", dependencies=guarded)
     def unskip(outbox_id: int, conn=Depends(get_conn)):

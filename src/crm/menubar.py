@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
-from . import reminders
+from . import onetap, reminders
 from .config import Settings
 
 HOST, PORT = "127.0.0.1", 8765
@@ -29,6 +29,7 @@ class Status:
     failed: int = 0
     reminders_due: int = 0
     reach_out: int = 0
+    whatsapp: int = 0        # to send on WhatsApp yourself (one-tap send)
     paused: bool = False
     dry_run: bool = False
     last_run: datetime | None = None
@@ -51,6 +52,7 @@ def read_status(conn, settings: Settings, today: date) -> Status:
         failed=counts.get("failed", 0),
         reminders_due=len(reminders.list_reminders(conn, today, due_only=True)),
         reach_out=len(reminders.due(conn, today)),
+        whatsapp=onetap.count_due(conn, today),
         paused=settings.paused,
         dry_run=settings.dry_run,
         last_run=last_daily_run(settings.home),
@@ -103,6 +105,8 @@ def items(s: Status, now: datetime) -> list[Item | None]:
     out: list[Item | None] = [
         Item(_plural(s.drafts, "draft") + " waiting" if s.drafts else "No drafts waiting", "/drafts"),
     ]
+    if s.whatsapp:
+        out.append(Item(_plural(s.whatsapp, "message") + " to send on WhatsApp", "/drafts?tab=whatsapp"))
     if s.to_check:
         out.append(Item(_plural(s.to_check, "send") + " to check in Messages", "/drafts?tab=attention"))
     if s.failed:

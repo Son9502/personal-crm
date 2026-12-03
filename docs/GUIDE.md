@@ -45,6 +45,7 @@ it from your phone, one command per line:
 | `done 3` | mark reminder 3 done |
 | `snooze 4` / `snooze 4 2w` | no reach-out reminder for #4 for a week / two weeks |
 | `called 4` / `saw 4` | log a call / a catch-up in person |
+| `sent 7` | you sent message #7 on WhatsApp (one-tap send) |
 
 Within 15 minutes you get a `crm: ...` text saying what was done (`crm replies` applies
 them right away; `crm replies --list` shows what replies did). A draft is only approved
@@ -131,6 +132,26 @@ in for 30 days, through restarts. So far it has:
 
 Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
 http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.
+
+### Sending on WhatsApp (one tap)
+
+WhatsApp has no way for another app to send for you (and automating it breaks its terms),
+so for people you talk to there, sending is one tap:
+
+1. On the contact: Edit → Send with → **WhatsApp (one tap)**, or
+   `crm contact edit 4 --send-via whatsapp`. Their main handle must be a phone number.
+2. Drafts are made and approved as usual. The daily run doesn't send them: from their day,
+   approved ones wait in **Drafts → WhatsApp**, in the digest ("To send on WhatsApp", with a
+   wa.me link per message), in the menu bar count, and in `crm whatsapp`.
+3. **Send on WhatsApp** opens WhatsApp with the message filled in, to them. Press send, then
+   come back and answer "Did it send?" (or **Mark sent**, `crm whatsapp sent 7`, or reply
+   `sent 7` to the digest).
+
+They wait until you send or skip them: a late one is never marked failed. Spreading and
+local time don't apply. Marked sent by mistake: Sent → **Not sent after all**, or
+`crm whatsapp undo 7`. Nothing goes anywhere until you open a link: the app link opens
+WhatsApp directly; "Open in WhatsApp Web" (for a computer without the app) puts the message
+in a whatsapp.com address.
 
 ### On your phone
 
