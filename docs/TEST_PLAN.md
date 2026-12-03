@@ -61,6 +61,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M33 | Staying logged in, `crm open` | No |
 | M34 | WhatsApp one-tap send | One WhatsApp message (to yourself or someone who expects it) |
 | M35 | Import start, clean up, start over | No (35.8–35.10 on a copy only) |
+| M36 | `make restart` does it all | No |
 
 ### M1. Setup and encryption
 
@@ -862,7 +863,17 @@ data). If you do them, `crm export` first as well.
 | 35.9 | Optional, real data: the same, typing DELETE | "Deleted N contact(s). The copy from before is …"; that file exists in `~/.personal-crm` (`ls -la ~/.personal-crm`, owner-only) | |
 | 35.10 | Optional: undo 35.9 (`make down`, `cp` the copy back to `crm.db`, `make up`) | Everyone is back | |
 
-## 3. When to run what
+### M36. `make restart` does it all
+
+About 3 minutes. Merge the PR, but **don't pull**: `make restart` should do it.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 36.1 | `make restart` | "Pulled N new commit(s) from GitHub.", then the usual 1/3–3/3, "Menu bar icon: restarted with the new code.", "Daily job: uses this folder's code…", and "Now running: <the merge>" | |
+| 36.2 | `make restart` again | "Up to date with GitHub." | |
+| 36.3 | `make status` | Running, "Folder: <the merge>", "Menu bar icon: running (up a few seconds)", the daily job line | |
+| 36.4 | `SKIP_PULL=1 make restart` | "Not checking GitHub (SKIP_PULL=1)." and the rest as usual | |
+
 
 | Situation | Automated | Manual |
 |---|---|---|

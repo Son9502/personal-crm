@@ -4,8 +4,9 @@
 help:
 	@echo "make up           sync from Messages, build the web app, start crm serve in the background"
 	@echo "make down         stop crm serve"
-	@echo "make restart      down, then up (after pulling changes)"
-	@echo "make status       is it running, and where"
+	@echo "make restart      pull from GitHub, then down, up and restart the menu bar icon"
+	@echo "                  (SKIP_PULL=1 make restart: without pulling)"
+	@echo "make status       is it running, which version, the menu bar icon and the daily job"
 	@echo "make logs         the last lines of its log"
 	@echo "make menubar      show the menu bar icon now and at every login"
 	@echo "make menubar-off  remove the menu bar icon"
