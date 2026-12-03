@@ -178,7 +178,7 @@ export default function Help() {
             somewhere safe.</li>
           <li><strong>The optional local model</strong> (Ollama) only rewords default drafts, only on this
             Mac, and only sees a first name, the occasion and your notes.</li>
-          <li><strong>Losing the Keychain key means losing the database.</strong> Back it up (README → Backups).</li>
+          <li><strong>Losing the Keychain key means losing the database.</strong> Back it up (docs/GUIDE.md → Backups and key loss).</li>
         </ul>
       </section>
 

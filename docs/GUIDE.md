@@ -1,0 +1,241 @@
+# Guide
+
+[README](../README.md) · [Commands](COMMANDS.md) · [Guide](GUIDE.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
+
+How the app runs day to day: the daily run and replying to its digest, the web app, the menu
+bar icon, the local API, and backups.
+
+## The daily run
+
+`crm run-daily` does sync -> verify -> plan -> send -> digest. The digest lists new drafts,
+reminders due, who to reach out to, relatives' birthdays this week ("Sam Lee's son Leo
+turns 5 on Fri Dec 4") and gift ideas two weeks and one week before a birthday; if
+`CRM_MY_HANDLE` is set, it's texted to you (notes and gift ideas included, so they travel
+through Messages to your own number). To run it every morning (at
+9:05, or the time you choose in Settings or with `crm settings set daily_run_time 8:30`):
+
+```bash
+ops/install-daily.sh                 # fills in your paths and loads the launchd jobs
+ops/install-daily.sh --uninstall     # stops and removes them
+```
+
+The job runs with **its own copy of Python** in `~/.personal-crm/runtime`. Give that
+copy **Full Disk Access** (the script prints its path; the job runs Python directly, not
+through Terminal, so Terminal's access doesn't count). Because macOS grants the
+permission per program file, no other Python script on this Mac gets it. Rerun the script
+after a dependency changes. Each run is logged with a dated header in
+`~/.personal-crm/daily.log`, which is owner-only and keeps the last 30 runs (it holds names
+and message text). The job checks every 5 minutes and runs once a day at or after your
+daily run time (`crm run-daily --if-due`), so changing the time needs no reinstall; if
+you installed the job before that setting existed, run `ops/install-daily.sh` once. A Mac
+asleep at that time runs the job when it wakes;
+one that's shut down skips that day (and messages more than a day late aren't sent).
+While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go live.
+
+### Replying to the digest
+
+When the digest is texted to you (`CRM_MY_HANDLE`), reply to
+it from your phone, one command per line:
+
+| Reply | Does |
+|---|---|
+| `y 4 5` (or `yes`, `ok`) | approve drafts #4 and #5 |
+| `y all` | approve every draft the latest digest listed |
+| `skip 6` (or `n`) | skip draft #6 |
+| `done 3` | mark reminder 3 done |
+| `snooze 4` / `snooze 4 2w` | no reach-out reminder for #4 for a week / two weeks |
+| `called 4` / `saw 4` | log a call / a catch-up in person |
+
+Within 15 minutes you get a `crm: ...` text saying what was done (`crm replies` applies
+them right away; `crm replies --list` shows what replies did). A draft is only approved
+if a digest in the last week showed it and its text hasn't changed since; edited drafts
+need the app. Messages that aren't commands are ignored.
+
+## Web app
+
+A browser screen for the drafts, served by `crm serve` at **http://127.0.0.1:8765/app/**.
+React + TypeScript, built with Vite into `web/dist/` (not committed). Build it once, and
+again after pulling changes to `web/`:
+
+```bash
+cd web
+npm install        # first time, or when package.json changes
+npm run build
+cd ..
+crm serve          # restart it if it was already running
+```
+
+Or let `make` run those steps and keep the server in the background, from the repo folder:
+
+```bash
+make up        # sync from Messages, build the web app, start crm serve in the background
+make down      # stop it
+make restart   # down, then up: after pulling changes
+make status    # is it running, and where
+make logs      # the last lines of its log (~/.personal-crm/serve.log, owner-only)
+```
+
+How it behaves:
+- **Messages sync:** `make up` skips it with a note if the terminal has no Full Disk Access.
+  The web app still starts, with the counts from the last sync.
+- **Already running:** `make up` says so instead of starting a second copy. If another
+  program holds port 8765, it refuses to start.
+- **What `make down` stops:** only `crm serve`, including one you started by hand. It
+  never touches the database, the Keychain or the daily job.
+- **The log:** it starts fresh on every `make up`.
+
+Run `crm open` (or click the menu bar icon) and the app opens already logged in. You can
+also open http://127.0.0.1:8765/app/ and paste `crm api-token`. Either way you stay logged
+in for 30 days, through restarts. So far it has:
+
+- **Drafts:** tabs for To review, Approved, Needs attention (failed / unknown), Sent and
+  Skipped. Each draft can be approved, edited, redrafted, rerolled (pool), switched to
+  another tag's message, skipped or unskipped; an unknown send can be marked sent or not.
+  Approved messages due today have **Send now**.
+- **Bulk approve / skip** by holiday, tag and source, always with a preview first.
+- **Check for new drafts** (the same as `crm plan`).
+- **Contacts:** search, filter by tag, sort by last in touch or most in touch over the last
+  7 or 30 days or 3, 6 or 12 months, add a contact. Adding a
+  group chat lists your Messages group chats (searchable by name, member or number);
+  pick one and its id and name are filled in.
+- **A contact's page:** edit their details and tags, add, edit and remove occasions, see
+  what's waiting to send and their history, and **Write a message**: save it as a draft,
+  approve it for a later date, or send it now. Every send shows the exact text and asks
+  first, and the top bar says when sending is paused or in dry run.
+  Their personal holiday messages are listed and written there too.
+- **Holidays:** every holiday with its next date; add one (same date every year, a weekday
+  rule, or a date per year); on its page, edit the name, greeting, days ahead and date
+  rule, add or remove listed dates, give it to tags, exclude or include people, see who
+  gets it, and write its messages (personal, tag, pool) or import a pool.
+- **Tags:** create one with its first members, add and remove people, rename, delete, see
+  the holidays it gives, and write its holiday messages.
+- **Editing a written message** lists the unsent drafts that still use the old wording,
+  with a **Redraft them** button (the terminal prints the matching `crm redraft` ids).
+- **Report:** everyone (or one tag) over the last 3 to 24 months, longest silence first
+  (or most / fewest messages, or name):
+  messages sent and received, months in touch, a monthly trend, each person's usual
+  rhythm, last in touch with a **slipping** marker; summary figures; a per-tag view with
+  the median gap and who's slipping. Each contact's page says their rhythm ("usually every
+  9 days; it's been 30 days") above a 12-month activity chart (with a table view).
+- **Conversation patterns** on each contact's page: who starts conversations, typical
+  reply time each way, messages by hour and weekday, kinds of messages (photos, links,
+  reactions, ...), sent vs received, a plain summary, and **Describe with Ollama** when a
+  local model is set up. Report has a **You start** column.
+- **Import contacts:** Contacts → Import from Contacts (.vcf): choose an exported vCard
+  file, narrow it (name, birthday, messaged recently), untick anyone, add tags, import.
+- **Settings** (top bar): theme, accent colour, font, text size, date and time format,
+  results per page, when the daily run happens, and downloading your contacts as a .vcf.
+- **Help** (top bar): how a message goes from draft to sent, each page, approving by
+  reply, the menu bar icon, privacy, what to do when something goes wrong, and the
+  commands used most.
+
+Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
+http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.
+
+### On your phone
+
+Over [Tailscale](https://tailscale.com/download), a private network of only your own
+devices; the app is never on the open internet, and the Mac still does all the sending.
+
+1. Install Tailscale on the Mac and your phone, signed in to the same account.
+2. In the Tailscale admin console → DNS: turn on **MagicDNS** and **HTTPS certificates**.
+3. `crm phone on`. It prints the address: `https://<your-mac>.<tailnet>.ts.net/app/`.
+4. On the phone (Tailscale connected), open that address in Safari. On the Mac, make a
+   pairing code (Settings → Phone, or `crm phone pair`) and type it on the phone. It works
+   once, for 10 minutes; the phone then stays logged in for 30 days.
+
+`crm phone status` shows the address again; `crm phone off` stops it and logs every phone
+out. Settings → Phone → **Log out all the others** ends every login but the one you're using.
+
+### Menu bar icon
+
+```bash
+make menubar       # show it now and at every login (installs rumps the first time)
+make menubar-off   # remove it
+```
+
+A ✉ in the menu bar with the number of drafts waiting next to it (`✉ 3`). A `!` means a
+send failed or needs checking in Messages; ⏸ means sending is paused. Its menu lists, with
+counts only (never names, since the menu bar is on screen for anyone to see):
+
+- drafts waiting, sends to check and failed sends (each opens Drafts on the right tab)
+- reminders due and people to reach out to (open Reach out)
+- paused or dry run, and when the daily job last ran (flagged as late after 26 hours)
+- Open web app, Start / Stop web app (`make up` without rebuilding, and `make down`), Refresh, Quit
+
+Clicking an item when the web app isn't running starts it first, from the last build (run
+`make restart` after pulling changes to rebuild). The counts refresh every 15 seconds and
+whenever you open the menu. Quit keeps it closed until the next login or `make menubar`. It reads `.env` when it
+starts, so run `make menubar` again after changing it.
+
+How it runs: `crm menubar`, as a launchd login item (`com.personal-crm.menubar`) using the
+project's own Python. It never reads Messages, so it isn't given Full Disk Access, and it
+never sends anything. Errors, including why the web app didn't start, go to
+`~/.personal-crm/menubar.log` (owner-only).
+
+## Local API
+
+`crm serve` runs it at http://127.0.0.1:8765 (interactive docs at `/docs`). Every request
+needs the `X-CRM-Token` header (`crm api-token`). It does what the CLI does, with the same
+rules and error messages; errors come back as `{"detail": "..."}` with 400, or 404 for
+an unknown id or name.
+
+| Area | Endpoints |
+|---|---|
+| Outbox | `GET /outbox` (with `tag_choices` and notes), `PATCH /outbox/{id}`, `POST /outbox/{id}/approve` · `skip` · `unskip` · `redraft` · `reroll` · `choose` · `resolve` · `send` (approved and due: sends now), `POST /outbox/bulk` (`preview: true` lists without changing), `GET /status` (paused, dry run) |
+| Web login | `GET` / `POST` / `DELETE /session` (the web app's cookie; scripts use the header) |
+| Contacts | `GET /contacts` (with tags), `GET /contacts/stale`, `GET /contacts/{id}` (tags, occasions with next dates, last contact, recent messages), `POST /contacts` (can take `tags`, `nickname`, `wants_personal`), `PATCH /contacts/{id}` (`tags` replaces the list), `DELETE /contacts/{id}?confirm=true` |
+| Occasions | `GET /occasions` (`?contact_id=`), `GET` / `PATCH` / `DELETE /occasions/{id}`, `POST /contacts/{id}/occasions` (`{"kind": "holiday", "holiday": "Christmas"}` or `{"kind": "birthday", "date": "MM-DD"}`) |
+| One-off messages | `POST /contacts/{id}/messages` (`{"body": "...", "send_on": "YYYY-MM-DD", "label": "..."}`; a draft) |
+| Planning | `POST /plan` (optional `{"today": "YYYY-MM-DD"}`): the new drafts and holiday warnings |
+| Holidays | `GET /holidays`, `GET /holidays/{name or id}`, `POST /holidays`, `PATCH` / `DELETE /holidays/{name or id}`, `POST /holidays/{h}/tags`, `DELETE /holidays/{h}/tags/{tag}`, `POST /holidays/{h}/exclusions`, `DELETE /holidays/{h}/exclusions/{contact id}` |
+| Tags | `GET /tags`, `GET` / `POST /tags/{tag}/contacts`, `DELETE /tags/{tag}/contacts/{contact id}`, `PATCH` / `DELETE /tags/{tag}` |
+| Messages | `GET /messages`, `POST /messages`, `POST /messages/import`, `PATCH` / `DELETE /messages/{id}`; changes return `stale_drafts` to redraft |
+
+## Backups and key loss
+
+**Losing the key means losing the database.** `crm.db` (and every `crm.db.backup-v<N>`)
+is encrypted with a random key that exists in one place: your Mac's login keychain,
+item `personal-crm` / `db-key`. It is **not** synced to iCloud. There is no recovery
+without it: no password reset, no back door. A new Mac, a wiped Mac, or a deleted
+Keychain item all mean the database can't be opened.
+
+Do both of these, once now and again after big changes:
+
+1. **Save the key in your password manager.** One command at a time:
+   - Copy it to the clipboard (macOS asks you to allow access):
+     `security find-generic-password -s personal-crm -a db-key -w | pbcopy`
+   - Paste it into a new password-manager entry and save it (64 characters, 0-9 and a-f).
+   - Clear the clipboard: `pbcopy < /dev/null`
+2. **Keep a readable export** with `crm export`: plain CSV files that need no key (see
+   below). They're unencrypted, so store them like any private document.
+
+**Restoring on a new Mac:** copy `~/.personal-crm/crm.db` over (Time Machine, or by
+hand), set up the project, put the key back in the Keychain, then run `crm init`:
+Run these one at a time. The first asks for a "password": paste the key from your
+password manager.
+```bash
+security add-generic-password -s personal-crm -a db-key -U -w
+crm init
+```
+Do this before any other `crm` command. Otherwise `crm` makes a new key, and the
+database fails with "file is not a database". If that happens, run the same
+`security add-generic-password ... -U -w` with the old key; `-U` replaces the new one.
+
+**If the key is gone for good:** start a fresh database (move the old `crm.db` aside),
+then `crm import <export>/contacts.csv` to bring back contacts, nicknames, birthdays,
+anniversaries, directly given holidays and tags. The other export files (holidays,
+messages, occasions, outbox) are for reference: re-create those by hand, or ask for an
+import of them to be built.
+
+### What `crm export` writes
+
+`crm export` (default folder `~/.personal-crm/exports/<date-time>/`, owner-only) writes:
+
+| File | Contents |
+|---|---|
+| `contacts.csv` | Same columns as `crm import`, so it can be imported again, plus service, time zone and the wants-personal flag |
+| `occasions.csv` | Every occasion: date, lead days, template, and whether it came from a tag |
+| `holidays.csv` | Each holiday's rule, listed dates, greeting, lead days, tags and exclusions |
+| `messages.csv` | Written personal, tag and pool messages |
+| `outbox.csv` | Every draft and sent message, with status and errors |

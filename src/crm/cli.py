@@ -108,7 +108,7 @@ def build_parser() -> argparse.ArgumentParser:
     imp = top("import", "add or update contacts from a CSV file",
               "Columns: name,nickname,kind,handle,birthday,anniversary,holidays,tags,notes "
               "(nickname, tags and holidays optional). Rows are matched "
-              "on handle, so re-importing updates names, notes and dates. See README > CSV "
+              "on handle, so re-importing updates names, notes and dates. See docs/COMMANDS.md > CSV "
               "format and contacts.example.csv.",
               ["crm import data/contacts.csv"])
     imp.add_argument("csv", type=Path, help="path to the CSV file")

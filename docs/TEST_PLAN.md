@@ -203,7 +203,7 @@ out of your real database.
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 7.1 | Save the key in your password manager (README > Backups and key loss, step 1) | A password-manager entry holding a 64-character hex key | |
+| 7.1 | Save the key in your password manager (docs/GUIDE.md > Backups and key loss, step 1) | A password-manager entry holding a 64-character hex key | |
 | 7.2 | `sqlite3 ~/.personal-crm/crm.db .tables` (plain SQLite, no key) | `Error: file is not a database`: unreadable without the key | |
 | 7.3 | `crm export` | `Exported to ~/.personal-crm/exports/<date-time>:` with five files and row counts, then the NOT encrypted warning | |
 | 7.4 | `ls -la ~/.personal-crm/exports/<date-time>` | Folder `drwx------`, files `-rw-------` | |
