@@ -77,12 +77,13 @@ def rhythms(conn, today: date, lookback: int = RHYTHM_DAYS) -> dict[int, dict]:
     - silence: days since the last of them
     - slipping: it's been at least twice the usual gap, and at least a week
     - overdue_by: days past the usual gap, when slipping
-    Counts only (Messages and WhatsApp days together); no scores."""
+    Counts only: days with a message either way (Messages or WhatsApp) or a call that
+    connected; no scores."""
     start = (today - timedelta(days=lookback - 1)).isoformat()
     days: dict[int, list[date]] = {}
     for r in conn.execute(
-        """SELECT contact_id, day FROM all_activity_days
-           WHERE day BETWEEN ? AND ? AND (sent > 0 OR received > 0) ORDER BY contact_id, day""",
+        """SELECT contact_id, day FROM in_touch_days
+           WHERE day BETWEEN ? AND ? ORDER BY contact_id, day""",
         (start, today.isoformat()),
     ):
         days.setdefault(r["contact_id"], []).append(date.fromisoformat(r["day"]))
@@ -100,7 +101,7 @@ def rhythms(conn, today: date, lookback: int = RHYTHM_DAYS) -> dict[int, dict]:
 def describe_rhythm(r: dict | None) -> str:
     """"usually every 9 days; it's been 30", or why there's no rhythm yet."""
     if not r:
-        return "no messages in the last year"
+        return "not in touch in the last year"
     if r["usual_gap"] is None:
         return f"not enough history yet ({r['active_days']} day(s) in touch this year)"
     every = "every day" if r["usual_gap"] == 1 else f"every {r['usual_gap']} days"
@@ -141,6 +142,9 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
     convo = patterns.load_all(conn)
     counts = _counts(conn, months)
     wa_counts = _counts(conn, months, "whatsapp_activity")
+    call_counts = {r[0]: r[1] for r in conn.execute(
+        "SELECT contact_id, SUM(outgoing + incoming) FROM call_days WHERE substr(day, 1, 7) BETWEEN ? AND ? "
+        "GROUP BY contact_id", (months[0], months[-1]))}
     by_contact = tags.tags_by_contact(conn)
     only = {r["id"] for r in tags.members(conn, tag)} if tag else None
     rows = []
@@ -155,6 +159,7 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
             "tags": by_contact.get(c["id"], []),
             "sent": sent, "received": received, "total": sent + received,
             "whatsapp": sum(s + r for s, r in wa_counts.get(c["id"], {}).values()),
+            "calls": call_counts.get(c["id"], 0),
             "active_months": sum(1 for s, r in mine.values() if s or r),
             "trend": [sum(mine.get(m, (0, 0))) for m in months],
             "last_contact": c["last_contact"] or None,
@@ -171,7 +176,7 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
         rows = [r for r in rows if r["slipping"]]
         if sort == "silence":
             rows.sort(key=lambda r: (-r["overdue_by"], r["name"].lower()))
-    in_touch = [r for r in rows if r["total"]]
+    in_touch = [r for r in rows if r["total"] or r["calls"]]
     return {
         "months": months,
         "tag": tags.get(conn, tag)["name"] if tag else None,
@@ -183,6 +188,7 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
             "slipping": sum(1 for r in rows if r["slipping"]),
             "sent": sum(r["sent"] for r in rows), "received": sum(r["received"] for r in rows),
             "whatsapp": sum(r["whatsapp"] for r in rows),
+            "calls": sum(r["calls"] for r in rows),
         },
     }
 
@@ -195,7 +201,7 @@ def tag_report(conn, today: date, count: int = 6) -> dict:
     out = []
     for t in tags.list_tags(conn):
         members = [people[c["id"]] for c in tags.members(conn, t["name"]) if c["id"] in people]
-        quiet = sorted((m["name"] for m in members if not m["total"]), key=str.lower)
+        quiet = sorted((m["name"] for m in members if not (m["total"] or m["calls"])), key=str.lower)
         out.append({
             "name": t["name"], "members": len(members),
             "in_touch": len(members) - len(quiet), "quiet": quiet,

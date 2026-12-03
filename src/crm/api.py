@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 from . import (
     activity,
     agenda,
+    calls,
     chatdb,
     chats,
     config,
@@ -386,6 +387,8 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
             # The same dates from WhatsApp alone (null if never on WhatsApp, or not synced).
             "whatsapp_last_sent_at": wa["last_sent_at"] if wa else None,
             "whatsapp_last_received_at": wa["last_received_at"] if wa else None,
+            # Calls from this Mac's call history: last connected call each way, recent counts.
+            "calls": calls.summary(conn, contact_id, today),
             "occasions": occ,
             "outbox": [{**dict(x), "note": service.show_note(x["note"], x["id"])
                         if x["note"] else None} for x in outbox]}

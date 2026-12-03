@@ -64,8 +64,8 @@ export default function Help() {
             also have <strong>Send now</strong>.</li>
         </ol>
         <p><strong>The daily run</strong> (every morning at the time in <Link to="/settings">Settings</Link>, 9:05 unless
-          you changed it; or when the Mac wakes): reads Messages and
-          WhatsApp (times and counts only), checks the last week's sends were delivered, acts on your replies,
+          you changed it; or when the Mac wakes): reads Messages,
+          WhatsApp and your call history (times and counts only), checks the last week's sends were delivered, acts on your replies,
           makes new drafts, sends what's approved and due (at most 25 a run), then texts you a digest:
           new drafts, reminders due, who to reach out to, family birthdays this week, and gift ideas two weeks
           and one week before someone’s birthday.</p>
@@ -105,7 +105,8 @@ export default function Help() {
             to reach out to its members.</dd>
           <dt><Link to="/report">Report</Link></dt>
           <dd>Who you're in touch with: longest silence first, messages each way (Messages and WhatsApp,
-            with a WhatsApp column when there's any), usual rhythm, slipping, who starts. Also by tag.</dd>
+            with a WhatsApp column when there's any), calls that connected (when this Mac has call history),
+            usual rhythm, slipping, who starts. Also by tag. A call counts as being in touch, like a message.</dd>
           <dt><Link to="/settings">Settings</Link></dt>
           <dd>Theme (light, dark or follow the Mac), accent colour, font, text size, date and time format, the first day of the week,
             results per page, when the daily run happens, and downloading your contacts as a .vcf file.</dd>
@@ -152,6 +153,9 @@ export default function Help() {
             Keychain. This page is only reachable from this Mac.</li>
           <li><strong>Read from Messages and WhatsApp:</strong> when messages were sent and received, which
             way, and with whom. <strong>Never their text</strong>, never WhatsApp names or group chats.</li>
+          <li><strong>Read from your call history</strong> (phone calls through your iPhone, FaceTime): when, which
+            way, how long, and the number or email. <strong>Never the name or place</strong> macOS stores with a
+            call (SQLite refuses those columns), never group FaceTime calls. <code>CRM_CALLS=0</code> turns it off.</li>
           <li><strong>The one exception:</strong> your replies to the digest, in your chat with yourself
             only, after a recent digest. Only the command is stored (<code>approve 4 5</code>), never the
             text.</li>

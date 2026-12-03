@@ -77,8 +77,9 @@ def _upsert_occasion(conn, contact_id, kind, label, month, day, year, holiday_id
 def refresh_messages(conn, settings: Settings, today: date) -> str | None:
     """Re-read Messages history (last-contacted dates and activity, counts only) so people
     just added show up in reports right away. Returns why it couldn't, or None."""
-    from . import chatdb, whatsapp
+    from . import calls, chatdb, whatsapp
     whatsapp.sync_quietly(conn, settings, today)  # best-effort; never blocks adding someone
+    calls.sync_quietly(conn, settings, today)
     try:
         chatdb.sync_stats(conn, settings)
         chatdb.sync_activity(conn, settings, today)
@@ -271,11 +272,12 @@ def show_note(note: str, outbox_id: int) -> str:
 
 def stale_contacts(conn, days: int):
     return conn.execute(
-        """SELECT c.id, c.name, s.last_sent_at, s.last_received_at
+        """SELECT c.id, c.name, s.last_sent_at, s.last_received_at, k.last_call_at
            FROM contacts c LEFT JOIN all_stats s ON s.contact_id = c.id
+           LEFT JOIN call_stats k ON k.contact_id = c.id
            WHERE c.kind = 'person'
-             AND MAX(COALESCE(s.last_sent_at, ''), COALESCE(s.last_received_at, ''))
-                 < datetime('now', ?)
+             AND MAX(COALESCE(s.last_sent_at, ''), COALESCE(s.last_received_at, ''),
+                     COALESCE(k.last_call_at, '')) < datetime('now', ?)
            ORDER BY c.name""",
         (f"-{days} days",),
     ).fetchall()

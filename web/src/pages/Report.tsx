@@ -54,6 +54,8 @@ export default function Report() {
   const pagedPeople = usePaged(people, 'report-people', `${months}|${tag}|${sort}|${quietOnly}|${slippingOnly}`)
   /** The WhatsApp column only shows when some of the messages were on WhatsApp. */
   const hasWhatsApp = (data?.totals.whatsapp ?? 0) > 0
+  /** The Calls column only shows when there are calls (this Mac's call history). */
+  const hasCalls = (data?.totals.calls ?? 0) > 0
   const pagedTags = usePaged(tagData?.tags ?? [], 'report-tags', months)
 
   const sortText: Record<Sort, string> = {
@@ -141,18 +143,20 @@ export default function Report() {
       {view === 'people' && data && (
         <section className="card">
           <p className="muted small">{range}. {sortText[sort]}. Trend: one column per month, the latest highlighted.
-            {hasWhatsApp && ' Counts are Messages and WhatsApp together; the WhatsApp column says how many were WhatsApp.'}</p>
+            {hasWhatsApp && ' Counts are Messages and WhatsApp together; the WhatsApp column says how many were WhatsApp.'}
+            {hasCalls && ' Calls: phone and FaceTime calls that connected, either way; they count as being in touch.'}</p>
           <Pager paged={pagedPeople} noun="people" />
           <div className="table-scroll">
             <table className="data-table">
               <thead>
                 <tr><th>Name</th><th>Tags</th><th className="num">Sent</th><th className="num">Received</th>
                   {hasWhatsApp && <th className="num" title="How many of the messages were on WhatsApp (the rest: Messages)">WhatsApp</th>}
+                  {hasCalls && <th className="num" title="Phone and FaceTime calls that connected, either way">Calls</th>}
                   <th className="num">Months</th><th>Trend</th><th>Usually</th><th className="num" title="Share of conversations you started (last year)">You start</th><th>Last in touch</th></tr>
               </thead>
               <tbody>
                 {pagedPeople.rows.map((p) => (
-                  <tr key={p.id} className={p.total ? '' : 'quiet'}>
+                  <tr key={p.id} className={p.total || p.calls ? '' : 'quiet'}>
                     <td><Link to={`/contacts/${p.id}`}>{p.name}</Link>
                       {p.latest_note && <div className="muted small clip" title={`${p.latest_note.day}: ${p.latest_note.body}`}>
                         {p.latest_note.body}</div>}</td>
@@ -160,6 +164,7 @@ export default function Report() {
                     <td className="num">{p.sent}</td>
                     <td className="num">{p.received}</td>
                     {hasWhatsApp && <td className="num muted">{p.whatsapp || '–'}</td>}
+                    {hasCalls && <td className="num muted">{p.calls || '–'}</td>}
                     <td className="num">{p.active_months}/{data.months.length}</td>
                     <td><Sparkline values={p.trend} months={data.months} /></td>
                     <td className="muted" title={p.rhythm}>{every(p.usual_gap)}</td>

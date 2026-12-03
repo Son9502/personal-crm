@@ -6,8 +6,8 @@ What the automated checks cover, kept apart from the manual tests in
 **Ground rules:** automated tests never touch your real data, Keychain, Messages or the
 network. They use temporary databases, dry-run sending, fake keys and a fake `chat.db`
 (`tests/conftest.py` points `CRM_CHAT_DB` at a path that doesn't exist, so nothing can read
-the real one by accident; the same file points WhatsApp at an empty folder and blocks the
-Contacts app, so a test that forgets its fake fails instead of reading your contacts).
+the real one by accident; the same file points WhatsApp and the call history at paths that don't exist and blocks
+the Contacts app, so a test that forgets its fake fails instead of reading your contacts).
 
 ## Running them
 
@@ -31,11 +31,11 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | Check | Where | What fails it |
 |---|---|---|
 | **ruff** | Python 3.11 and 3.12 | Unused imports and variables, likely bugs (bugbear), import order, lines over 120 characters, old syntax. Config in `pyproject.toml` |
-| **pytest** | Python 3.11 and 3.12 | Any of the 735 tests below |
+| **pytest** | Python 3.11 and 3.12 | Any of the 747 tests below |
 | **oxlint** | Node 22 | Any warning in `web/src` (React rules, hooks, purity) |
 | **TypeScript + Vite build** | Node 22 | Type errors in the web app, or a build that doesn't finish |
 
-## What the tests cover (735 tests)
+## What the tests cover (747 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -71,6 +71,7 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | Calendar | `test_calendar.py` | 12 | Birthdays (**with the age when the year is known, nothing before the year they were born**), anniversaries (years) and other dates, each with the day its draft is made; **a Feb 29 birthday on Feb 28**, ranges across a new year; **holidays with how many people get them**, not repeated per person; messages with their status, **skipped ones left out**; reminders open, done and overdue; **who's due: today if due now, else the day they will be or their snooze ends, never on past days**; sorted by day then kind; the end before the start and over 100 days refused; API needs the token; `crm calendar` with `--days` and `--only`. |
 | Contacts app import, duplicates, merging | `test_merge.py` | 29 | **The Contacts app is never really called** (a fake; `conftest.py` blocks the real one for every test); what it returns becomes vCard text the importer reads (names, nickname, numbers with mobile first, emails, birthday with and without a year, anniversary from other dates, groups, company cards); **the script asks for only those fields** (no notes, addresses, photos); permission, not running, timeout and garbage errors say what to do; **"only people I don't have yet" and "only people I already have"** (fills in, adds nobody); API and `--from-contacts`. **Suggestions**: same name (case, spacing, accents), words in another order, an initial, a typo, a nickname; **a shared birthday tips it, different birthdays rule it out**; "not the same person" hides a pair (and undo); keep the one with more history. **Merging**: the plan changes nothing; numbers, nickname, notes, dates (a missing year added), notes, calls, reminders, tags, written messages and messages all move; **yours wins where both have something**; a same-day message from the other is kept only as history (skipped), and planning doesn't redraft it; tag holidays follow; a clashing personal holiday message is dropped and said so; groups and the same person refused; **a failed merge changes nothing**; API (needs the token, 404s) and CLI. |
 | Family and gift ideas | `test_family.py` | 29 | Relation words (wife -> partner, son -> child, mom -> parent, anything else kept as your word); **contacts linked both ways** (child <-> parent, a changed relation changes the reverse, removing removes both); relatives who aren't contacts with a birthday and age; bad links refused (no one, both, yourself, a contact's birthday, a bad date, twice, a group). **Shared anniversaries**: the partner without one gets a copy, both get a draft, **the copy follows a new date and its old draft is skipped**, its date can't be edited there, sharing off/on, **removing the copy turns sharing off**, their own anniversary wins (and sharing comes back when it's removed), unlinking or removing the original takes the copy and skips its drafts. **Gift ideas**: add, given / not given, edit, delete, order; **digest nudges 14 and 7 days before, once each**, a late first nudge covers both, given ideas and people without ideas get none. Family digest ("turns 5 on Fri Dec 4", tomorrow, today, only the coming week); **run-daily includes both**; calendar shows relatives' birthdays and gift counts; **merging moves links and ideas** and drops a link to yourself; API (token, 404s, nothing to change) and CLI. |
+| Calls | `test_calls.py` | 12 | Against a fake `CallHistory.storedata` with the real layout: calls per day each way, **connected = longer than 0 seconds**, missed (to you, not connected), an unanswered call you made counts as nothing, seconds; numbers in any format and **FaceTime by email** (every handle a contact has); **group calls and non-contacts left out**; last call each way; **SQLite refuses the name, location and participant columns** (and `SELECT *`); opened read-only; no history or `CRM_CALLS=0` changes nothing; **a changed layout stops only calls** (run-daily carries on); the window refilled without doubling; **a call counts as last contact, keeps someone off Reach out, and joins message days for the usual rhythm**; missed calls don't; stale; Report's calls count and someone only called is in touch; adding someone counts their calls; the `sync-stats` line. |
 
 Keep this table in step with the tests: when a file gains or loses tests, update its
 count and what it checks. `pytest --collect-only -q | grep :: | cut -d: -f1 | sort | uniq -c`

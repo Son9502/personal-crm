@@ -270,6 +270,12 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
   group chats (a test makes SQLite refuse any read of those columns). Private-id ("LID")
   chats are turned into phone numbers from WhatsApp's own id/number columns only.
   `CRM_WHATSAPP=0` turns it off.
+- **Call history is counts and times only, read-only:** `sync-stats`, the daily run and
+  adding someone open macOS's `CallHistory.storedata` read-only and read, per call, the
+  other person's number or email, when, which way and how long. A SQLite authorizer
+  refuses every other column (the name and place macOS keeps with a call) and the
+  participants table, so a mistake fails instead of reading more. Group FaceTime calls
+  are left out. `CRM_CALLS=0` turns it off; tests never open the real file.
 - **The Contacts app is read only when you ask** (Import → Read the Contacts app, or
   `crm import-vcard --from-contacts`), over Apple events, so macOS asks you once. Only
   names, nickname, numbers, emails, birthday, other dates and group names are asked for;
