@@ -46,6 +46,7 @@ export default function ImportContacts() {
   const [text, setText] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [withBirthday, setWithBirthday] = useState(false)
+  const [existingOnly, setExistingOnly] = useState(false)
   const [months, setMonths] = useState(0)  // 0 = anyone
   const [plan, setPlan] = useState<Preview | null>(null)
   const [picked, setPicked] = useState<Set<number>>(new Set())
@@ -54,6 +55,7 @@ export default function ImportContacts() {
   const [result, setResult] = useState<Result | null>(null)
   const [error, setError] = useState<string | null>(null)
   const importing = useAction()
+  const reading = useAction()
 
   function choose(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -63,12 +65,22 @@ export default function ImportContacts() {
     file.text().then(setText).catch(() => setError('Could not read that file'))
   }
 
+  async function fromContactsApp() {
+    setResult(null)
+    const got = await reading.run(() => post<{ text: string; count: number }>('/import/mac-contacts'))
+    if (got) {
+      setFileName(`the Contacts app (${got.count} card${got.count === 1 ? '' : 's'})`)
+      setText(got.text)
+    }
+  }
+
   // Preview again whenever the file or a filter changes; tick every importable card.
   useEffect(() => {
     if (text === null) return
     const timer = setTimeout(() => {
       post<Preview>('/import/vcard/preview', {
         text, name: name.trim() || null, with_birthday: withBirthday, months: months || null,
+        existing_only: existingOnly,
       })
         .then((p) => {
           setPlan(p)
@@ -78,9 +90,9 @@ export default function ImportContacts() {
         .catch((err) => { setPlan(null); setError(err instanceof ApiError ? err.message : 'Preview failed') })
     }, 250)
     return () => clearTimeout(timer)
-  }, [text, name, withBirthday, months])
+  }, [text, name, withBirthday, months, existingOnly])
 
-  const pagedCards = usePaged(plan?.cards ?? [], 'import', `${text?.length}|${name}|${withBirthday}|${months}`)
+  const pagedCards = usePaged(plan?.cards ?? [], 'import', `${text?.length}|${name}|${withBirthday}|${months}|${existingOnly}`)
   const choosable = useMemo(() => (plan?.cards ?? []).filter(importable), [plan])
   const newCount = choosable.filter((c) => c.status === 'new' && picked.has(c.index)).length
   const updateCount = choosable.filter((c) => c.status === 'update' && picked.has(c.index)).length
@@ -113,8 +125,10 @@ export default function ImportContacts() {
       <p className="small"><Link to="/contacts">← All contacts</Link></p>
       <h1>Import contacts</h1>
       <p className="muted">
-        From a vCard file (.vcf). Nothing is added until you press Import, and nothing you already
-        have is overwritten: people you already have only get a missing birthday, anniversary or nickname.
+        Straight from the Contacts app on this Mac, or from a vCard file (.vcf). Nothing is added until you
+        press Import, and nothing you already have is overwritten: people you already have only get a missing
+        birthday, anniversary, nickname or number. To only fill in birthdays for people you have, read the
+        Contacts app and tick “Only people I already have”.
       </p>
 
       <details className="card small">
@@ -152,11 +166,23 @@ export default function ImportContacts() {
       )}
 
       <section className="card stack section-gap">
-        <div className="field">
-          <label htmlFor="vcf">vCard file</label>
-          <input id="vcf" type="file" accept=".vcf,text/vcard,text/x-vcard" onChange={choose} />
-          {!fileName && <span className="muted small">Choose the file you exported; it stays on this Mac.</span>}
+        <div className="filters">
+          <div className="field">
+            <span className="label-text">From this Mac</span>
+            <button onClick={fromContactsApp} disabled={reading.busy}>
+              {reading.busy ? 'Reading Contacts…' : 'Read the Contacts app'}</button>
+          </div>
+          <div className="field">
+            <label htmlFor="vcf">Or a vCard file</label>
+            <input id="vcf" type="file" accept=".vcf,text/vcard,text/x-vcard" onChange={choose} />
+          </div>
         </div>
+        {reading.error && <p className="error">{reading.error}</p>}
+        {fileName
+          ? <span className="muted small">Reading from {fileName}.</span>
+          : <span className="muted small">The Contacts app: macOS asks once to allow it, and only names, nicknames,
+            numbers, emails, birthdays, anniversaries and groups are read (never notes or addresses). Nothing
+            leaves this Mac.</span>}
 
         {text !== null && (
           <div className="filters">
@@ -176,6 +202,8 @@ export default function ImportContacts() {
             </div>
             <label className="check"><input type="checkbox" checked={withBirthday}
               onChange={(e) => setWithBirthday(e.target.checked)} />Only people with a birthday</label>
+            <label className="check"><input type="checkbox" checked={existingOnly}
+              onChange={(e) => setExistingOnly(e.target.checked)} />Only people I already have</label>
           </div>
         )}
         {error && <p className="error">{error}</p>}
@@ -184,7 +212,7 @@ export default function ImportContacts() {
       {plan && (
         <section className="card stack section-gap">
           <p className="small">
-            {plan.total} card(s) in the file{plan.shown !== plan.total && `, ${plan.shown} match`}:{' '}
+            {plan.total} card(s){plan.shown !== plan.total && `, ${plan.shown} match`}:{' '}
             <strong>{plan.counts.new}</strong> new, <strong>{plan.counts.update}</strong> to fill in,{' '}
             {plan.counts.same} already here, {plan.counts.skip} skipped.
           </p>

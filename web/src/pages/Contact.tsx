@@ -117,6 +117,8 @@ export default function Contact() {
         </div>
         <div className="actions">
           <button onClick={() => { setEditing((v) => !v); openTab('overview') }}>{editing ? 'Cancel' : 'Edit'}</button>
+          {contact.kind === 'person' && (
+            <Link className="button-link" to={`/contacts/duplicates?keep=${contact.id}`}>Merge with…</Link>)}
           <button className="danger-quiet" disabled={removing.busy} onClick={remove}>Remove</button>
         </div>
       </div>

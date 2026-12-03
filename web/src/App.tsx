@@ -5,6 +5,7 @@ import Calendar from './pages/Calendar.tsx'
 import Contact from './pages/Contact.tsx'
 import Contacts from './pages/Contacts.tsx'
 import Drafts from './pages/Drafts.tsx'
+import Duplicates from './pages/Duplicates.tsx'
 import Help from './pages/Help.tsx'
 import Settings from './pages/Settings.tsx'
 import Holiday from './pages/Holiday.tsx'
@@ -86,6 +87,7 @@ export default function App() {
         <Route path="/drafts" element={<Drafts />} />
         <Route path="/contacts" element={<Contacts />} />
         <Route path="/contacts/import" element={<ImportContacts />} />
+        <Route path="/contacts/duplicates" element={<Duplicates />} />
         <Route path="/contacts/:id" element={<Contact />} />
         <Route path="/holidays" element={<Holidays />} />
         <Route path="/holidays/:id" element={<Holiday />} />

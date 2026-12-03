@@ -178,10 +178,12 @@ def _handles(card: Card) -> list[str]:
 
 
 def preview(conn, text: str, *, name: str | None = None, with_birthday: bool = False,
-            last_seen: dict[str, str] | None = None, since: date | None = None) -> dict:
+            last_seen: dict[str, str] | None = None, since: date | None = None,
+            existing_only: bool = False) -> dict:
     """What importing would do, card by card. Filters (optional, combined): name contains
     `name`; has a birthday; you've messaged them since `since` (needs `last_seen`, a map
-    of normalized handle -> last message date from Messages)."""
+    of normalized handle -> last message date from Messages); only people you already
+    have (existing_only: fill in their birthdays and the rest, add nobody new)."""
     cards = parse(text)
     if not cards and text.strip():
         raise UserError("No contacts found: is this a vCard (.vcf) file?")
@@ -244,6 +246,8 @@ def preview(conn, text: str, *, name: str | None = None, with_birthday: bool = F
                 or needle in (r["nickname"] or "").casefold()]
     if with_birthday:
         rows = [r for r in rows if r["birthday"]]
+    if existing_only:
+        rows = [r for r in rows if r["contact"] is not None]
     if since is not None:
         cutoff = since.isoformat()
         rows = [r for r in rows if r["last_messaged"] and r["last_messaged"][:10] >= cutoff]

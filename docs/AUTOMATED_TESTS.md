@@ -6,7 +6,8 @@ What the automated checks cover, kept apart from the manual tests in
 **Ground rules:** automated tests never touch your real data, Keychain, Messages or the
 network. They use temporary databases, dry-run sending, fake keys and a fake `chat.db`
 (`tests/conftest.py` points `CRM_CHAT_DB` at a path that doesn't exist, so nothing can read
-the real one by accident).
+the real one by accident; the same file points WhatsApp at an empty folder and blocks the
+Contacts app, so a test that forgets its fake fails instead of reading your contacts).
 
 ## Running them
 
@@ -30,11 +31,11 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | Check | Where | What fails it |
 |---|---|---|
 | **ruff** | Python 3.11 and 3.12 | Unused imports and variables, likely bugs (bugbear), import order, lines over 120 characters, old syntax. Config in `pyproject.toml` |
-| **pytest** | Python 3.11 and 3.12 | Any of the 664 tests below |
+| **pytest** | Python 3.11 and 3.12 | Any of the 696 tests below |
 | **oxlint** | Node 22 | Any warning in `web/src` (React rules, hooks, purity) |
 | **TypeScript + Vite build** | Node 22 | Type errors in the web app, or a build that doesn't finish |
 
-## What the tests cover (664 tests)
+## What the tests cover (696 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -68,6 +69,7 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | WhatsApp counts | `test_whatsapp.py` | 29 | Against fake WhatsApp databases: one-to-one chats counted per day and month, each way, with last sent / received; **system notices (types 6 and 10), group chats and non-contacts left out**; photos count; numbers in any format and every handle a contact has; WhatsApp Business added; **private ids (LID) matched through WhatsApp's id/number pairs and its address book copy**, the rest counted as unmatched; chat id parsing; older months kept, the window refilled without doubling; group contacts get nothing; **SQLite refuses any read of text or name columns and the sync still works**; opened read-only; **not installed changes nothing, `CRM_WHATSAPP=0` turns it off, a changed layout stops only WhatsApp** (sync-stats and run-daily carry on); adding someone counts their WhatsApp; **added to Messages for the report (with the split), last contact, sort, rhythm, window totals, Reach out and `stale`**; the API's WhatsApp dates and report field; removing a contact removes their counts; the CLI report's "Messages 5 · WhatsApp 4". |
 | Settings, daily run time, .vcf export | `test_prefs.py` | 36 | Defaults; saving (case, `all`), **nothing saved when one change is wrong**, unknown settings refused, an old stored value falls back to the default, reset one or all; **daily run time** in any format (9:05, 8:30am, 7 AM, 12 pm) and **only 6:00 AM to noon**; **runs once a day at or after the time, on wake if missed, a later time set before today's run waits**; `run-daily --if-due` is quiet when not due and runs once, by hand always runs; **the daily plist checks every 5 minutes with --if-due**; **every plist parses as strict XML**; `crm settings` show / set / reset; API needs the token, choices and limits, a bad change saves nothing, reset; **.vcf download** (attachment, no-store); **.vcf round trip through the vCard reader and import** (names, nickname, every number and email, birthday with and without a year, anniversary, tags as groups, commas and semicolons escaped), group chats left out, **owner-only in `crm export`**. |
 | Calendar | `test_calendar.py` | 12 | Birthdays (**with the age when the year is known, nothing before the year they were born**), anniversaries (years) and other dates, each with the day its draft is made; **a Feb 29 birthday on Feb 28**, ranges across a new year; **holidays with how many people get them**, not repeated per person; messages with their status, **skipped ones left out**; reminders open, done and overdue; **who's due: today if due now, else the day they will be or their snooze ends, never on past days**; sorted by day then kind; the end before the start and over 100 days refused; API needs the token; `crm calendar` with `--days` and `--only`. |
+| Contacts app import, duplicates, merging | `test_merge.py` | 29 | **The Contacts app is never really called** (a fake; `conftest.py` blocks the real one for every test); what it returns becomes vCard text the importer reads (names, nickname, numbers with mobile first, emails, birthday with and without a year, anniversary from other dates, groups, company cards); **the script asks for only those fields** (no notes, addresses, photos); permission, not running, timeout and garbage errors say what to do; **"only people I already have"** fills in and adds nobody; API and `--from-contacts`. **Suggestions**: same name (case, spacing, accents), words in another order, an initial, a typo, a nickname; **a shared birthday tips it, different birthdays rule it out**; "not the same person" hides a pair (and undo); keep the one with more history. **Merging**: the plan changes nothing; numbers, nickname, notes, dates (a missing year added), notes, calls, reminders, tags, written messages and messages all move; **yours wins where both have something**; a same-day message from the other is kept only as history (skipped), and planning doesn't redraft it; tag holidays follow; a clashing personal holiday message is dropped and said so; groups and the same person refused; **a failed merge changes nothing**; API (needs the token, 404s) and CLI. |
 
 Keep this table in step with the tests: when a file gains or loses tests, update its
 count and what it checks. `pytest --collect-only -q | grep :: | cut -d: -f1 | sort | uniq -c`

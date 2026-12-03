@@ -34,7 +34,9 @@ from . import (
     config,
     db,
     holidays,
+    maccontacts,
     manage,
+    merge,
     messages,
     names,
     notes,
@@ -128,6 +130,17 @@ class VcardPreview(BaseModel):
     with_birthday: bool = False
     months: int | None = None
     since: date | None = None
+    existing_only: bool = False
+
+
+class MergeIn(BaseModel):
+    other_id: int
+
+
+class NotDuplicates(BaseModel):
+    a: int
+    b: int
+    undo: bool = False
 
 
 class VcardImport(BaseModel):
@@ -534,6 +547,29 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     def stale(days: int = 90, conn=Depends(get_conn)):
         return [dict(r) for r in service.stale_contacts(conn, days)]
 
+    @app.get("/contacts/duplicates", dependencies=guarded)
+    def duplicates(conn=Depends(get_conn)):
+        """Likely duplicate people, likeliest first, each with why and which to keep."""
+        return merge.suggest(conn)
+
+    @app.post("/contacts/duplicates/dismiss", dependencies=guarded)
+    def not_duplicates(payload: NotDuplicates, conn=Depends(get_conn)):
+        """Not the same person: stop suggesting the pair (undo=true: suggest it again)."""
+        merge.not_duplicates(conn, payload.a, payload.b, undo=payload.undo)
+        return {"ok": True}
+
+    @app.get("/contacts/{contact_id}/merge/{other_id}", dependencies=guarded)
+    def merge_plan(contact_id: int, other_id: int, conn=Depends(get_conn)):
+        """What merging other_id into contact_id would move and what it would drop."""
+        return merge.plan(conn, contact_id, other_id)
+
+    @app.post("/contacts/{contact_id}/merge", dependencies=guarded)
+    def merge_contacts(contact_id: int, payload: MergeIn, conn=Depends(get_conn)):
+        """Move everything from other_id into this contact, then delete other_id."""
+        done = merge.merge(conn, contact_id, payload.other_id)
+        note = service.refresh_messages(conn, settings, date.today())
+        return {**done, "contact": _contact_detail(conn, contact_id, date.today()), "sync_note": note}
+
     @app.get("/contacts/{contact_id}", dependencies=guarded)
     def contact_show(contact_id: int, today: date | None = None, conn=Depends(get_conn)):
         return _contact_detail(conn, contact_id, today or date.today())
@@ -792,7 +828,16 @@ def create_app(settings: Settings, token: str) -> FastAPI:
                                 f"history ({exc}): give the app running crm serve Full Disk "
                                 "Access, or drop that filter") from None
         return vcard.preview(conn, payload.text, name=payload.name,
-                             with_birthday=payload.with_birthday, last_seen=last_seen, since=since)
+                             with_birthday=payload.with_birthday, last_seen=last_seen, since=since,
+                             existing_only=payload.existing_only)
+
+    @app.post("/import/mac-contacts", dependencies=guarded)
+    def mac_contacts():
+        """Everyone in this Mac's Contacts app as vCard text, for /import/vcard/preview and
+        /import/vcard. Only names, nickname, numbers, emails, birthday, other dates and
+        groups are asked for; nothing is saved. macOS asks once to allow it."""
+        text, count = maccontacts.read_vcard()
+        return {"text": text, "count": count}
 
     @app.post("/import/vcard", dependencies=guarded)
     def vcard_import(payload: VcardImport, conn=Depends(get_conn)):

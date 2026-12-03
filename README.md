@@ -58,6 +58,7 @@ crm chats --since 2026-06-01 --name trip    # filters combine
 crm chats --all --name +1206                # include one-to-one chats
 crm contact add "Family" "any;+;chat123..." --group   # paste the id crm chats shows
 crm import data/contacts.csv
+crm import-vcard --from-contacts --existing-only   # birthdays from the Contacts app for people you have
 crm import-vcard ~/Desktop/Contacts.vcf     # from Apple / Google Contacts: shows, then asks
 crm import-vcard Contacts.vcf --months 6    # only people you've messaged in the last 6 months
 crm import-vcard Contacts.vcf --with-birthday --tag imported
@@ -155,6 +156,7 @@ crm remind add 4 "ask how the interview went" --in 2w # or --on 2027-01-15
 crm remind list                                       # open reminders; crm remind done 3
 crm tag edit close-friends --every 30d                # reach out to them at least monthly
 crm contact edit 4 --every 3w                         # their own interval (never / tags)
+crm contact duplicates                                # likely duplicates; crm contact merge 4 9
 crm due                                               # who's due, with their latest note
 crm calendar --days 30                                # what's coming up, day by day
 crm touched 4 --call                                  # a call counts as being in touch
@@ -263,6 +265,11 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
   group chats (a test makes SQLite refuse any read of those columns). Private-id ("LID")
   chats are turned into phone numbers from WhatsApp's own id/number columns only.
   `CRM_WHATSAPP=0` turns it off.
+- **The Contacts app is read only when you ask** (Import → Read the Contacts app, or
+  `crm import-vcard --from-contacts`), over Apple events, so macOS asks you once. Only
+  names, nickname, numbers, emails, birthday, other dates and group names are asked for;
+  never notes, addresses or photos. Nothing is saved until you import, and then only the
+  people you pick. Tests can't reach the real Contacts app (`conftest.py` blocks it).
 - **Full Disk Access goes to a private Python** (`~/.personal-crm/runtime`), not the shared
   one, so other scripts can't read your files through it. The daily log is owner-only and
   trimmed to the last 30 runs.
