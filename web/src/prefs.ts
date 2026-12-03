@@ -9,6 +9,7 @@ export interface Prefs {
   accent: string
   date_format: string
   time_format: string
+  week_start: string
   page_size: string
   daily_run_time: string
 }
@@ -22,7 +23,7 @@ export interface PrefsInfo {
 
 export const DEFAULT_PREFS: Prefs = {
   font: 'system', text_size: 'medium', theme: 'system', accent: 'green',
-  date_format: 'mdy_text', time_format: '12h', page_size: '25', daily_run_time: '09:05',
+  date_format: 'mdy_text', time_format: '12h', week_start: 'sunday', page_size: '25', daily_run_time: '09:05',
 }
 
 const CACHE = 'prefs'

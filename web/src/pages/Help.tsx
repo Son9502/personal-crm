@@ -79,6 +79,11 @@ export default function Help() {
           <dt><Link to="/reach-out">Reach out</Link></dt>
           <dd>Who's due a message (past their tag's or their own interval, or well past their usual
             rhythm), and your follow-up reminders. Mark that you called or saw someone, or snooze them for a week.</dd>
+          <dt><Link to="/calendar">Calendar</Link></dt>
+          <dd>Month or week: birthdays, anniversaries and other dates (with ages when you know the year),
+            holidays and how many people get them, messages going out and their status, follow-up reminders,
+            and who's due a message (today, or the day they will be). Click a day for everything on it, with
+            links; the checkboxes hide kinds you don't want. Weeks start on Sunday or Monday (Settings).</dd>
           <dt><Link to="/contacts">Contacts</Link></dt>
           <dd>Everyone, with search, tags and "most in touch". A contact's page has tabs: Overview
             (details, keep-in-touch, write a message), Notes, Activity (chart and conversation patterns),
@@ -93,7 +98,7 @@ export default function Help() {
           <dd>Who you're in touch with: longest silence first, messages each way (Messages and WhatsApp,
             with a WhatsApp column when there's any), usual rhythm, slipping, who starts. Also by tag.</dd>
           <dt><Link to="/settings">Settings</Link></dt>
-          <dd>Theme (light, dark or follow the Mac), accent colour, font, text size, date and time format,
+          <dd>Theme (light, dark or follow the Mac), accent colour, font, text size, date and time format, the first day of the week,
             results per page, when the daily run happens, and downloading your contacts as a .vcf file.</dd>
         </dl>
       </section>
@@ -208,6 +213,7 @@ export default function Help() {
             <tr><td><Cmd>crm approve 4 5</Cmd> / <Cmd>crm skip 6</Cmd></td><td>approve or skip drafts</td></tr>
             <tr><td><Cmd>crm plan</Cmd></td><td>make any drafts due now</td></tr>
             <tr><td><Cmd>crm due</Cmd></td><td>who to reach out to</td></tr>
+            <tr><td><Cmd>crm calendar</Cmd></td><td>the next two weeks, day by day (<Cmd>--days 30</Cmd> for more)</td></tr>
             <tr><td><Cmd>crm report</Cmd></td><td>who you're in touch with</td></tr>
             <tr><td><Cmd>crm sync-stats</Cmd></td><td>read Messages and WhatsApp now</td></tr>
             <tr><td><Cmd>crm run-daily</Cmd></td><td>do the whole daily run now</td></tr>

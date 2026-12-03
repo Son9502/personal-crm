@@ -156,6 +156,7 @@ crm remind list                                       # open reminders; crm remi
 crm tag edit close-friends --every 30d                # reach out to them at least monthly
 crm contact edit 4 --every 3w                         # their own interval (never / tags)
 crm due                                               # who's due, with their latest note
+crm calendar --days 30                                # what's coming up, day by day
 crm touched 4 --call                                  # a call counts as being in touch
 crm snooze 4 --days 14                                # not now
 ```

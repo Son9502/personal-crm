@@ -126,6 +126,8 @@ export default function Settings() {
           onPick={pick} busy={act.busy} />
         <Choices name="time_format" label="Times" value={v.time_format} options={info.choices.time_format}
           onPick={pick} busy={act.busy} />
+        <Choices name="week_start" label="Weeks start on (Calendar)" value={v.week_start}
+          options={info.choices.week_start} onPick={pick} busy={act.busy} />
         <p className="muted small">Today is {fmtDay(todayIso())}; the daily run is at {fmtClock(v.daily_run_time)}.</p>
       </section>
 

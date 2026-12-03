@@ -35,8 +35,8 @@ def env(tmp_path, monkeypatch):
 def test_defaults_and_saving(env):
     _, conn = env
     assert prefs.load(conn) == {"font": "system", "text_size": "medium", "theme": "system", "accent": "green",
-                                "date_format": "mdy_text", "time_format": "12h", "page_size": "25",
-                                "daily_run_time": "09:05"}
+                                "date_format": "mdy_text", "time_format": "12h", "week_start": "sunday",
+                                "page_size": "25", "daily_run_time": "09:05"}
     values = prefs.save(conn, {"theme": "DARK", "page_size": "all", "daily_run_time": "8:30"})
     assert (values["theme"], values["page_size"], values["daily_run_time"]) == ("dark", "0", "08:30")
     assert prefs.load(conn)["theme"] == "dark"

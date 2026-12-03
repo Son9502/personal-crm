@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import (
     activity,
+    agenda,
     chatdb,
     chats,
     config,
@@ -43,7 +44,7 @@ _GROUPS = [
     ("Setup", ["init", "import", "import-vcard", "export", "chats"]),
     ("People and dates", ["contact", "tag", "occasion", "holiday", "report", "patterns",
                           "stale", "sync-stats"]),
-    ("Keeping in touch", ["due", "note", "remind", "touched", "snooze"]),
+    ("Keeping in touch", ["due", "calendar", "note", "remind", "touched", "snooze"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
@@ -323,6 +324,19 @@ def build_parser() -> argparse.ArgumentParser:
     du.add_argument("--tag", help="only people with this tag")
     du.add_argument("--all", action="store_true",
                     help="also people who aren't due yet (when they will be) and who's snoozed")
+
+    ca = top("calendar", "what's coming up, day by day: dates, holidays, messages, reminders",
+             "Birthdays, anniversaries and other dates; holidays (with how many people get "
+             "them); messages going out and their status; follow-up reminders; and who's due a "
+             "message (today for anyone due now, else the day they will be). The web app's "
+             "Calendar page shows the same by month or week.",
+             ["crm calendar", "crm calendar --days 30", "crm calendar --from 2026-12-20 --days 14",
+              "crm calendar --only birthday --only holiday"])
+    ca.add_argument("--from", dest="start", metavar="YYYY-MM-DD", type=date.fromisoformat,
+                    help="the first day (default today)")
+    ca.add_argument("--days", type=int, default=14, help="how many days (default 14, at most 100)")
+    ca.add_argument("--only", action="append", choices=agenda.KINDS, metavar="KIND",
+                    help="only this kind (repeat for more): " + ", ".join(agenda.KINDS))
 
     nt = top("note", "dated notes about people: what's new with them",
              "Notes show on their page with your calls and catch-ups, newest first; the latest "
@@ -787,7 +801,7 @@ def build_parser() -> argparse.ArgumentParser:
         ["crm serve"])
     top("api-token", "print the token the local API requires", examples=["crm api-token"])
     se = top("settings", "show or change your settings (also on the web app's Settings page)",
-             "Settings: font, text_size, theme, accent, date_format, time_format and page_size "
+             "Settings: font, text_size, theme, accent, date_format, time_format, week_start and page_size "
              "change how the web app looks; daily_run_time is when the daily run happens and the "
              "day's messages go out (6:00 AM to 12:00 noon; 9:05 by default).",
              ["crm settings", "crm settings set daily_run_time 8:30", "crm settings set theme dark",
@@ -951,10 +965,12 @@ def _dispatch(args, conn, settings, today) -> int:
                   f"last heard {r['last_received_at'] or 'never'}")
     elif args.cmd == "run-daily":
         if args.if_due and not prefs.run_due(conn, datetime.now()):
-            return 0  # quiet: checked every 15 minutes
+            return 0  # quiet: checked every 5 minutes
         return _run_daily(conn, settings, today)
     elif args.cmd == "settings":
         return _settings(args, conn)
+    elif args.cmd == "calendar":
+        return _calendar(args, conn, today)
     elif args.cmd == "replies":
         return _replies(args, conn, settings, today)
     elif args.cmd == "contact":
@@ -1815,6 +1831,27 @@ def _replies(args, conn, settings, today) -> int:
     return 0
 
 
+def _calendar(args, conn, today) -> int:
+    start = args.start or today
+    if args.days < 1:
+        raise manage.UserError("--days must be at least 1")
+    found = agenda.events(conn, start, start + timedelta(days=args.days - 1), today)
+    if args.only:
+        found = [e for e in found if e["kind"] in args.only]
+    if not found:
+        print("Nothing on those days.")
+        return 0
+    day = None
+    for e in found:
+        if e["day"] != day:
+            day = e["day"]
+            when = date.fromisoformat(day)
+            print(f"{'' if day == found[0]['day'] else chr(10)}{when:%a %b} {when.day}"
+                  + (" (today)" if when == today else ""))
+        print(f"  {agenda.describe(e)}")
+    return 0
+
+
 def _settings(args, conn) -> int:
     if args.action == "set":
         values = prefs.save(conn, {args.key: args.value})
@@ -1822,7 +1859,7 @@ def _settings(args, conn) -> int:
         print(f"{args.key} = {shown}")
         if args.key == prefs.TIME_KEY:
             print("The daily run (and the day's messages) now happens at or soon after this time, "
-                  "within 15 minutes. If ops/install-daily.sh was last run before this setting "
+                  "within 5 minutes. If ops/install-daily.sh was last run before this setting "
                   "existed, run it again once.")
         return 0
     values = prefs.reset(conn, [args.key] if args.key else None) if args.action == "reset" else prefs.load(conn)

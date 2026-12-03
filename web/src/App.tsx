@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes } from 'react-router'
 import { del, get, patch, post, setUnauthorizedHandler } from './api.ts'
+import Calendar from './pages/Calendar.tsx'
 import Contact from './pages/Contact.tsx'
 import Contacts from './pages/Contacts.tsx'
 import Drafts from './pages/Drafts.tsx'
@@ -66,6 +67,7 @@ export default function App() {
         <nav>
           <NavLink to="/drafts">Drafts</NavLink>
           <NavLink to="/reach-out">Reach out</NavLink>
+          <NavLink to="/calendar">Calendar</NavLink>
           <NavLink to="/contacts">Contacts</NavLink>
           <NavLink to="/holidays">Holidays</NavLink>
           <NavLink to="/tags">Tags</NavLink>
@@ -91,6 +93,7 @@ export default function App() {
         <Route path="/tags/:name" element={<Tag />} />
         <Route path="/report" element={<Report />} />
         <Route path="/reach-out" element={<ReachOut />} />
+        <Route path="/calendar" element={<Calendar />} />
         <Route path="/help" element={<Help />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<main className="page"><h1>Not found</h1></main>} />
