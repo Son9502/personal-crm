@@ -323,3 +323,32 @@ export interface PatternsResponse {
   busiest_period: string | null
   weekend_share: number | null
 }
+
+export type CalendarKind = 'birthday' | 'anniversary' | 'occasion' | 'holiday' | 'message' | 'reminder' | 'reach_out'
+
+/** One thing on the calendar (GET /calendar). Which fields are set depends on the kind. */
+export interface CalendarEvent {
+  day: string
+  kind: CalendarKind
+  title: string
+  contact_id?: number
+  name?: string
+  detail?: string | null
+  draft_on?: string          // birthday, anniversary, occasion, holiday: when the draft is made
+  occasion_id?: number
+  holiday_id?: number
+  people?: number            // holiday: how many get it
+  outbox_id?: number
+  status?: string            // message
+  reminder_id?: number
+  done?: boolean
+  overdue?: boolean
+  due_now?: boolean          // reach_out: due today, not later
+}
+
+export interface CalendarResponse {
+  start: string
+  end: string
+  today: string
+  events: CalendarEvent[]
+}

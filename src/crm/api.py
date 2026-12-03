@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field
 
 from . import (
     activity,
+    agenda,
     chatdb,
     chats,
     config,
@@ -683,6 +684,15 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     def touch_remove(touch_id: int, conn=Depends(get_conn)):
         notes.remove_touch(conn, touch_id)
         return {"removed": touch_id}
+
+    @app.get("/calendar", dependencies=guarded)
+    def calendar_view(start: date, end: date, today: date | None = None, conn=Depends(get_conn)):
+        """Everything from start to end (both included, at most 100 days): birthdays,
+        anniversaries and other dates, holidays, messages going out, follow-up reminders,
+        and who's due a message (from today on). Soonest first."""
+        today = today or date.today()
+        return {"start": start.isoformat(), "end": end.isoformat(), "today": today.isoformat(),
+                "events": agenda.events(conn, start, end, today)}
 
     @app.get("/reminders", dependencies=guarded)
     def reminders_list(contact_id: int | None = None, done: bool = False, due: bool = False,

@@ -121,7 +121,7 @@ def test_root_goes_to_the_app(env):
 
 def test_app_pages_get_index_with_security_headers(env):
     client, *_ = env
-    for path in ("/app", "/app/", "/app/drafts", "/app/contacts/4", "/app/help"):
+    for path in ("/app", "/app/", "/app/drafts", "/app/contacts/4", "/app/help", "/app/calendar"):
         r = client.get(path)
         assert r.status_code == 200 and "<title>app</title>" in r.text, path
         csp = r.headers["content-security-policy"]

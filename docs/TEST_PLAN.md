@@ -51,6 +51,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M23 | WhatsApp counts | No |
 | M24 | Help page | No |
 | M25 | Settings | No |
+| M26 | Calendar | No |
 
 ### M1. Setup and encryption
 
@@ -670,6 +671,25 @@ database (schema v17; a backup is made first).
 | 25.13 | Open that file with Contacts (or import it into a test account), then delete it | Names, numbers, emails, birthdays (with and without a year) and anniversaries look right; no group chats. Delete the file and any test contacts after | |
 | 25.14 | `crm export`, then `ls -l` the folder it prints | contacts.vcf is there, `-rw-------`, with the CSV files | |
 | 25.15 | Reset all settings, then set the daily run time back to what you want | Everything back to the defaults | |
+
+### M26. Calendar
+
+About 10 minutes. Sends nothing and changes nothing (the calendar only reads). `make restart` first.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 26.1 | Click **Calendar** in the top bar | This month as full weeks, today circled and picked, its items listed under the grid | |
+| 26.2 | Look for birthdays and anniversaries you know are this month or next (› to go forward) | Each on the right day, with the age or the number of years when you entered the year | |
+| 26.3 | Find a holiday someone gets (Christmas, say) and click its day | "N people", matching its Holidays page; holidays nobody gets are faded | |
+| 26.4 | A day with a draft or approved message (compare with Drafts) | "Birthday message to …" with its status (to review / approved), linking to Drafts | |
+| 26.5 | A follow-up reminder you've set (or add one on someone's page for next week) | On its due day; done ones faded, overdue ones marked | |
+| 26.6 | Today's list | Everyone Reach out shows as due is under today; others on the day they'll be due | |
+| 26.7 | Untick a few kinds, reload | Those kinds stay hidden after reloading; tick them back | |
+| 26.8 | **Week**, then ‹ › and **Today** | One week, every item written out; the arrows move a week; Today comes back | |
+| 26.9 | Settings → Weeks start on Monday, then back to Calendar | Monday is the first column in both views | |
+| 26.10 | Click a name, a holiday and a status in the day's list | Each opens the right page | |
+| 26.11 | Make the window narrow (or open it on a phone over the network, if set up) | Month shows coloured dots instead of words; Week lists the days one under another | |
+| 26.12 | `crm calendar`, then `crm calendar --days 40 --only birthday --only holiday` | The next two weeks day by day; then only birthdays and holidays over 40 days | |
 
 ## 3. When to run what
 

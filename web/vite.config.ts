@@ -9,7 +9,7 @@ import { defineConfig } from 'vite'
 const API = 'http://127.0.0.1:8765'
 const API_PATHS = ['/session', '/outbox', '/contacts', '/occasions', '/holidays', '/tags',
   '/messages', '/plan', '/status', '/report', '/chats', '/import', '/notes', '/touches',
-  '/reminders', '/due', '/preferences', '/export']
+  '/reminders', '/due', '/preferences', '/export', '/calendar']
 
 export default defineConfig({
   base: '/app/',
