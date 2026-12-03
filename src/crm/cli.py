@@ -54,7 +54,7 @@ _GROUPS = [
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
-    ("Automation and API", ["run-daily", "replies", "serve", "api-token", "menubar", "phone", "settings"]),
+    ("Automation and API", ["run-daily", "replies", "serve", "open", "api-token", "menubar", "phone", "settings"]),
 ]
 
 
@@ -895,7 +895,14 @@ def build_parser() -> argparse.ArgumentParser:
     top("serve", "run the local API at http://127.0.0.1:8765/docs",
         "Every request needs the X-CRM-Token header (crm api-token prints it).",
         ["crm serve"])
-    top("api-token", "print the token the local API requires", examples=["crm api-token"])
+    op = top("open", "open the web app in your browser, already logged in",
+             "Uses a one-time link that works once, for a minute, and only on this Mac; the token "
+             "never goes in the URL. Already logged in? It just opens the page. The web app must be "
+             "running (make restart, or the menu bar).",
+             ["crm open", "crm open settings", "crm open calendar"])
+    op.add_argument("page", nargs="?", default="", help="a page: drafts, calendar, contacts, settings, …")
+    top("api-token", "print the token the local API requires (scripts, /docs; crm open logs the "
+        "browser in without it)", examples=["crm api-token"])
     ph = top("phone", "use the web app from your phone, over Tailscale (your devices only)",
              "Needs Tailscale on this Mac and your phone, signed in to the same account, with "
              "MagicDNS and HTTPS certificates on (Tailscale admin console, DNS page). `on` asks "
@@ -975,6 +982,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "menubar":
         return _menubar()
+    if args.cmd == "open":
+        return _open_app(settings, args.page)
 
     conn = db.connect(settings)
     try:
@@ -2149,6 +2158,31 @@ def _sync_stats(conn, settings, today) -> int:
             print(f"Calls: couldn't read them ({exc})", file=sys.stderr)
             code = 1
     return code
+
+
+def _browse(url: str) -> None:
+    """Open a URL in the default browser (tests replace this)."""
+    import webbrowser
+
+    webbrowser.open(url)
+
+
+def _open_app(settings, page: str) -> int:
+    from . import menubar, sessions
+
+    if not menubar.server_running():
+        print("The web app isn't running: start it with make restart (in the project folder) or from "
+              "the menu bar icon, then run crm open again.", file=sys.stderr)
+        return 1
+    page = "/" + page.strip().strip("/")
+    conn = db.connect(settings)
+    try:
+        url = sessions.link_url(conn, f"http://{menubar.HOST}:{menubar.PORT}", page)
+    finally:
+        conn.close()
+    _browse(url)
+    print(f"Opened {menubar.APP_URL}{page} (logged in)")
+    return 0
 
 
 def _menubar() -> int:

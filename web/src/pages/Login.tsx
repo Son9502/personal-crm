@@ -42,7 +42,7 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
               placeholder="ABCD-2345" className="code-input" />
             <p className="muted small">
               On the Mac: Settings → Phone → <strong>Make a pairing code</strong> (or <code>crm phone pair</code>).
-              It works once, for 10 minutes. You stay logged in for 7 days, or until the app restarts on the Mac.
+              It works once, for 10 minutes. You stay logged in for 30 days.
             </p>
           </>
         ) : (
@@ -51,8 +51,9 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
             <input id="token" type="password" autoComplete="off" autoFocus value={value}
               onChange={(e) => setValue(e.target.value)} placeholder="Paste the output of crm api-token" />
             <p className="muted small">
-              Run <code>crm api-token</code> in Terminal and paste it here. You stay logged in for
-              7 days, or until <code>crm serve</code> restarts.
+              Quicker: run <code>crm open</code> in Terminal, or click the menu bar icon, and the app
+              opens already logged in. Or run <code>crm api-token</code> and paste it here. You stay
+              logged in for 30 days.
             </p>
           </>
         )}

@@ -19,3 +19,9 @@ def _never_read_the_real_messages_database(tmp_path, monkeypatch):
     def _blocked(*args, **kwargs):
         raise RuntimeError("tests must never read the real Contacts app")
     monkeypatch.setattr(maccontacts, "_run", _blocked)
+    # Nor open a real browser (crm open): tests that need it replace cli._browse.
+    from crm import cli
+
+    def _no_browser(url):
+        raise RuntimeError("tests must never open a browser")
+    monkeypatch.setattr(cli, "_browse", _no_browser)

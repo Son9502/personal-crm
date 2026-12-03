@@ -17,7 +17,7 @@ from datetime import date, datetime
 import rumps
 from Foundation import NSObject
 
-from . import config, db, menubar
+from . import config, db, menubar, sessions
 
 REFRESH_SECONDS = 15
 
@@ -95,14 +95,25 @@ class MenuBar(rumps.App):
     # ----- actions -----
 
     def _opener(self, page: str):
-        url = menubar.APP_URL + page
-
         def open_page(_) -> None:
             if menubar.server_running():
-                webbrowser.open(url)
+                webbrowser.open(self._login_url(page))
             else:
-                self._web("start", then_open=url)
+                self._web("start", then_open=page)
         return open_page
+
+    def _login_url(self, page: str) -> str:
+        """A one-time link that opens the page already logged in (plain URL if that fails)."""
+        try:
+            conn = db.connect(self.settings, migrate_schema=False)
+        except BaseException:   # connect raises SystemExit when sqlcipher3 is missing
+            return menubar.APP_URL + page
+        try:
+            return sessions.link_url(conn, f"http://{menubar.HOST}:{menubar.PORT}", page)
+        except Exception:   # an older database without login links: the login page
+            return menubar.APP_URL + page
+        finally:
+            conn.close()
 
     def _web(self, action: str, then_open: str | None = None) -> None:
         """Run ops/web.sh start|down in the background; the menu says so meanwhile."""
@@ -122,8 +133,8 @@ class MenuBar(rumps.App):
                       f"{done.stdout}{done.stderr}", file=sys.stderr, flush=True)
             else:
                 self.problem = None
-                if then_open:
-                    webbrowser.open(then_open)
+                if then_open is not None:
+                    webbrowser.open(self._login_url(then_open))
             self.busy = None
             self.dirty = True  # the menu is redrawn on the main thread (see _redraw_if_dirty)
         threading.Thread(target=work, daemon=True).start()

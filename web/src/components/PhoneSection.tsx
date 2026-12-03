@@ -68,8 +68,8 @@ export default function PhoneSection() {
           <p className="muted small">Logged in now: {info.sessions} browser(s) and phone(s).</p>
           <p className="small"><button className="link danger-link" disabled={act.busy} onClick={logoutOthers}>
             Log out all the others</button></p>
-          <p className="muted small">Turn it off with <code>crm phone off</code>. After the app restarts on the Mac,
-            pair the phone again.</p>
+          <p className="muted small">A phone stays logged in for 30 days. Turn phone access off with
+            {' '}<code>crm phone off</code> (that logs every phone out).</p>
         </>
       )}
       {act.error && <p className="error">{act.error}</p>}
