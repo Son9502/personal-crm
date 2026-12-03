@@ -72,8 +72,14 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
           #{item.id} · {friendlyDay(item.send_on)}
           {item.local_send && (
             <div title={item.local_send.timezone}>
-              at {fmtClock(item.local_send.their_time)} their time ({localWhen(item.local_send.your_time)} here)
+              {item.local_send.their_until
+                ? <>between {fmtClock(item.local_send.their_time)} and {fmtClock(item.local_send.their_until)} their
+                  time (from {localWhen(item.local_send.your_time)} here)</>
+                : <>at {fmtClock(item.local_send.their_time)} their time ({localWhen(item.local_send.your_time)} here)</>}
             </div>
+          )}
+          {item.send_window && (
+            <div>between {fmtClock(item.send_window.from)} and {fmtClock(item.send_window.until)}</div>
           )}
         </div>
       </header>

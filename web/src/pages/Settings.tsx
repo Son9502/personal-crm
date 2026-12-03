@@ -48,6 +48,12 @@ function runTimes(earliest: string, latest: string, current: string): string[] {
   return out.sort()
 }
 
+function addMinutes(hhmm: string, minutes: number): string {
+  const [h, m] = hhmm.split(':').map(Number)
+  const total = h * 60 + m + minutes
+  return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
 function clearSavedPageSizes(): void {
   try {
     for (const key of Object.keys(localStorage)) if (key.startsWith('pageSize:')) localStorage.removeItem(key)
@@ -156,6 +162,15 @@ export default function Settings() {
             Save time</button>
           {timeShown < run.early && <span className="warn-text small">Early: messages go out then too.</span>}
         </form>
+        <Choices name="send_spread" label="Spread the day's messages over" value={v.send_spread}
+          options={info.choices.send_spread} onPick={pick} busy={act.busy} />
+        <p className="muted small">
+          {v.send_spread === '0'
+            ? 'Off: everyone gets theirs at the daily run, at the same moment.'
+            : `Each message goes at its own random minute between ${fmtClock(v.daily_run_time)} and ` +
+              `${fmtClock(addMinutes(v.daily_run_time, Number(v.send_spread)))} (for people with a time zone, ` +
+              'that window in their time), so people don’t all get theirs at once.'}
+        </p>
         <p className="muted small">Last scheduled run: {fmtDateTime(run.last_scheduled_run, 'not yet')}.
           If you set the daily job up before this setting existed, run <code>ops/install-daily.sh</code> once
           so it follows this time.</p>

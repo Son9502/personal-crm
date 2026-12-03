@@ -57,6 +57,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M29 | Calls count as contact | No |
 | M30 | Local time and international numbers | One message to someone abroad (or a test) |
 | M31 | The app on your phone (Tailscale) | No |
+| M32 | Spreading the day's messages | A few approved messages |
 
 ### M1. Setup and encryption
 
@@ -766,7 +767,7 @@ one abroad, use your own contact for 30.4–30.6b (set its time zone with Edit, 
 | 30.4 | Click the zone button | "Time zone set to London…"; the header shows "Europe/London (time there)" and the note is gone | |
 | 30.5 | Edit → Time zone | A short list: None, "From their number" (their country's zones), Common (about 40), and Other… (only then the full list, typed) | |
 | 30.6 | Write them a message for tomorrow and approve it | Under the date: "at 9:05 AM their time (… here)". Nothing like that appears for people without a time zone; that's expected | |
-| 30.6b | The next day: `grep -A1 "local-time send" ~/.personal-crm/daily.log \| tail -2` (after their 9:05) | It went out at their time, not at your daily run (if it's earlier there; later there, the daily run log says "waiting for their local time") | |
+| 30.6b | The next day: `grep -A1 "scheduled send" ~/.personal-crm/daily.log \| tail -2` (after their 9:05) | It went out at their time, not at your daily run (if it's earlier there; later there, the daily run log says "later today (spread out, or at their local time)") | |
 | 30.7 | `crm contact add "Test UK" "07700 900123"`, then `crm contact show <id>`; remove it | With CRM_DEFAULT_COUNTRY unset it's kept as typed (no country); with CRM_DEFAULT_COUNTRY=44 in .env, searching `crm contact show --handle +447700900123` finds it | |
 
 ### M31. The app on your phone (Tailscale)
@@ -787,6 +788,20 @@ first command upgrades the database (schema v21; a backup is made first).
 | 31.9 | Turn Tailscale off on the phone, reload | The page doesn't load at all (it's not on the internet) | |
 | 31.10 | On the Mac: Settings → Phone → Log out all the others; turn Tailscale back on, reload on the phone | The phone is back at the login page | |
 | 31.11 | `crm phone off`, then reload on the phone | It no longer loads; `crm phone status` says Off. (`crm phone on` again if you want to keep using it) | |
+
+### M32. Spreading the day's messages
+
+About 5 minutes now, plus a look the morning after. Merge the PR and `make restart` first.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 32.1 | Settings → Daily run → Spread the day's messages over: **1 hour** | Saved; the text says each message goes at its own minute between 9:05 and 10:05 AM (your daily run time) | |
+| 32.2 | Drafts | Each draft says "between 9:05 AM and 10:05 AM" (people with a time zone: that window in their time) | |
+| 32.3 | `crm settings` | `send_spread 60 (changed)` | |
+| 32.4 | Approve a few messages due tomorrow (or wait for birthday drafts) | — | |
+| 32.5 | Tomorrow after 10:05: `grep -A1 -E "run-daily\|scheduled send" ~/.personal-crm/daily.log \| tail -12` | The daily run sent some (or none) and says "N later today (spread out…)"; then several "scheduled send" entries at different minutes before 10:05 | |
+| 32.6 | Messages app | The messages went out at different times within the hour | |
+| 32.7 | Set it back to Off if you prefer | Drafts no longer show a window; everything goes at the daily run | |
 
 ## 3. When to run what
 

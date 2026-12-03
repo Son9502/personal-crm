@@ -556,11 +556,15 @@ def create_app(settings: Settings, token: str) -> FastAPI:
 
     @app.get("/outbox", dependencies=guarded)
     def outbox(status: str | None = None, conn=Depends(get_conn)):
-        at = service.run_time(conn)
+        at, minutes = service.run_time(conn), service.spread(conn)
+        window = service.send_window(at, minutes)
         return [{**dict(r), "note": service.show_note(r["note"], r["id"]) if r["note"] else None,
                  # someone with a time zone: when it goes out there, and here
-                 "local_send": service.local_send(r["send_on"], r["timezone"], at)
+                 "local_send": service.local_send(r["send_on"], r["timezone"], at, minutes)
                  if r["status"] in ("draft", "approved", "failed") else None,
+                 # sends spread out: the window here (people without a time zone)
+                 "send_window": window if r["status"] in ("draft", "approved", "failed")
+                 and not r["timezone"] else None,
                  "tag_choices": messages.tag_options(conn, r["id"])
                  if r["source"] == "tag" and r["status"] in ("draft", "approved", "failed")
                  else []}
