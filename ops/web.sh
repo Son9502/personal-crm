@@ -3,11 +3,13 @@
 #   make up        sync from Messages, build the web app, start crm serve
 #   (start)        the same without building: what the menu bar icon uses
 #   make down      stop crm serve
-#   make restart   down, then up (after pulling changes)
-#   make status    is it running, and where
+#   make restart   get the latest from GitHub (when it safely can), then down, up, and
+#                  restart the menu bar icon so everything runs the new code
+#   make status    is it running, which version, and the menu bar icon and daily job
 #   make logs      the last lines of its log
 #
-# Only ever stops a crm serve: never touches the Keychain, the database or the daily job.
+# Only ever stops a crm serve and restarts the menu bar icon (if you installed it): never
+# touches the Keychain, the database or the daily job (which picks up new code by itself).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,6 +19,10 @@ LOG="$CRM_HOME/serve.log"
 PORT=8765
 URL="http://127.0.0.1:$PORT/app/"
 CRM="$REPO/.venv/bin/crm"
+MENUBAR=com.personal-crm.menubar
+MENUBAR_PLIST="$HOME/Library/LaunchAgents/$MENUBAR.plist"
+DOMAIN="gui/$(id -u)"
+DAILY_PY="$CRM_HOME/runtime/bin/python"
 
 is_crm_serve() {  # pid -> true if it's a crm serve process (".../bin/crm serve")
     local cmd
@@ -84,7 +90,7 @@ up() {
     for _ in $(seq 1 30); do
         if curl -s -o /dev/null "$URL"; then
             echo "Running (pid $(cat "$PIDFILE")): $URL"
-            echo "Log in with the token from: $CRM api-token"
+            echo "Open it logged in: $CRM open"
             echo "Stop it with: make down"
             return
         fi
@@ -122,11 +128,82 @@ status() {
     pid="$(running_pid || true)"
     if [[ -z "$pid" ]]; then
         echo "Not running. Start it with: make up"
+        menubar_status
+        daily_check
         return
     fi
     echo "Running (pid $pid, up $(ps -p "$pid" -o etime= | tr -d ' ')): $URL"
     if [[ -f "$PIDFILE" ]]; then echo "Log: $LOG"
     else echo "Started by hand, not by make up (make down still stops it)."; fi
+    echo "Folder: $(version)"
+    menubar_status
+    daily_check
+}
+
+version() {  # the commit this folder is on, e.g. "3bf481a Merge pull request #29 …"
+    git -C "$REPO" log -1 --format='%h %s' 2>/dev/null || echo "unknown (not a git folder)"
+}
+
+pull_latest() {  # fast-forward to GitHub's main when that's safe; otherwise say why not
+    [[ -d "$REPO/.git" || -f "$REPO/.git" ]] || return 0
+    [[ "${SKIP_PULL:-}" == 1 ]] && { echo "Not checking GitHub (SKIP_PULL=1)."; return 0; }
+    local branch behind
+    branch="$(git -C "$REPO" rev-parse --abbrev-ref HEAD)"
+    if ! git -C "$REPO" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=10 fetch -q origin main 2>/dev/null; then
+        echo "Couldn't reach GitHub: restarting with what's here ($(version))."
+        return 0
+    fi
+    behind="$(git -C "$REPO" rev-list --count HEAD..origin/main)"
+    if [[ "$behind" == 0 ]]; then
+        echo "Up to date with GitHub."
+    elif [[ "$branch" != main ]]; then
+        echo "! On branch $branch, not main: not pulling. (main on GitHub has $behind commit(s) this doesn't.)"
+    elif git -C "$REPO" pull -q --ff-only origin main; then
+        echo "Pulled $behind new commit(s) from GitHub."
+    else
+        echo "! Couldn't pull (local changes?): restarting with what's here. Run git pull and look." >&2
+    fi
+}
+
+menubar_restart() {  # new code for the icon too, if it's installed
+    if [[ ! -f "$MENUBAR_PLIST" ]]; then
+        echo "Menu bar icon: not installed (make menubar adds it)."
+    elif launchctl kickstart -k "$DOMAIN/$MENUBAR" >/dev/null 2>&1; then
+        echo "Menu bar icon: restarted with the new code."
+    else
+        echo "! Menu bar icon: couldn't restart it; run make menubar." >&2
+    fi
+}
+
+menubar_status() {
+    if [[ ! -f "$MENUBAR_PLIST" ]]; then echo "Menu bar icon: not installed (make menubar)."; return; fi
+    local pid
+    pid="$(launchctl print "$DOMAIN/$MENUBAR" 2>/dev/null | awk '/^\tpid = / {print $3}')"
+    local up=""
+    [[ -n "$pid" ]] && up="$(ps -p "$pid" -o etime= 2>/dev/null | tr -d ' ' || true)"
+    if [[ -n "$up" ]]; then echo "Menu bar icon: running (up $up)."
+    else echo "Menu bar icon: installed but not running (make restart or make menubar starts it)."; fi
+}
+
+daily_check() {  # the daily job runs this folder's code on its own Python; is that still true?
+    if [[ ! -x "$DAILY_PY" ]]; then echo "Daily job: not installed (ops/install-daily.sh)."; return; fi
+    local where
+    if ! where="$("$DAILY_PY" -c 'import crm.cli, crm, os; print(os.path.dirname(crm.__file__))' 2>/dev/null)"; then
+        echo "! Daily job: its Python can't load the app (a new dependency?): run ops/install-daily.sh." >&2
+    elif [[ "$where" != "$REPO/src/crm" ]]; then
+        echo "! Daily job: runs code from $where, not this folder: run ops/install-daily.sh here." >&2
+    else
+        echo "Daily job: uses this folder's code (it picks up changes on its next 5-minute check)."
+    fi
+}
+
+restart() {
+    pull_latest
+    down
+    up
+    menubar_restart
+    daily_check
+    echo "Now running: $(version)"
 }
 
 logs() {
@@ -138,7 +215,7 @@ case "${1:-}" in
     up) up ;;
     start) up --no-build ;;
     down) down ;;
-    restart) down; up ;;
+    restart) restart ;;
     status) status ;;
     logs) logs ;;
     *) echo "usage: ops/web.sh up|start|down|restart|status|logs" >&2; exit 2 ;;

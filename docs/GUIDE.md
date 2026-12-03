@@ -71,8 +71,8 @@ Or let `make` run those steps and keep the server in the background, from the re
 ```bash
 make up        # sync from Messages, build the web app, start crm serve in the background
 make down      # stop it
-make restart   # down, then up: after pulling changes
-make status    # is it running, and where
+make restart   # after merging a PR: pull, rebuild, restart the app and the menu bar icon
+make status    # is it running, which version, the menu bar icon and the daily job
 make logs      # the last lines of its log (~/.personal-crm/serve.log, owner-only)
 ```
 
@@ -84,6 +84,18 @@ How it behaves:
 - **What `make down` stops:** only `crm serve`, including one you started by hand. It
   never touches the database, the Keychain or the daily job.
 - **The log:** it starts fresh on every `make up`.
+- **What `make restart` does**, in order:
+  1. Gets the latest from GitHub (`git pull --ff-only`), but only on `main`. On another
+     branch, offline, or with local changes in the way, it says so and restarts with
+     what's there. `SKIP_PULL=1 make restart` skips this step.
+  2. `make down`, then `make up` (sync, rebuild, start). A database upgrade happens
+     here if the new code has one, with a backup first.
+  3. Restarts the menu bar icon so it runs the new code, if you installed it with
+     `make menubar`. It doesn't install it if you haven't.
+  4. Checks that the daily job still runs this folder's code on its own Python. It picks
+     up new code by itself on its next 5-minute check. If a new dependency means it
+     needs `ops/install-daily.sh` again, it says so.
+  5. Prints the version now running, e.g. `Now running: 3bf481a Merge pull request #29`.
 
 Run `crm open` (or click the menu bar icon) and the app opens already logged in. You can
 also open http://127.0.0.1:8765/app/ and paste `crm api-token`. Either way you stay logged
