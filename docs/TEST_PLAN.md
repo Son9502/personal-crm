@@ -52,6 +52,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M24 | Help page | No |
 | M25 | Settings | No |
 | M26 | Calendar | No |
+| M27 | Import from the Contacts app, merge duplicates | No |
 
 ### M1. Setup and encryption
 
@@ -690,6 +691,26 @@ About 10 minutes. Sends nothing and changes nothing (the calendar only reads). `
 | 26.10 | Click a name, a holiday and a status in the day's list | Each opens the right page | |
 | 26.11 | Make the window narrow (or open it on a phone over the network, if set up) | Month shows coloured dots instead of words; Week lists the days one under another | |
 | 26.12 | `crm calendar`, then `crm calendar --days 40 --only birthday --only holiday` | The next two weeks day by day; then only birthdays and holidays over 40 days | |
+
+### M27. Import from the Contacts app, merge duplicates
+
+About 20 minutes. Sends nothing. Merging can't be undone, so 27.7–27.10 use two test
+contacts you add for it. `make restart` first; the first command upgrades the database
+(schema v18; a backup is made first).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 27.1 | Contacts → **Import from Contacts** → **Read the Contacts app** | macOS asks to let Python control Contacts (once); after OK, "Reading from the Contacts app (N cards)" and the preview. If it says macOS didn't allow it: System Settings → Privacy & Security → Automation, turn Contacts on for Python, try again | |
+| 27.2 | **Who** → Only people I don't have yet, then Only people I already have, then Everyone | New only: just "new" cards (and skipped ones, with why). Already have: only people you have, "fills in birthday …" for those missing one, nobody new. Everyone: both | |
+| 27.3 | Import a few of them, then open one's page | Their birthday (and anniversary / nickname / other numbers if missing) is there; nothing you had changed | |
+| 27.4 | `crm import-vcard --from-contacts --new-only` (from Terminal), then answer N | Same list (Terminal may ask for Contacts access too); "Cancelled" | |
+| 27.5 | Contacts → **Find duplicates** | Likely pairs with why (same name, nickname, initial, same birthday…), or "No likely duplicates" | |
+| 27.6 | If a suggested pair isn't the same person: **Not the same person** | It disappears and doesn't come back after a reload | |
+| 27.7 | Add two test contacts: "Test Person" (a spare number) with a birthday, and "Test P" (your own email or a second spare number) with a note and a reminder | Both appear under Find duplicates ("an initial for the last name") | |
+| 27.8 | On that pair, pick which to keep, then **Merge…** | The plan: what moves (the other number, the note, the reminder…) and what's kept where both have something; nothing has changed yet | |
+| 27.9 | **Merge into …**, OK | "Merged …"; the kept one's page has both numbers, the note and the reminder; the other's page is gone | |
+| 27.10 | On the kept one's page: **Merge with…**, pick another test contact, Compare, then Cancel; then Remove the test contacts | The same plan view from a person's page; nothing merged after Cancel | |
+| 27.11 | `crm contact duplicates` | The same suggestions as the page, with the merge command for each | |
 
 ## 3. When to run what
 

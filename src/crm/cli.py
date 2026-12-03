@@ -21,7 +21,9 @@ from . import (
     drafts,
     holidays,
     lookup,
+    maccontacts,
     manage,
+    merge,
     messages,
     names,
     notes,
@@ -115,19 +117,31 @@ def build_parser() -> argparse.ArgumentParser:
               ["crm export", "crm export ~/Documents/crm-backup-2026-12"])
     exp.add_argument("folder", nargs="?", type=Path,
                      help="new or empty folder (default ~/.personal-crm/exports/<date-time>)")
-    iv = top("import-vcard", "import people from a vCard file (Apple / Google Contacts export)",
-             "Export from Contacts: select the people (or All Contacts), then File > Export > "
-             "Export vCard. Google Contacts: Export > vCard. Shows what it would do first: new "
+    iv = top("import-vcard", "import people from a vCard file, or straight from the Contacts app",
+             "--from-contacts reads this Mac's Contacts app directly (macOS asks once to allow "
+             "it; only names, nickname, numbers, emails, birthday, other dates and groups are "
+             "read). Or export a file from Contacts: select the people (or All Contacts), then "
+             "File > Export > Export vCard. Google Contacts: Export > vCard. Shows what it would "
+             "do first: new "
              "contacts, gaps it would fill in ones you have (birthday, anniversary, nickname; "
              "nothing is overwritten), and cards it skips. Filters narrow it to people you "
              "care about; --months / --since use your Messages history (needs Full Disk "
              "Access). Asks before importing unless --yes.",
-             ["crm import-vcard ~/Desktop/Contacts.vcf",
+             ["crm import-vcard --from-contacts --new-only",
+              "crm import-vcard --from-contacts --existing-only --with-birthday",
+              "crm import-vcard --from-contacts --months 6",
+              "crm import-vcard ~/Desktop/Contacts.vcf",
               "crm import-vcard Contacts.vcf --months 6",
               "crm import-vcard Contacts.vcf --with-birthday --tag imported",
               "crm import-vcard Contacts.vcf --name Rivera --yes",
               "crm import-vcard Family.vcf --groups-as-tags"])
-    iv.add_argument("file", type=Path, help="the .vcf file")
+    iv.add_argument("file", type=Path, nargs="?", help="the .vcf file (or use --from-contacts)")
+    iv.add_argument("--from-contacts", action="store_true",
+                    help="read this Mac's Contacts app instead of a file")
+    iwho = iv.add_mutually_exclusive_group()
+    iwho.add_argument("--new-only", action="store_true", help="only people you don't have yet")
+    iwho.add_argument("--existing-only", action="store_true",
+                      help="only fill in people you already have (birthdays and the rest); add nobody")
     iv.add_argument("--name", metavar="TEXT", help="only people whose name or nickname contains this")
     iv.add_argument("--with-birthday", action="store_true", help="only people with a birthday")
     iwhen = iv.add_mutually_exclusive_group()
@@ -277,6 +291,26 @@ def build_parser() -> argparse.ArgumentParser:
                   ["crm contact remove 4"])
     cr.add_argument("id", type=int, help="contact id (from crm contact list)")
     cr.add_argument("--yes", action="store_true", help="don't ask for confirmation")
+
+    _command(csub, "duplicates", "people who look like the same person, likeliest first",
+                   "Compares names (same name, words in another order, a typo, a nickname, an "
+                   "initial) and birthdays. Merge a pair with crm contact merge, or stop seeing "
+                   "it with crm contact not-duplicates.",
+                   ["crm contact duplicates"])
+    cm = _command(csub, "merge", "merge two people into one",
+                  "Keeps the first and moves everything from the second into it: numbers and "
+                  "emails, dates, notes, calls, reminders, tags, written messages and message "
+                  "history; then deletes the second. Where both have something, the first one "
+                  "wins. Shows what it will do and asks first, unless --yes.",
+                  ["crm contact merge 4 9", "crm contact merge 4 9 --yes"])
+    cm.add_argument("keep", type=int, help="the contact to keep")
+    cm.add_argument("other", type=int, help="the contact to merge into it (deleted after)")
+    cm.add_argument("--yes", action="store_true", help="don't ask for confirmation")
+    cnd = _command(csub, "not-duplicates", "two people aren't the same: stop suggesting them",
+                   examples=["crm contact not-duplicates 4 9", "crm contact not-duplicates 4 9 --undo"])
+    cnd.add_argument("a", type=int)
+    cnd.add_argument("b", type=int)
+    cnd.add_argument("--undo", action="store_true", help="suggest them again")
 
     tg = top("tag", "group contacts with tags, e.g. family or coworkers",
              "A holiday given to a tag (crm holiday assign) reaches everyone with it, "
@@ -1139,6 +1173,38 @@ def _contact(args, conn, settings, today) -> int:
         counts = manage.remove_contact(conn, args.id)
         print(f"Removed {counts['name']}: {counts['occasions']} occasion(s), "
               f"{counts['messages']} message(s)")
+    elif args.action == "duplicates":
+        found = merge.suggest(conn)
+        if not found:
+            print("No likely duplicates.")
+            return 0
+        for d in found:
+            a, b = d["a"], d["b"]
+            keep, other = (a, b) if d["keep"] == a["id"] else (b, a)
+            print(f"#{a['id']} {a['name']}  ·  #{b['id']} {b['name']}   ({'; '.join(d['reasons'])})")
+            print(f"    merge: crm contact merge {keep['id']} {other['id']}   "
+                  f"not the same: crm contact not-duplicates {a['id']} {b['id']}")
+    elif args.action == "merge":
+        p = merge.plan(conn, args.keep, args.other)
+        print(f"Keep #{args.keep} {p['keep']['name']}; merge in #{args.other} {p['other']['name']} "
+              "(deleted after)")
+        for m in p["moves"]:
+            print(f"  + {m}")
+        for k in p["kept"]:
+            print(f"  = {k}")
+        if not args.yes:
+            if not sys.stdin.isatty():
+                raise manage.UserError("Not a terminal: add --yes to merge")
+            if input("Merge them? [y/N] ").strip().lower() not in ("y", "yes"):
+                print("Cancelled")
+                return 1
+        merge.merge(conn, args.keep, args.other)
+        print(f"Merged into #{args.keep} {p['keep']['name']}")
+        if note := service.refresh_messages(conn, settings, today):
+            print(f"Note: {note}", file=sys.stderr)
+    elif args.action == "not-duplicates":
+        merge.not_duplicates(conn, args.a, args.b, undo=args.undo)
+        print("They'll be suggested again." if args.undo else "Won't suggest them again.")
     return 0
 
 
@@ -1567,10 +1633,18 @@ def _chats(args, settings, today) -> int:
 
 
 def _import_vcard(args, conn, settings, today) -> int:
-    try:
-        text = args.file.expanduser().read_text(encoding="utf-8", errors="replace")
-    except OSError as exc:
-        raise manage.UserError(f"Can't read {args.file}: {exc.strerror}") from None
+    if bool(args.file) == bool(args.from_contacts):
+        raise manage.UserError("Give a .vcf file, or --from-contacts to read the Contacts app")
+    if args.from_contacts:
+        print("Reading the Contacts app (macOS may ask you to allow it)…", file=sys.stderr)
+        text, _ = maccontacts.read_vcard()
+        source = "Contacts app"
+    else:
+        try:
+            text = args.file.expanduser().read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            raise manage.UserError(f"Can't read {args.file}: {exc.strerror}") from None
+        source = args.file.name
     since = None
     if args.since:
         try:
@@ -1587,13 +1661,16 @@ def _import_vcard(args, conn, settings, today) -> int:
             raise manage.UserError(f"--months / --since need your Messages history ({exc}); "
                                    "give Terminal Full Disk Access, or drop the filter") from None
     plan = vcard.preview(conn, text, name=args.name, with_birthday=args.with_birthday,
-                         last_seen=last_seen, since=since)
+                         last_seen=last_seen, since=since,
+                         who="new" if args.new_only else "existing" if args.existing_only else "all")
     rows = plan["cards"]
     filters = [f'name contains "{args.name}"' if args.name else "",
                "with a birthday" if args.with_birthday else "",
-               f"messaged since {since}" if since else ""]
+               f"messaged since {since}" if since else "",
+               "people you already have" if args.existing_only else "",
+               "people you don't have yet" if args.new_only else ""]
     which = ", ".join(f for f in filters if f)
-    print(f"{args.file.name}: {plan['total']} card(s)"
+    print(f"{source}: {plan['total']} card(s)"
           + (f"; {plan['shown']} match ({which})" if which else ""))
     marks = {"new": "+", "update": "~", "same": "=", "skip": "-"}
     for r in rows:
