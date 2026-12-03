@@ -14,6 +14,7 @@ from pathlib import Path
 from . import (
     activity,
     agenda,
+    calls,
     chatdb,
     chats,
     config,
@@ -2089,6 +2090,12 @@ def _sync_stats(conn, settings, today) -> int:
         except Exception as exc:
             print(f"WhatsApp: couldn't read it ({exc})", file=sys.stderr)
             code = 1
+    if settings.call_db:
+        try:
+            print(calls.describe(calls.sync(conn, settings, today)))
+        except Exception as exc:
+            print(f"Calls: couldn't read them ({exc})", file=sys.stderr)
+            code = 1
     return code
 
 
@@ -2136,6 +2143,8 @@ def _run_daily(conn, settings, today) -> int:
         print(f"chat.db sync/verify skipped: {exc}", file=sys.stderr)
         checked = None
     if problem := whatsapp.sync_quietly(conn, settings, today):  # on its own: never stops the rest
+        print(problem, file=sys.stderr)
+    if problem := calls.sync_quietly(conn, settings, today):
         print(problem, file=sys.stderr)
     reply_results = []
     if settings.my_handle:  # act on overnight replies before planning and sending

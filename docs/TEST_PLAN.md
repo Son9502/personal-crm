@@ -54,6 +54,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M26 | Calendar | No |
 | M27 | Import from the Contacts app, merge duplicates | No |
 | M28 | Family and gift ideas | Digest text to you |
+| M29 | Calls count as contact | No |
 
 ### M1. Setup and encryption
 
@@ -732,6 +733,23 @@ About 15 minutes, plus a look at the next morning's digest. Sends nothing to any
 | 28.9 | Next morning's digest: the text, or `tail -40 ~/.personal-crm/daily.log` | A "Family:" line for the relative's birthday ("turns N on …") and a "Gift ideas:" line for the person (the idea not given yet) | |
 | 28.10 | The morning after | The gift line doesn't repeat (it comes back once at a week before) | |
 | 28.11 | Remove the test links and ideas (Remove / Delete) | Gone from both pages; the shared anniversary copy is gone too | |
+
+### M29. Calls count as contact
+
+About 10 minutes. Sends nothing. `make restart` first; the first command upgrades the
+database (schema v20; a backup is made first). Calls from your iPhone only show up on the
+Mac with iPhone → Settings → Apps → Phone → "Calls on Other Devices" on (and FaceTime on
+the Mac signed in to the same Apple Account).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 29.1 | `crm sync-stats` | A "Calls: N contact(s) you talked to in the last 36 months (M one-to-one call(s) read)" line, after the Messages and WhatsApp ones; no error | |
+| 29.2 | Open the page of someone you call | Overview: "Last call …" with calls made / taken (and missed) in the last 3 months and the minutes | |
+| 29.3 | Report | A Calls column; someone you only call (no messages) isn't faded | |
+| 29.4 | Call (or FaceTime) someone briefly who's on Reach out, then `crm sync-stats` and reload Reach out | They're no longer due; their "Last in touch" is today | |
+| 29.5 | Let a call to you ring out (or decline one) from a contact, `crm sync-stats` | Their page counts it as missed; it doesn't change their last call or last in touch | |
+| 29.6 | `CRM_CALLS=0 crm sync-stats` | "Calls: no call history on this Mac (or CRM_CALLS=0)" | |
+| 29.7 | Next morning: `grep -i "call" ~/.personal-crm/daily.log \| tail -3` | No "Call counting skipped" (the daily job's Python can read the call history) | |
 
 ## 3. When to run what
 

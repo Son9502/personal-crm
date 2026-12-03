@@ -181,7 +181,7 @@ def test_report_totals_trend_and_order(env):
     assert [(p["name"], p["days_since"]) for p in data["people"]] == [
         ("Cy", None), ("Bo", 259), ("Book club", 19), ("Ada Lovelace", 13)]
     assert data["totals"] == {"contacts": 4, "in_touch": 2, "quiet": 2, "slipping": 0,
-                              "sent": 8, "received": 13, "whatsapp": 0}
+                              "sent": 8, "received": 13, "whatsapp": 0, "calls": 0}
 
 
 def test_report_for_one_tag(env):
@@ -448,7 +448,7 @@ def test_rhythm_usual_gap_and_slipping(env):
     assert activity.describe_rhythm(r[weekly]) == "usually every 7 days; it's been 40 days"
     assert activity.describe_rhythm(r[daily]) == "usually every day; it's been 5 days"
     assert activity.describe_rhythm(r[sparse]).startswith("not enough history yet (2 day(s)")
-    assert activity.describe_rhythm(None) == "no messages in the last year"
+    assert activity.describe_rhythm(None) == "not in touch in the last year"
 
 
 def test_rhythm_uses_the_median_so_one_long_break_doesnt_skew_it(env):

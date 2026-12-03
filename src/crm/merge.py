@@ -85,8 +85,10 @@ def _summary(conn, contact_id: int) -> dict:
     count = lambda sql: conn.execute(sql, (contact_id,)).fetchone()[0]  # noqa: E731
     birthday = conn.execute("SELECT month, day, year FROM occasions WHERE contact_id = ? AND kind = 'birthday'",
                             (contact_id,)).fetchone()
-    last = conn.execute("SELECT MAX(COALESCE(last_sent_at, ''), COALESCE(last_received_at, '')) "
-                        "FROM all_stats WHERE contact_id = ?", (contact_id,)).fetchone()
+    last = conn.execute("SELECT last_contact FROM (SELECT c.id, MAX(COALESCE(a.last_sent_at, ''), "
+                        "COALESCE(a.last_received_at, ''), COALESCE(k.last_call_at, '')) AS last_contact "
+                        "FROM contacts c LEFT JOIN all_stats a ON a.contact_id = c.id "
+                        "LEFT JOIN call_stats k ON k.contact_id = c.id WHERE c.id = ?)", (contact_id,)).fetchone()
     return {
         "id": c["id"], "name": c["name"], "nickname": c["nickname"], "kind": c["kind"],
         "handles": [c["handle"], *manage.extra_handles(conn, contact_id)],

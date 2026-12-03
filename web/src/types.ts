@@ -148,6 +148,8 @@ export interface ContactDetail extends Omit<Contact, 'occasions' | 'recent_messa
   /** WhatsApp alone; null if never on WhatsApp (or WhatsApp isn't on this Mac). */
   whatsapp_last_sent_at: string | null
   whatsapp_last_received_at: string | null
+  /** From this Mac's call history; counts are for the last `months` months. */
+  calls: CallSummary
   occasions: Occasion[]
   keep_in_touch: KeepInTouch
   latest_note: NoteRef | null
@@ -240,6 +242,8 @@ export interface ReportPerson {
   total: number
   /** How many of `total` were on WhatsApp (the rest: Messages). */
   whatsapp: number
+  /** Calls that connected, either way, in the period (not part of `total`). */
+  calls: number
   active_months: number
   trend: number[]
   last_contact: string | null
@@ -263,7 +267,7 @@ export interface Report {
   added_since_sync: number
   people: ReportPerson[]
   totals: { contacts: number; in_touch: number; quiet: number; slipping: number; sent: number;
-    received: number; whatsapp: number }
+    received: number; whatsapp: number; calls: number }
 }
 
 export interface TagReport {
@@ -379,4 +383,15 @@ export interface GiftIdea {
   body: string
   given_on: string | null
   created_at: string
+}
+
+export interface CallSummary {
+  last_call_at: string | null
+  last_outgoing_at: string | null
+  last_incoming_at: string | null
+  months: number
+  outgoing: number
+  incoming: number
+  missed: number
+  minutes: number
 }

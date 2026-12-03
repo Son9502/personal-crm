@@ -49,6 +49,7 @@ class Settings:
     chat_db: Path
     ollama_allow_remote: bool = False  # CRM_OLLAMA_ALLOW_REMOTE=1: let rewording leave this Mac
     whatsapp_dirs: tuple[Path, ...] = ()  # WhatsApp desktop data folders to count; () = off
+    call_db: Path | None = None           # macOS call history to count; None = off
 
 
 def load() -> Settings:
@@ -72,7 +73,18 @@ def load() -> Settings:
             os.environ.get("CRM_CHAT_DB", Path.home() / "Library/Messages/chat.db")
         ).expanduser(),
         whatsapp_dirs=_whatsapp_dirs(),
+        call_db=_call_db(),
     )
+
+
+CALL_DB = "~/Library/Application Support/CallHistoryDB/CallHistory.storedata"
+
+
+def _call_db() -> Path | None:
+    """CRM_CALLS=0 turns call counting off; CRM_CALL_DB points it at another file."""
+    if not _flag("CRM_CALLS", True):
+        return None
+    return Path(os.environ.get("CRM_CALL_DB") or CALL_DB).expanduser()
 
 
 # WhatsApp and WhatsApp Business keep their chats here (the Mac App Store apps).
