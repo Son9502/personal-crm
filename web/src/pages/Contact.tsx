@@ -117,7 +117,8 @@ export default function Contact() {
   const unsent = outbox.filter((x) => UNSENT.includes(x.status))
   const counts: Partial<Record<TabKey, number>> = { overview: unsent.length, history: history.length }
   const service = contact.kind === 'group' ? null
-    : contact.service ?? `auto (${contact.detected_service ?? 'imessage'})`
+    : contact.send_via === 'whatsapp' ? 'WhatsApp (one tap)'
+      : contact.service ?? `auto (${contact.detected_service ?? 'imessage'})`
 
   return (
     <main className="page">
@@ -188,7 +189,7 @@ export default function Contact() {
               </section>
             )}
 
-            {!contact.timezone && contact.timezone_choices?.suggested && !editing && (
+            {!contact.timezone && contact.timezone_choices?.suggested && !editing && contact.send_via !== 'whatsapp' && (
               <TimezoneHint contactId={id} suggested={contact.timezone_choices.suggested} onChanged={changed} />
             )}
 
@@ -200,7 +201,7 @@ export default function Contact() {
               </section>
             )}
 
-            <Composer contactId={id} name={contact.name}
+            <Composer contactId={id} name={contact.name} whatsapp={contact.send_via === 'whatsapp'}
               callName={contact.nickname ?? contact.name.split(' ')[0]} onDone={changed} />
 
             <KeepInTouch contact={contact} onChanged={changed} />
@@ -311,7 +312,7 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
   const [firstName, setFirstName] = useState(contact.first_name ?? '')
   const [lastName, setLastName] = useState(contact.last_name ?? '')
   const [handle, setHandle] = useState(contact.handle)
-  const [service, setService] = useState(contact.service ?? 'auto')
+  const [service, setService] = useState(contact.send_via === 'whatsapp' ? 'whatsapp' : contact.service ?? 'auto')
   const [timezone, setTimezone] = useState(contact.timezone ?? '')
   const tzChoices = contact.timezone_choices
   const listedZones = new Set([...(tzChoices?.suggested?.zones ?? []), ...(tzChoices?.common ?? [])].map((z) => z.zone))
@@ -329,7 +330,15 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
     if (firstName !== (contact.first_name ?? '')) changes.first_name = firstName
     if (lastName !== (contact.last_name ?? '')) changes.last_name = lastName
     if (handle !== contact.handle) changes.handle = handle
-    if (contact.kind === 'person' && service !== (contact.service ?? 'auto')) changes.service = service
+    if (contact.kind === 'person') {
+      const wasWhatsApp = contact.send_via === 'whatsapp'
+      if (service === 'whatsapp') {
+        if (!wasWhatsApp) changes.send_via = 'whatsapp'
+      } else {
+        if (wasWhatsApp) changes.send_via = 'messages'
+        if (service !== (contact.service ?? 'auto')) changes.service = service
+      }
+    }
     if (timezone !== (contact.timezone ?? '')) changes.timezone = timezone
     if (wantsPersonal !== Boolean(contact.wants_personal)) changes.wants_personal = wantsPersonal
     if (notes !== (contact.notes ?? '')) changes.notes = notes
@@ -381,7 +390,13 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
               <option value="auto">Auto (from Messages history)</option>
               <option value="imessage">iMessage</option>
               <option value="sms">SMS</option>
+              <option value="whatsapp" disabled={!contact.whatsapp_ok}>
+                WhatsApp (one tap{contact.whatsapp_ok ? '' : ': needs a phone number'})</option>
             </select>
+            {service === 'whatsapp' && (
+              <p className="muted small">Not sent automatically: on their day it waits in Drafts → WhatsApp with
+                a button that opens WhatsApp with the message filled in. You press send.</p>
+            )}
           </div>
         )}
         <div className="field">

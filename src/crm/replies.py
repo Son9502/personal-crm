@@ -24,7 +24,7 @@ import json
 import re
 from datetime import UTC, date, datetime, timedelta
 
-from . import chatdb, manage, notes, reminders, service
+from . import chatdb, manage, notes, onetap, reminders, service
 from .config import Settings
 from .errors import UserError
 
@@ -35,6 +35,7 @@ _VERBS = {
     "done": "done",
     "snooze": "snooze",
     "called": "called", "call": "called", "saw": "saw",
+    "sent": "sent",     # sent on WhatsApp (one-tap send)
 }
 _ID = re.compile(r"^[#r]?(\d+)$", re.IGNORECASE)
 
@@ -166,6 +167,16 @@ def _run(conn, verb: str, args: list[str], digests: list[dict], today: date) -> 
             return [f"snoozed {c['name']} until {until}"]
         except UserError as exc:
             return [f"snooze {ids[0]}: {exc}"]
+    if verb == "sent":
+        out = []
+        for i in ids:
+            try:
+                name = onetap._row(conn, i)["name"]
+                onetap.mark_sent(conn, i, today)
+                out.append(f"marked #{i} {name} sent on WhatsApp")
+            except UserError as exc:
+                out.append(str(exc))
+        return out
     if verb in ("called", "saw"):
         out = []
         for i in ids:

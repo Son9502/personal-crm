@@ -22,6 +22,11 @@ export interface OutboxItem {
   local_send?: LocalSend | null
   /** Sends spread out (Settings): the window here, for people without a time zone. */
   send_window?: { from: string; until: string } | null
+  send_via: 'messages' | 'whatsapp'
+  /** Sent from WhatsApp by you (one-tap send); null for Messages. */
+  sent_via: 'whatsapp' | null
+  /** One-tap send: links that open WhatsApp with the message filled in. */
+  whatsapp?: { app_link: string | null; web_link: string | null; due: boolean } | null
 }
 
 export interface LocalSend {
@@ -118,6 +123,8 @@ export interface Contact {
   notes: string | null
   service: 'imessage' | 'sms' | null
   detected_service: 'imessage' | 'sms' | null
+  /** whatsapp: one-tap send (you send each approved message from WhatsApp yourself). */
+  send_via: 'messages' | 'whatsapp'
   timezone: string | null
   wants_personal: number
   occasions: number
@@ -153,6 +160,8 @@ export interface Occasion {
 }
 
 export interface ContactDetail extends Omit<Contact, 'occasions' | 'recent_messages'> {
+  /** A person whose main handle is a phone number: one-tap WhatsApp send is possible. */
+  whatsapp_ok: boolean
   /** The latest of Messages and WhatsApp. */
   last_sent_at: string | null
   last_received_at: string | null

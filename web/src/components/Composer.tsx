@@ -14,11 +14,13 @@ interface Props {
   /** What you call them, for the placeholder. */
   callName: string
   onDone: (message: string) => void
+  /** One-tap WhatsApp contact: approving puts it in Drafts → WhatsApp; nothing sends from here. */
+  whatsapp?: boolean
 }
 
 /** Write a one-off message: save it as a draft, approve it for a later date, or send it
  *  now (after confirming the exact text). Nothing is sent without that confirmation. */
-export default function Composer({ contactId, name, callName, onDone }: Props) {
+export default function Composer({ contactId, name, callName, onDone, whatsapp = false }: Props) {
   const { paused, dry_run } = useSendStatus()
   const { run, busy, error } = useAction()
   const [body, setBody] = useState('')
@@ -54,7 +56,9 @@ export default function Composer({ contactId, name, callName, onDone }: Props) {
     })
     if (done) {
       reset()
-      onDone(`Approved #${done.id}: it goes out on ${fmtDay(done.send_on)} with the daily run.`)
+      onDone(whatsapp
+        ? `Approved #${done.id}: on ${fmtDay(done.send_on)} it waits in Drafts → WhatsApp for you to send.`
+        : `Approved #${done.id}: it goes out on ${fmtDay(done.send_on)} with the daily run.`)
     }
   }
 
@@ -88,19 +92,19 @@ export default function Composer({ contactId, name, callName, onDone }: Props) {
             placeholder="Message" />
         </div>
       </div>
-      {paused && <p className="note">Sending is paused (CRM_PAUSE=1), so Send now is off.</p>}
-      {dry_run && !paused && (
+      {paused && !whatsapp && <p className="note">Sending is paused (CRM_PAUSE=1), so Send now is off.</p>}
+      {dry_run && !paused && !whatsapp && (
         <p className="note">Dry run (CRM_DRY_RUN=1): Send now only prints the message.</p>
       )}
       {error && <p className="error">{error}</p>}
       <div className="actions">
         <button disabled={busy || !body.trim()}>Save as draft</button>
-        {today ? (
+        {today && !whatsapp ? (
           <button type="button" className="primary" disabled={busy || !body.trim() || paused}
             onClick={sendNow}>Send now…</button>
         ) : (
           <button type="button" className="primary" disabled={busy || !body.trim() || !sendOn}
-            onClick={approveForLater}>Approve for {sendOn}</button>
+            onClick={approveForLater}>{whatsapp && today ? 'Approve, to send on WhatsApp' : `Approve for ${sendOn}`}</button>
         )}
       </div>
     </form>

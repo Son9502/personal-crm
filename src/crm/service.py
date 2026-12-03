@@ -133,7 +133,7 @@ def plan_drafts(conn, settings: Settings, today: date, rng=random) -> list[int]:
 def list_outbox(conn, status: str | None = None):
     sql = """SELECT x.id, x.send_on, x.status, x.body, x.error, x.attempted_at, x.sent_at,
                     x.source, x.note, x.contact_id, x.occasion_id, c.name, c.kind, c.timezone,
-                    COALESCE(o.label, x.label) AS label, o.holiday_id
+                    COALESCE(o.label, x.label) AS label, o.holiday_id, c.handle, c.send_via, x.sent_via
              FROM outbox x
              JOIN contacts c ON c.id = x.contact_id
              LEFT JOIN occasions o ON o.id = x.occasion_id"""
@@ -319,7 +319,7 @@ def _service_for(row) -> str:
 
 
 _SEND_SQL = """SELECT x.id, x.body, x.send_on, x.status, c.name, c.kind, c.handle, c.service, c.timezone,
-                     s.service AS detected_service
+                     c.send_via, s.service AS detected_service
               FROM outbox x
               JOIN contacts c ON c.id = x.contact_id
               LEFT JOIN contact_stats s ON s.contact_id = c.id"""
@@ -373,6 +373,8 @@ def send_now(conn, settings: Settings, outbox_id: int, today: date) -> str:
         raise UserError(f"No message #{outbox_id}")
     if row["status"] != "approved":
         raise UserError(f"#{outbox_id} is {row['status']}: only approved messages can be sent")
+    if row["send_via"] == "whatsapp":
+        raise UserError(f"#{outbox_id} is for WhatsApp: send it with its link (crm whatsapp), then mark it sent")
     if settings.paused:
         raise UserError("Sending is paused (CRM_PAUSE=1 in .env): nothing was sent")
     send_on = date.fromisoformat(row["send_on"])
@@ -488,7 +490,8 @@ def send_due(conn, settings: Settings, today: date, now: datetime | None = None,
     window = spread(conn)
     here = now.astimezone().replace(tzinfo=None)
     candidates = conn.execute(   # a day ahead too: it may already be tomorrow where they are
-        _SEND_SQL + " WHERE x.status = 'approved' AND x.send_on <= ? ORDER BY x.send_on, x.id",
+        _SEND_SQL + " WHERE x.status = 'approved' AND c.send_via = 'messages' AND x.send_on <= ?"
+                    " ORDER BY x.send_on, x.id",   # WhatsApp ones wait for you (onetap)
         ((today + timedelta(days=1)).isoformat(),),
     ).fetchall()
     rows, later = [], 0

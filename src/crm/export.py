@@ -124,12 +124,12 @@ def export_all(conn, out_dir: Path) -> dict[str, int]:
                    *(_date(o["month"], o["day"], o["year"]) if (o := first.get(k)) else ""
                      for k in ("birthday", "anniversary")),
                    ";".join(direct), ";".join(by_contact.get(c["id"], [])), c["notes"],
-                   c["service"], c["timezone"], c["wants_personal"]]
+                   c["service"], c["timezone"], c["wants_personal"], c["send_via"]]
 
     counts["contacts.csv"] = _write(
         out_dir / "contacts.csv",
         ["name", "nickname", "kind", "handle", "birthday", "anniversary", "holidays", "tags",
-         "notes", "service", "timezone", "wants_personal"],
+         "notes", "service", "timezone", "wants_personal", "send_via"],
         contact_rows(),
     )
 

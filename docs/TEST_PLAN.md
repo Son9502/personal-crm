@@ -59,6 +59,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M31 | The app on your phone (Tailscale) | No |
 | M32 | Spreading the day's messages | A few approved messages |
 | M33 | Staying logged in, `crm open` | No |
+| M34 | WhatsApp one-tap send | One WhatsApp message (to yourself or someone who expects it) |
 
 ### M1. Setup and encryption
 
@@ -820,6 +821,26 @@ the menu bar icon runs the new code.
 | 33.6 | `make down`, then `crm open` | "The web app isn't running: start it with make restart …"; nothing opens. `make up` after | |
 | 33.7 | Log out, look at the login page | Says to run `crm open` or use the menu bar, and that you stay logged in for 30 days | |
 | 33.8 | Settings → Phone → Log out all the others | The phone goes back to the login page; this browser stays in | |
+
+### M34. WhatsApp one-tap send
+
+About 10 minutes. Sends one WhatsApp message, by you. Merge, then `make restart` (schema
+v23; a backup is made first) and `make menubar`. Use someone who won't mind a test, or a
+second number of your own.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 34.1 | A contact with an email as their handle: Edit → Send with | "WhatsApp (one tap: needs a phone number)" is greyed out | |
+| 34.2 | The test contact: Edit → Send with → **WhatsApp (one tap)**, Save | The header says "WhatsApp (one tap)"; no time-zone suggestion box | |
+| 34.3 | On their page, Write a message: "Testing one-tap send", today | The button says "Approve, to send on WhatsApp" (no Send now). Approve it | |
+| 34.4 | Drafts | A **WhatsApp** tab with 1; the card says "on WhatsApp: you send it (one tap)" with **Send on WhatsApp** and **Mark sent**. Menu bar: "1 message to send on WhatsApp" | |
+| 34.5 | `crm whatsapp` | The message, and a `https://wa.me/<their number>?text=…` link | |
+| 34.6 | On the phone (the app over Tailscale): Drafts → WhatsApp → **Send on WhatsApp** | WhatsApp opens on their chat with the text filled in. Press send | |
+| 34.7 | Back in the browser | The card asks "Did it send?" → **Yes, mark sent**. It moves to Sent: "sent … on WhatsApp" | |
+| 34.8 | Sent tab → **Not sent after all** | Back in the WhatsApp tab. Then `crm whatsapp sent <id>`: sent again | |
+| 34.9 | `crm send-now <id of another approved WhatsApp message>` (approve one first, or skip this) | "is for WhatsApp: send it with its link…"; nothing sent | |
+| 34.10 | Next morning, with one approved for that day: `grep -A12 "run-daily" ~/.personal-crm/daily.log \| tail -14` and your digest text | "To send on WhatsApp (tap the link, then send):" with the wa.me link; the daily run didn't send it. Reply `sent <id>`: a "crm: marked #… sent on WhatsApp" text comes back | |
+| 34.11 | Set the contact back to iMessage/SMS if you prefer | Their approved messages go through Messages again | |
 
 ## 3. When to run what
 
