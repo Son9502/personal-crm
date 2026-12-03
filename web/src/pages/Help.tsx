@@ -63,7 +63,8 @@ export default function Help() {
             A greeting more than a day late isn't sent (it's marked missed). Approved messages due today
             also have <strong>Send now</strong>.</li>
         </ol>
-        <p><strong>The daily run</strong> (9:05 every morning, or when the Mac wakes): reads Messages and
+        <p><strong>The daily run</strong> (every morning at the time in <Link to="/settings">Settings</Link>, 9:05 unless
+          you changed it; or when the Mac wakes): reads Messages and
           WhatsApp (times and counts only), checks the last week's sends were delivered, acts on your replies,
           makes new drafts, sends what's approved and due (at most 25 a run), then texts you a digest:
           new drafts, reminders due, and who to reach out to.</p>
@@ -91,6 +92,9 @@ export default function Help() {
           <dt><Link to="/report">Report</Link></dt>
           <dd>Who you're in touch with: longest silence first, messages each way (Messages and WhatsApp,
             with a WhatsApp column when there's any), usual rhythm, slipping, who starts. Also by tag.</dd>
+          <dt><Link to="/settings">Settings</Link></dt>
+          <dd>Theme (light, dark or follow the Mac), accent colour, font, text size, date and time format,
+            results per page, when the daily run happens, and downloading your contacts as a .vcf file.</dd>
         </dl>
       </section>
 
@@ -137,8 +141,9 @@ export default function Help() {
           <li><strong>The one exception:</strong> your replies to the digest, in your chat with yourself
             only, after a recent digest. Only the command is stored (<code>approve 4 5</code>), never the
             text.</li>
-          <li><strong>Stored:</strong> contacts, dates, your notes and messages, and counts. Exports
-            (<Cmd>crm export</Cmd>) are not encrypted: keep them somewhere safe.</li>
+          <li><strong>Stored:</strong> contacts, dates, your notes and messages, counts, and your settings.
+            Exports (<Cmd>crm export</Cmd>, and the .vcf download in Settings) are not encrypted: keep them
+            somewhere safe.</li>
           <li><strong>The optional local model</strong> (Ollama) only rewords default drafts, only on this
             Mac, and only sees a first name, the occasion and your notes.</li>
           <li><strong>Losing the Keychain key means losing the database.</strong> Back it up (README → Backups).</li>
@@ -166,9 +171,10 @@ export default function Help() {
         </Faq>
         <Faq q="The daily run didn't run">
           <p>Check <Cmd>tail -40 ~/.personal-crm/daily.log</Cmd> (each run starts with a dated line) and
-            <Cmd>launchctl list | grep personal-crm</Cmd>. Run it now with
-            <Cmd>launchctl kickstart gui/$(id -u)/com.personal-crm.daily</Cmd>, or reinstall with
-            <Cmd>ops/install-daily.sh</Cmd>.</p>
+            <Cmd>launchctl list | grep personal-crm</Cmd>. It runs once a day at or after the time in
+            <Link to="/settings">Settings</Link>; <Cmd>crm settings</Cmd> shows when it last ran. Run it now with
+            <Cmd>crm run-daily</Cmd>, or reinstall the job with <Cmd>ops/install-daily.sh</Cmd> (needed once if
+            it was set up before the daily run time setting existed).</p>
         </Faq>
         <Faq q="The web app won't start, or shows old pages">
           <p><Cmd>make status</Cmd> and <Cmd>make logs</Cmd> say why. After pulling changes,
@@ -205,7 +211,8 @@ export default function Help() {
             <tr><td><Cmd>crm report</Cmd></td><td>who you're in touch with</td></tr>
             <tr><td><Cmd>crm sync-stats</Cmd></td><td>read Messages and WhatsApp now</td></tr>
             <tr><td><Cmd>crm run-daily</Cmd></td><td>do the whole daily run now</td></tr>
-            <tr><td><Cmd>crm export</Cmd></td><td>everything to CSV (unencrypted)</td></tr>
+            <tr><td><Cmd>crm export</Cmd></td><td>everything to CSV and a .vcf (unencrypted)</td></tr>
+            <tr><td><Cmd>crm settings</Cmd></td><td>see or change settings (<Cmd>crm settings set daily_run_time 8:30</Cmd>)</td></tr>
           </tbody>
         </table>
       </section>

@@ -1,0 +1,177 @@
+import { useContext, useState } from 'react'
+import { Link } from 'react-router'
+import { todayIso } from '../dates.ts'
+import { fmtClock, fmtDateTime, fmtDay, type Prefs } from '../prefs.ts'
+import { PrefsContext } from '../prefsContext.ts'
+import { useAction } from '../useAction.ts'
+
+/** Settings: how the app looks, how dates read, results per page, when the daily run
+ *  happens, and exporting contacts as a .vcf file. Saved as soon as you change them. */
+
+const ACCENT_SWATCH: Record<string, string> = {
+  green: '#2f6f5e', blue: '#2459a8', purple: '#6a3fa0', orange: '#a6501a', pink: '#a33a6b', gray: '#4a4d52',
+}
+
+function Choices({ name, label, value, options, onPick, busy, swatch }: {
+  name: keyof Prefs
+  label: string
+  value: string
+  options: { value: string; label: string }[]
+  onPick: (key: keyof Prefs, value: string) => void
+  busy: boolean
+  swatch?: boolean
+}) {
+  return (
+    <fieldset className="choices">
+      <legend>{label}</legend>
+      {options.map((o) => (
+        <label key={o.value} className={`choice${o.value === value ? ' on' : ''}`}>
+          <input type="radio" name={name} value={o.value} checked={o.value === value} disabled={busy}
+            onChange={() => onPick(name, o.value)} />
+          {swatch && <span className="accent-dot" style={{ background: ACCENT_SWATCH[o.value] }} aria-hidden />}
+          {o.label}
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
+/** Every 5 minutes from `earliest` to `latest` ("HH:MM"), plus `current` if it's off that
+ *  grid (set with `crm settings`), so the list only offers times the app accepts. */
+function runTimes(earliest: string, latest: string, current: string): string[] {
+  const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
+  const hhmm = (n: number) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
+  const out: string[] = []
+  for (let n = mins(earliest); n <= mins(latest); n += 5) out.push(hhmm(n))
+  if (!out.includes(current)) out.push(current)
+  return out.sort()
+}
+
+function clearSavedPageSizes(): void {
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith('pageSize:')) localStorage.removeItem(key)
+  } catch { /* storage off */ }
+}
+
+export default function Settings() {
+  const { info, save, reset } = useContext(PrefsContext)
+  const act = useAction()
+  const [flash, setFlash] = useState<string | null>(null)
+  const [runTime, setRunTime] = useState<string | null>(null)  // null: not being edited
+
+  if (!info) return <main className="page"><h1>Settings</h1><p className="muted">Loading…</p></main>
+  const v = info.values
+  const run = info.daily_run
+  const timeShown = runTime ?? v.daily_run_time
+
+  async function pick(key: keyof Prefs, value: string) {
+    if (key === 'page_size') clearSavedPageSizes()
+    setFlash(null)
+    if (await act.run(async () => { await save({ [key]: value }); return true })) setFlash('Saved.')
+  }
+
+  async function saveRunTime(e: React.FormEvent) {
+    e.preventDefault()
+    if (timeShown < run.early && !confirm(
+      `The daily run is also when the day's birthday and holiday messages go out. ` +
+      `Send them as early as ${fmtClock(timeShown)}?`)) return
+    setFlash(null)
+    if (await act.run(async () => { await save({ daily_run_time: timeShown }); return true })) {
+      setRunTime(null)
+      setFlash(`The daily run now happens at ${fmtClock(timeShown)}.`)
+    }
+  }
+
+  function exportVcf(e: React.MouseEvent) {
+    if (!confirm('The .vcf file is NOT encrypted: names, numbers, emails, birthdays and tags of everyone ' +
+      'in the app. Save it somewhere private and delete it when you’re done. Download it?')) e.preventDefault()
+  }
+
+  async function resetAll() {
+    if (!confirm('Put every setting back to its default (including the daily run time)?')) return
+    clearSavedPageSizes()
+    setFlash(null)
+    if (await act.run(async () => { await reset(); return true })) {
+      setRunTime(null)
+      setFlash('Back to the defaults.')
+    }
+  }
+
+  return (
+    <main className="page settings">
+      <div className="page-head">
+        <div>
+          <h1>Settings</h1>
+          <p className="muted">Saved as soon as you change them, and the same in every browser.</p>
+        </div>
+      </div>
+      {act.error && <p className="error">{act.error}</p>}
+      {flash && !act.error && <p className="ok" role="status">{flash}</p>}
+
+      <section className="card stack">
+        <h2>Appearance</h2>
+        <Choices name="theme" label="Theme" value={v.theme} options={info.choices.theme} onPick={pick} busy={act.busy} />
+        <Choices name="accent" label="Accent colour" value={v.accent} options={info.choices.accent}
+          onPick={pick} busy={act.busy} swatch />
+        <Choices name="font" label="Font" value={v.font} options={info.choices.font} onPick={pick} busy={act.busy} />
+        <Choices name="text_size" label="Text size" value={v.text_size} options={info.choices.text_size}
+          onPick={pick} busy={act.busy} />
+        <p className="preview card">The quick brown fox: <button className="primary" type="button" tabIndex={-1}>A button</button>
+          {' '}<span className="badge">a tag</span> <span className="muted">and some quieter text.</span></p>
+      </section>
+
+      <section className="card stack">
+        <h2>Dates and times</h2>
+        <Choices name="date_format" label="Dates" value={v.date_format} options={info.choices.date_format}
+          onPick={pick} busy={act.busy} />
+        <Choices name="time_format" label="Times" value={v.time_format} options={info.choices.time_format}
+          onPick={pick} busy={act.busy} />
+        <p className="muted small">Today is {fmtDay(todayIso())}; the daily run is at {fmtClock(v.daily_run_time)}.</p>
+      </section>
+
+      <section className="card stack">
+        <h2>Lists</h2>
+        <Choices name="page_size" label="Results per page to start with" value={v.page_size}
+          options={info.choices.page_size} onPick={pick} busy={act.busy} />
+        <p className="muted small">Changing this applies to every list, including ones where you'd picked a
+          different number.</p>
+      </section>
+
+      <section className="card stack">
+        <h2>Daily run</h2>
+        <p>Every morning the app reads Messages and WhatsApp, makes new drafts, <strong>sends the day's approved
+          messages</strong>, and texts you the digest. Choose when (between {fmtClock(run.earliest)} and
+          {' '}{fmtClock(run.latest)}); it starts within 5 minutes of that time, or when the Mac wakes.</p>
+        <form className="field inline" onSubmit={saveRunTime}>
+          <label htmlFor="run-time" className="sr-only">Daily run time</label>
+          <select id="run-time" value={timeShown} disabled={act.busy} onChange={(e) => setRunTime(e.target.value)}>
+            {runTimes(run.earliest, run.latest, v.daily_run_time).map((t) => (
+              <option key={t} value={t}>{fmtClock(t)}</option>
+            ))}
+          </select>
+          <button className="primary" disabled={act.busy || runTime === null || runTime === v.daily_run_time}>
+            Save time</button>
+          {timeShown < run.early && <span className="warn-text small">Early: messages go out then too.</span>}
+        </form>
+        <p className="muted small">Last scheduled run: {fmtDateTime(run.last_scheduled_run, 'not yet')}.
+          If you set the daily job up before this setting existed, run <code>ops/install-daily.sh</code> once
+          so it follows this time.</p>
+      </section>
+
+      <section className="card stack">
+        <h2>Export</h2>
+        <p>Download everyone as a <strong>.vcf</strong> file for Apple Contacts, Google Contacts or a phone:
+          names, nicknames, every number and email, birthdays, anniversaries, and tags as groups. Group chats
+          aren't included. The file isn't encrypted.</p>
+        <p><a className="button-link" href="/export/contacts.vcf" download onClick={exportVcf}>Download contacts (.vcf)</a></p>
+        <p className="muted small">Everything else (CSV files, plus the same .vcf) comes from <code>crm export</code>,
+          saved owner-only. To bring contacts in instead, see <Link to="/contacts/import">Import</Link>.</p>
+      </section>
+
+      <section className="card stack">
+        <h2>Start over</h2>
+        <p><button className="danger-quiet" onClick={resetAll} disabled={act.busy}>Reset all settings</button></p>
+      </section>
+    </main>
+  )
+}

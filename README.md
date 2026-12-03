@@ -179,7 +179,8 @@ need the app. Messages that aren't commands are ignored.
 
 `crm run-daily` does sync -> verify -> plan -> send -> digest. The digest lists new drafts,
 reminders due and who to reach out to; if `CRM_MY_HANDLE` is set, it's texted to you
-(notes included, so they travel through Messages to your own number). To run it every morning at 9:05:
+(notes included, so they travel through Messages to your own number). To run it every morning (at
+9:05, or the time you choose in Settings or with `crm settings set daily_run_time 8:30`):
 
 ```bash
 ops/install-daily.sh                 # fills in your paths and loads the launchd jobs
@@ -192,7 +193,10 @@ through Terminal, so Terminal's access doesn't count). Because macOS grants the
 permission per program file, no other Python script on this Mac gets it. Rerun the script
 after a dependency changes. Each run is logged with a dated header in
 `~/.personal-crm/daily.log`, which is owner-only and keeps the last 30 runs (it holds names
-and message text). A Mac asleep at 9:05 runs the job when it wakes;
+and message text). The job checks every 5 minutes and runs once a day at or after your
+daily run time (`crm run-daily --if-due`), so changing the time needs no reinstall; if
+you installed the job before that setting existed, run `ops/install-daily.sh` once. A Mac
+asleep at that time runs the job when it wakes;
 one that's shut down skips that day (and messages more than a day late aren't sent).
 While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go live.
 
@@ -334,6 +338,8 @@ days or until `crm serve` restarts. So far it has:
   local model is set up. Report has a **You start** column.
 - **Import contacts:** Contacts → Import from Contacts (.vcf): choose an exported vCard
   file, narrow it (name, birthday, messaged recently), untick anyone, add tags, import.
+- **Settings** (top bar): theme, accent colour, font, text size, date and time format,
+  results per page, when the daily run happens, and downloading your contacts as a .vcf.
 - **Help** (top bar): how a message goes from draft to sent, each page, approving by
   reply, the menu bar icon, privacy, what to do when something goes wrong, and the
   commands used most.

@@ -3,6 +3,7 @@ import { del, get, patch, post } from '../api.ts'
 import { friendlyDay } from '../dates.ts'
 import type { Holiday, Occasion, OccasionKind } from '../types.ts'
 import { useAction } from '../useAction.ts'
+import { fmtDay } from '../prefs.ts'
 
 interface Props {
   contactId: number
@@ -74,7 +75,7 @@ function OccasionRow({ occasion: o, onChanged }: { occasion: Occasion; onChanged
           <span className="muted small"> · {o.kind}{o.source === 'tag' && ' (via tag)'}</span>
           <div className="muted small">
             {o.next ? `next ${friendlyDay(o.next)}` : 'no date listed for the coming years'}
-            {o.date && ` · ${o.date}`} · drafted {o.lead_days} day(s) ahead
+            {o.date && ` · ${fmtDay(o.date)}`} · drafted {o.lead_days} day(s) ahead
             {o.template && ' · custom template'}
           </div>
         </div>

@@ -1,16 +1,17 @@
 import { useState } from 'react'
+import { defaultPageSize } from './prefs.ts'
 
 /** Page sizes to choose from; 0 means All (everything on one page). */
 export const PAGE_SIZES = [10, 25, 50, 100, 0] as const
-const DEFAULT_SIZE = 25
 
+/** This list's own choice if you picked one, else the default from Settings (25 to start). */
 function savedSize(key: string): number {
   try {
     const saved = localStorage.getItem(`pageSize:${key}`)
     const n = Number(saved)
-    return saved !== null && (PAGE_SIZES as readonly number[]).includes(n) ? n : DEFAULT_SIZE
+    return saved !== null && (PAGE_SIZES as readonly number[]).includes(n) ? n : defaultPageSize()
   } catch {
-    return DEFAULT_SIZE
+    return defaultPageSize()
   }
 }
 

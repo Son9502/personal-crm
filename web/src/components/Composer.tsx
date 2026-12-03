@@ -5,6 +5,7 @@ import { useSendStatus } from '../status.ts'
 import type { OutboxItem, SendResult } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import { describeSend } from '../format.ts'
+import { fmtDay } from '../prefs.ts'
 
 interface Props {
   contactId: number
@@ -53,7 +54,7 @@ export default function Composer({ contactId, name, callName, onDone }: Props) {
     })
     if (done) {
       reset()
-      onDone(`Approved #${done.id}: it goes out on ${done.send_on} with the morning run.`)
+      onDone(`Approved #${done.id}: it goes out on ${fmtDay(done.send_on)} with the daily run.`)
     }
   }
 

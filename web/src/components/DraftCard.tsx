@@ -3,6 +3,7 @@ import { ApiError, patch, post } from '../api.ts'
 import { daysFromToday, friendlyDay } from '../dates.ts'
 import type { OutboxItem } from '../types.ts'
 import SendNowButton from './SendNowButton.tsx'
+import { fmtDateTime } from '../prefs.ts'
 
 const SOURCE_HELP: Record<string, string> = {
   personal: 'written for this person',
@@ -85,7 +86,7 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
             </span>
           )}
         <span className={`badge st-${item.status}`}>{item.status}</span>
-        {item.sent_at && <span className="muted">sent {item.sent_at}</span>}
+        {item.sent_at && <span className="muted">sent {fmtDateTime(item.sent_at)}</span>}
       </div>
 
       {note && unsent && <p className="note">⚑ {note}</p>}

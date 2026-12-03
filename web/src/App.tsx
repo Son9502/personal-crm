@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes } from 'react-router'
-import { del, get, setUnauthorizedHandler } from './api.ts'
+import { del, get, patch, post, setUnauthorizedHandler } from './api.ts'
 import Contact from './pages/Contact.tsx'
 import Contacts from './pages/Contacts.tsx'
 import Drafts from './pages/Drafts.tsx'
 import Help from './pages/Help.tsx'
+import Settings from './pages/Settings.tsx'
 import Holiday from './pages/Holiday.tsx'
 import Holidays from './pages/Holidays.tsx'
 import ImportContacts from './pages/ImportContacts.tsx'
@@ -13,6 +14,8 @@ import ReachOut from './pages/ReachOut.tsx'
 import Report from './pages/Report.tsx'
 import Tag from './pages/Tag.tsx'
 import Tags from './pages/Tags.tsx'
+import { applyPrefs, type Prefs, type PrefsInfo } from './prefs.ts'
+import { PrefsContext } from './prefsContext.ts'
 import { StatusContext } from './status.ts'
 import type { SendStatus } from './types.ts'
 
@@ -21,6 +24,18 @@ type Auth = 'checking' | 'in' | 'out'
 export default function App() {
   const [auth, setAuth] = useState<Auth>('checking')
   const [status, setStatus] = useState<SendStatus>({ paused: false, dry_run: false })
+  const [prefsInfo, setPrefsInfo] = useState<PrefsInfo | null>(null)
+
+  const applyInfo = useCallback((info: PrefsInfo) => {
+    applyPrefs(info.values)
+    setPrefsInfo(info)  // redraws everything, so dates and lists follow the new settings
+  }, [])
+  const savePrefs = useCallback(async (changes: Partial<Prefs>) => {
+    applyInfo(await patch<PrefsInfo>('/preferences', changes))
+  }, [applyInfo])
+  const resetPrefs = useCallback(async () => {
+    applyInfo(await post<PrefsInfo>('/preferences/reset', {}))
+  }, [applyInfo])
 
   useEffect(() => {
     setUnauthorizedHandler(() => setAuth('out'))
@@ -30,8 +45,10 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (auth === 'in') get<SendStatus>('/status').then(setStatus).catch(() => {})
-  }, [auth])
+    if (auth !== 'in') return
+    get<SendStatus>('/status').then(setStatus).catch(() => {})
+    get<PrefsInfo>('/preferences').then(applyInfo).catch(() => {})
+  }, [auth, applyInfo])
 
   if (auth === 'checking') return <main className="page"><p className="muted">Loading…</p></main>
   if (auth === 'out') return <Login onLogin={() => setAuth('in')} />
@@ -42,6 +59,7 @@ export default function App() {
   }
 
   return (
+    <PrefsContext.Provider value={{ info: prefsInfo, save: savePrefs, reset: resetPrefs }}>
     <StatusContext.Provider value={status}>
       <header className="topbar">
         <span className="brand">personal-crm</span>
@@ -57,6 +75,7 @@ export default function App() {
         {status.dry_run && !status.paused && (
           <span className="pill" title="CRM_DRY_RUN=1: messages are only printed">Dry run</span>
         )}
+        <NavLink to="/settings" className="help-link">Settings</NavLink>
         <NavLink to="/help" className="help-link">Help</NavLink>
         <button className="link" onClick={logout}>Log out</button>
       </header>
@@ -73,8 +92,10 @@ export default function App() {
         <Route path="/report" element={<Report />} />
         <Route path="/reach-out" element={<ReachOut />} />
         <Route path="/help" element={<Help />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<main className="page"><h1>Not found</h1></main>} />
       </Routes>
     </StatusContext.Provider>
+    </PrefsContext.Provider>
   )
 }

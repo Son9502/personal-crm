@@ -3,6 +3,7 @@ import { patch } from '../api.ts'
 import { daysFromToday, INTERVALS, whenText } from '../format.ts'
 import type { ContactDetail } from '../types.ts'
 import { useAction } from '../useAction.ts'
+import { fmtDay } from '../prefs.ts'
 
 /** How often to reach out to someone, whether they're due, and snoozing. */
 export default function KeepInTouch({ contact, onChanged }: { contact: ContactDetail; onChanged: (m: string) => void }) {
@@ -23,7 +24,7 @@ export default function KeepInTouch({ contact, onChanged }: { contact: ContactDe
     void save({ every_days: every }, 'Saved.')
   }
 
-  const status = k.snoozed_until ? `Snoozed until ${k.snoozed_until}.`
+  const status = k.snoozed_until ? `Snoozed until ${fmtDay(k.snoozed_until)}.`
     : k.due ? `Due: ${k.summary}.`
       : k.due_in !== null ? `Next due ${whenText(k.due_in)}.` : null
 

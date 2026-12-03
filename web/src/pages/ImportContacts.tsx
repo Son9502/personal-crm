@@ -5,6 +5,7 @@ import { splitTags } from '../format.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
+import { fmtUtcDay } from '../prefs.ts'
 
 /** One card from the vCard file, as the preview describes it. */
 interface Card {
@@ -222,7 +223,7 @@ export default function ImportContacts() {
                       {c.status === 'same' && <span className="muted">already here as {c.contact!.name}</span>}
                       {c.status === 'skip' && <span className="muted">skipped: {c.reason}</span>}
                     </td>
-                    {months > 0 && <td className="muted">{c.last_messaged?.slice(0, 10) ?? '—'}</td>}
+                    {months > 0 && <td className="muted">{fmtUtcDay(c.last_messaged, '—')}</td>}
                   </tr>
                 ))}
               </tbody>

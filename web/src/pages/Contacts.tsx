@@ -7,6 +7,7 @@ import { splitTags } from '../format.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
+import { fmtUtcDay } from '../prefs.ts'
 
 type Sort = 'name' | 'recent' | 'frequent'
 
@@ -20,7 +21,7 @@ const WINDOWS = [
 ]
 
 function lastContact(c: Contact): string {
-  return c.last_contact ? c.last_contact.slice(0, 10) : 'never'
+  return fmtUtcDay(c.last_contact)
 }
 
 export default function Contacts() {
