@@ -29,6 +29,8 @@ CHOICES: dict[str, tuple[str, list[tuple[str, str]]]] = {
                                  ("iso", "2026-12-02"), ("mdy", "12/02/2026"), ("dmy", "02/12/2026")]),
     "time_format": ("12h", [("12h", "9:05 AM"), ("24h", "09:05")]),
     "week_start": ("sunday", [("sunday", "Sunday"), ("monday", "Monday")]),
+    "send_spread": ("0", [("0", "Off: all at once"), ("15", "15 minutes"), ("30", "30 minutes"),
+                          ("60", "1 hour"), ("120", "2 hours")]),
     "page_size": ("25", [("10", "10"), ("25", "25"), ("50", "50"), ("100", "100"), ("0", "All")]),
 }
 TIME_KEY, TIME_DEFAULT = "daily_run_time", "09:05"

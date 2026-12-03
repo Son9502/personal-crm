@@ -2178,12 +2178,13 @@ def _text_me(settings, message: str) -> bool:
 
 
 def _send_local(conn, settings, today) -> int:
-    """Between daily runs (the 5-minute check): send messages to people with a time zone
-    whose time has come there. Prints (to daily.log) only when something happened."""
+    """Between daily runs (the 5-minute check): send what's come due since: messages to
+    people with a time zone whose time has come there, and spread-out messages whose
+    minute has come. Prints (to daily.log) only when something happened."""
     report = service.send_due(conn, settings, today, only_local=True)
     if report.sent or report.failed or report.unknown:
         mode = "dry run" if settings.dry_run else "live"
-        print(f"=== local-time send {datetime.now():%Y-%m-%d %H:%M} ({mode}) ===")
+        print(f"=== scheduled send {datetime.now():%Y-%m-%d %H:%M} ({mode}) ===")
         print(report.summary(settings.dry_run))
     return 1 if (report.failed or report.unknown) else 0
 

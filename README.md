@@ -160,6 +160,7 @@ crm contact edit 4 --every 3w                         # their own interval (neve
 crm contact duplicates                                # likely duplicates; crm contact merge 4 9
 crm family add 4 son --name Leo --birthday 2021-12-04   # family; crm family list 4
 crm gift add 4 "the new Le Guin book"                 # in the digest before their birthday
+crm settings set send_spread 60                       # spread the day's messages over an hour
 crm due                                               # who's due, with their latest note
 crm calendar --days 30                                # what's coming up, day by day
 crm touched 4 --call                                  # a call counts as being in touch
@@ -239,6 +240,11 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
   retried automatically; `crm verify` (or you, with `crm resolve`) settles it.
 - **Limits:** at most `CRM_MAX_SENDS` (default 25) messages per run, and `CRM_PAUSE=1`
   stops all sending, including the local-time sends between daily runs.
+- **Spread out, if you like:** with "Spread the day's messages over" (Settings, or
+  `crm settings set send_spread 60`), each message goes at its own random minute in that
+  window after your daily run time (theirs, with a time zone), so people don't all get
+  theirs at the same moment. Each message's minute never changes; late ones don't wait.
+  Between daily runs nothing goes out before your daily run time or after 9 PM.
 - **Never late at night where they are:** a message to someone with a time zone waits
   for your daily run time there, and isn't sent after 9 PM there.
 - **No injection into AppleScript:** message text is passed as an argument, never

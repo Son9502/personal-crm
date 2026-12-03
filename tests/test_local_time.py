@@ -119,7 +119,7 @@ def test_later_in_the_day_where_they_are(env):
     daily = _at(SEATTLE, 2026, 12, 10, 9, 5)                 # 7:05 AM in Honolulu
     r = service.send_due(conn, settings, date(2026, 12, 10), daily)
     assert (r.sent, r.later) == (0, 1)
-    assert "1 waiting for their local time" in r.summary(True)
+    assert "1 later today (spread out, or at their local time)" in r.summary(True)
     r = service.send_due(conn, settings, date(2026, 12, 10), _at(HONOLULU, 2026, 12, 10, 9, 10), only_local=True)
     assert r.sent == 1
 
@@ -174,7 +174,7 @@ def test_the_five_minute_check_is_quiet_unless_something_goes(env, capsys):
     zone = next(z for z in zones if time(10) <= datetime.now(ZoneInfo(z)).time() < time(20))
     _approved(conn, "Far", "+68612345678", zone, datetime.now(ZoneInfo(zone)).date())
     cli.main(["run-daily", "--if-due"])
-    assert "=== local-time send" in capsys.readouterr().out
+    assert "=== scheduled send" in capsys.readouterr().out
 
 
 def test_api_says_when_it_goes_out_there(env):

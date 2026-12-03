@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import random
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -308,7 +309,7 @@ class SendReport(NamedTuple):
         if self.deferred:
             parts.append(f"waiting {self.deferred} (over CRM_MAX_SENDS, next run)")
         if self.later:
-            parts.append(f"{self.later} waiting for their local time")
+            parts.append(f"{self.later} later today (spread out, or at their local time)")
         return ", ".join(parts) + (" (dry run)" if dry_run else "")
 
 
@@ -424,15 +425,43 @@ def run_time(conn) -> time:
     return time(hour, minute)
 
 
-def local_send(send_on: str, zone: str | None, at: time) -> dict | None:
-    """When a message to someone with a time zone goes out: their date and time, and the
-    same moment in this Mac's time zone (ISO, with offset). None without a time zone."""
+def spread(conn) -> int:
+    """Minutes to spread sends over after the daily run time (0: all at once)."""
+    from . import prefs
+    return int(prefs.load(conn)["send_spread"])
+
+
+def offset(outbox_id: int, send_on: str, minutes: int) -> int:
+    """This message's minute within the spread window: random-looking across messages,
+    but always the same for the same message, so it never moves."""
+    if minutes <= 0:
+        return 0
+    digest = hashlib.sha256(f"{outbox_id}:{send_on}".encode()).digest()
+    return int.from_bytes(digest[:4], "big") % minutes
+
+
+def _plus(at: time, minutes: int) -> time:
+    return (datetime.combine(date(2000, 1, 1), at) + timedelta(minutes=minutes)).time()
+
+
+def local_send(send_on: str, zone: str | None, at: time, minutes: int = 0) -> dict | None:
+    """When a message to someone with a time zone goes out: their date and time (and the
+    end of the spread window), and the same moment in this Mac's time zone (ISO, with
+    offset). None without a time zone."""
     tz = _zone(zone)
     if tz is None:
         return None
     moment = datetime.combine(date.fromisoformat(send_on), at, tzinfo=tz)
     return {"timezone": zone, "their_time": at.strftime("%H:%M"),
+            "their_until": _plus(at, minutes).strftime("%H:%M") if minutes else None,
             "your_time": moment.astimezone().isoformat(timespec="minutes")}
+
+
+def send_window(at: time, minutes: int) -> dict | None:
+    """With sends spread out: the window here ("09:05" to "10:05"). None when off."""
+    if not minutes:
+        return None
+    return {"from": at.strftime("%H:%M"), "until": _plus(at, minutes).strftime("%H:%M")}
 
 
 def send_due(conn, settings: Settings, today: date, now: datetime | None = None, *,
@@ -441,8 +470,12 @@ def send_due(conn, settings: Settings, today: date, now: datetime | None = None,
 
     - Most go out on their day, at the daily run. Someone with a time zone gets theirs at
       your daily run time in their time zone (between then and 9 PM there; later than
-      that, it waits for their next morning). The 5-minute check sends those as their
-      time comes (only_local=True: only those).
+      that, it waits for their next morning).
+    - With sends spread out (the send_spread setting, in minutes), each message gets its
+      own minute in that window after the daily run time (here, or theirs), so people
+      don't all get theirs at once. Late ones (from earlier days) don't wait.
+    - The 5-minute check (only_local=True) sends what has come due between daily runs:
+      messages to people with a time zone, and spread-out ones; never after 9 PM.
     - Messages more than SEND_GRACE_DAYS late (in their time zone, if they have one) are
       marked failed instead of sent late.
     - At most settings.max_sends are attempted per run; the rest wait.
@@ -452,6 +485,8 @@ def send_due(conn, settings: Settings, today: date, now: datetime | None = None,
     """
     now = now or datetime.combine(today, datetime.now().time()).astimezone()
     at = run_time(conn)
+    window = spread(conn)
+    here = now.astimezone().replace(tzinfo=None)
     candidates = conn.execute(   # a day ahead too: it may already be tomorrow where they are
         _SEND_SQL + " WHERE x.status = 'approved' AND x.send_on <= ? ORDER BY x.send_on, x.id",
         ((today + timedelta(days=1)).isoformat(),),
@@ -460,17 +495,24 @@ def send_due(conn, settings: Settings, today: date, now: datetime | None = None,
     for row in candidates:
         send_on = date.fromisoformat(row["send_on"])
         tz = _zone(row["timezone"])
+        mine = _plus(at, offset(row["id"], row["send_on"], window))
         if tz is None:
-            if only_local or send_on > today:
+            if send_on > today or (only_local and not window):
                 continue
-            rows.append((row, (today - send_on).days))
+            late_by = (today - send_on).days
+            if window and late_by == 0 and here.time() < mine:
+                later += 1          # its minute in the spread hasn't come yet
+                continue
+            if only_local and not (at <= here.time() < QUIET_FROM):
+                continue            # between daily runs: only in the day, never late in the evening
+            rows.append((row, late_by))
             continue
         their = now.astimezone(tz)
         late_by = (their.date() - send_on).days
         if late_by < 0:
             later += 1
             continue
-        if late_by <= SEND_GRACE_DAYS and not (at <= their.time().replace(tzinfo=None) < QUIET_FROM):
+        if late_by <= SEND_GRACE_DAYS and not (mine <= their.time().replace(tzinfo=None) < QUIET_FROM):
             later += 1
             continue
         rows.append((row, late_by))

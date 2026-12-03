@@ -20,11 +20,14 @@ export interface OutboxItem {
   tag_choices: string[]
   /** Someone with a time zone: it goes out at your daily run time there. */
   local_send?: LocalSend | null
+  /** Sends spread out (Settings): the window here, for people without a time zone. */
+  send_window?: { from: string; until: string } | null
 }
 
 export interface LocalSend {
   timezone: string
   their_time: string      // "09:05", their clock
+  their_until: string | null   // with sends spread out: the end of the window there
   your_time: string       // ISO with offset: the same moment here
 }
 
