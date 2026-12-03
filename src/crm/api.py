@@ -45,6 +45,7 @@ from . import (
     notes,
     occasions,
     patterns,
+    phone,
     prefs,
     reminders,
     service,
@@ -69,7 +70,9 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' 
 
 
 class Login(BaseModel):
-    token: str
+    """The API token, or a pairing code from Settings → Phone (for a phone)."""
+    token: str | None = None
+    code: str | None = None
 
 
 class ContactIn(BaseModel):
@@ -411,16 +414,45 @@ def api_token(settings: Settings) -> str:
 def create_app(settings: Settings, token: str) -> FastAPI:
     app = FastAPI(title="personal-crm", version="0.1.0")
     allowed_origins = {f"http://{h}:{PORT}" for h in ALLOWED_HOSTS}
+    phone_seen = {"at": 0.0, "access": None}   # phone access, re-read every few seconds
+
+    def phone_access() -> phone.Access | None:
+        if time.time() - phone_seen["at"] > 5:
+            conn = db.connect(settings)
+            try:
+                phone_seen["access"] = phone.load(conn)
+            finally:
+                conn.close()
+            phone_seen["at"] = time.time()
+        return phone_seen["access"]
 
     @app.middleware("http")
     async def reject_foreign_requests(request: Request, call_next):
-        host = (request.headers.get("host") or "").rsplit(":", 1)[0]
-        if host not in ALLOWED_HOSTS:
+        host = (request.headers.get("host") or "").rsplit(":", 1)[0].lower()
+        forwarded = (request.headers.get("x-forwarded-host") or "").rsplit(":", 1)[0].lower()
+        ts_login = request.headers.get("tailscale-user-login")
+        access = phone_access()
+        # Through Tailscale (tailscale serve): only this Mac's address, only your login.
+        via_phone = ts_login is not None or (access is not None and access.host in (host, forwarded))
+        if via_phone:
+            if access is None:
+                return JSONResponse({"detail": "phone access is off (crm phone on)"}, status_code=403)
+            if access.host not in (host, forwarded) and host not in ALLOWED_HOSTS:
+                return JSONResponse({"detail": "bad host"}, status_code=403)
+            if access.login and ts_login != access.login:
+                return JSONResponse({"detail": "only this Mac's Tailscale account can use the app"},
+                                    status_code=403)
+        elif host not in ALLOWED_HOSTS:
             return JSONResponse({"detail": "bad host"}, status_code=403)
         origin = request.headers.get("origin")
-        if origin is not None and origin not in allowed_origins:
+        if origin is not None and origin not in allowed_origins and not (
+                via_phone and origin == f"https://{access.host}"):
             return JSONResponse({"detail": "cross-origin requests are not allowed"}, status_code=403)
-        return await call_next(request)
+        request.state.via_phone = via_phone
+        response = await call_next(request)
+        if via_phone:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        return response
 
     # An API key scheme (not a plain header) so /docs has an Authorize button.
     token_header = APIKeyHeader(name="X-CRM-Token", auto_error=False,
@@ -466,16 +498,54 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     def session_state(crm_session: str | None = Cookie(default=None, include_in_schema=False)):
         return {"logged_in": _session_ok(crm_session)}
 
+    bad_codes: list[float] = []   # wrong pairing codes in the last 10 minutes
+
     @app.post("/session")
-    def login(payload: Login, response: Response):
-        if not secrets.compare_digest(payload.token.strip(), token):
+    def login(payload: Login, request: Request, response: Response, conn=Depends(get_conn)):
+        if payload.code is not None:
+            recent = [t for t in bad_codes if t > time.time() - 600]
+            bad_codes[:] = recent
+            if len(recent) >= 10:
+                phone.cancel_codes(conn)
+                raise HTTPException(status_code=429, detail="Too many wrong codes: make a new one on the "
+                                                            "Mac (Settings → Phone) in a few minutes")
+            if not phone.use_code(conn, payload.code):
+                bad_codes.append(time.time())
+                raise HTTPException(status_code=401, detail="That code is wrong, used or expired: make a new "
+                                                            "one on the Mac (Settings → Phone)")
+        elif not secrets.compare_digest((payload.token or "").strip(), token):
             raise HTTPException(status_code=401, detail="That isn't the token. Run crm api-token "
                                                         "in Terminal and paste what it prints.")
         sid = secrets.token_urlsafe(32)
         sessions[sid] = time.time() + SESSION_SECONDS
         response.set_cookie(SESSION_COOKIE, sid, max_age=SESSION_SECONDS, httponly=True,
-                            samesite="strict", path="/")
+                            samesite="strict", path="/", secure=getattr(request.state, "via_phone", False))
         return {"logged_in": True}
+
+    @app.post("/session/pair-code", dependencies=guarded)
+    def pair_code(conn=Depends(get_conn)):
+        """A one-time code to log your phone in (10 minutes). Needs phone access on."""
+        access = phone.load(conn)
+        if access is None:
+            raise UserError("Phone access is off: run crm phone on in Terminal first")
+        code, minutes = phone.new_code(conn)
+        return {"code": code, "minutes": minutes, "url": access.url}
+
+    @app.post("/session/others/logout", dependencies=guarded)
+    def logout_others(crm_session: str | None = Cookie(default=None, include_in_schema=False)):
+        """Log out every other browser and phone (this one stays in)."""
+        others = [sid for sid in sessions if sid != crm_session]
+        for sid in others:
+            sessions.pop(sid, None)
+        return {"logged_out": len(others)}
+
+    @app.get("/phone", dependencies=guarded)
+    def phone_status(conn=Depends(get_conn)):
+        """Whether the app is served over Tailscale, at which address, for which login."""
+        access = phone.load(conn)
+        return {"enabled": access is not None, "host": access.host if access else None,
+                "url": access.url if access else None, "login": access.login if access else None,
+                "sessions": len(sessions)}
 
     @app.delete("/session")
     def logout(response: Response,

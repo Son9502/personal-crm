@@ -56,6 +56,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M28 | Family and gift ideas | Digest text to you |
 | M29 | Calls count as contact | No |
 | M30 | Local time and international numbers | One message to someone abroad (or a test) |
+| M31 | The app on your phone (Tailscale) | No |
 
 ### M1. Setup and encryption
 
@@ -767,6 +768,25 @@ one abroad, use your own contact for 30.4–30.6b (set its time zone with Edit, 
 | 30.6 | Write them a message for tomorrow and approve it | Under the date: "at 9:05 AM their time (… here)". Nothing like that appears for people without a time zone; that's expected | |
 | 30.6b | The next day: `grep -A1 "local-time send" ~/.personal-crm/daily.log \| tail -2` (after their 9:05) | It went out at their time, not at your daily run (if it's earlier there; later there, the daily run log says "waiting for their local time") | |
 | 30.7 | `crm contact add "Test UK" "07700 900123"`, then `crm contact show <id>`; remove it | With CRM_DEFAULT_COUNTRY unset it's kept as typed (no country); with CRM_DEFAULT_COUNTRY=44 in .env, searching `crm contact show --handle +447700900123` finds it | |
+
+### M31. The app on your phone (Tailscale)
+
+About 20 minutes, mostly installing Tailscale. Sends nothing. `make restart` first; the
+first command upgrades the database (schema v21; a backup is made first).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 31.1 | Install Tailscale on the Mac and your iPhone (tailscale.com/download), sign in to the same account on both | Both show as connected in the Tailscale app | |
+| 31.2 | Tailscale admin console (login.tailscale.com) → DNS: MagicDNS on, HTTPS Certificates on | Both on | |
+| 31.3 | `crm phone status` | "Off" | |
+| 31.4 | `crm phone on` | "On: https://<your-mac>.<tailnet>.ts.net/app/" and your Tailscale login. (If it says HTTPS certificates or MagicDNS, fix that in 31.2 and run it again) | |
+| 31.5 | On the phone, Tailscale on, open that address | The login page, asking for a pairing code (padlock: a valid certificate) | |
+| 31.6 | On the Mac: Settings → Phone → Make a pairing code; type it on the phone | Logged in on the phone; Drafts shows. The top bar's page links scroll sideways | |
+| 31.7 | Type the same code again on the phone (log out first) | "That code is wrong, used or expired" | |
+| 31.8 | On the phone: approve or edit a draft, open a contact, the Calendar | All work; the Mac does the sending (nothing sends from the phone itself) | |
+| 31.9 | Turn Tailscale off on the phone, reload | The page doesn't load at all (it's not on the internet) | |
+| 31.10 | On the Mac: Settings → Phone → Log out all the others; turn Tailscale back on, reload on the phone | The phone is back at the login page | |
+| 31.11 | `crm phone off`, then reload on the phone | It no longer loads; `crm phone status` says Off. (`crm phone on` again if you want to keep using it) | |
 
 ## 3. When to run what
 

@@ -426,3 +426,21 @@ label.dup-side.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var
 @media (max-width: 600px) { .dup-pair { grid-template-columns: 1fr; } }
 .dup-why { margin: 0; }
 .family-row { align-items: flex-start; }
+
+/* ----- phone ----- */
+.code-input { font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.12em;
+  font-size: 1.25rem; text-transform: uppercase; }
+.pair-code { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; margin: 0; }
+.pair-code .code-input { font-size: 1.8rem; font-weight: 650; }
+ol.steps { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.3rem; }
+
+/* Small screens: the top bar wraps, and its page links scroll sideways on their own row. */
+@media (max-width: 700px) {
+  .topbar { flex-wrap: wrap; gap: 0.4rem 1rem; padding: 0.6rem 1rem 0.4rem; }
+  .topbar nav { order: 10; flex-basis: 100%; overflow-x: auto; white-space: nowrap; gap: 1.1rem;
+    padding-bottom: 0.3rem; scrollbar-width: none; }
+  .topbar nav::-webkit-scrollbar { display: none; }
+  .topbar .help-link, .topbar button.link { font-size: 0.9rem; }
+  .page { padding: 1rem; }
+  .page.narrow { padding-top: 2rem; }
+}

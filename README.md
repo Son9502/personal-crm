@@ -243,6 +243,14 @@ While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go l
   for your daily run time there, and isn't sent after 9 PM there.
 - **No injection into AppleScript:** message text is passed as an argument, never
   spliced into the script.
+- **On your phone, only over Tailscale and only for you** (`crm phone on`): crm serve
+  still listens on 127.0.0.1; Tailscale (`tailscale serve`, HTTPS) passes requests from
+  your own devices through. Requests that come through Tailscale must be for this Mac's
+  Tailscale address and carry your Tailscale login, or they're refused; Funnel (public
+  sharing) is refused. Pairing codes work once for 10 minutes, only their hash is
+  stored, and 10 wrong tries cancel the current code. The phone's cookie is Secure, and
+  responses there carry HSTS. `crm phone off` stops it; "Log out all the others" ends
+  every other session.
 - **API is localhost-only and always needs `X-CRM-Token`** (random, kept in the Keychain;
   `crm api-token` prints it). Requests from other websites (`Origin`) or via DNS rebinding
   (`Host`) are rejected.

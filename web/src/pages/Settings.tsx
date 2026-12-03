@@ -4,6 +4,7 @@ import { todayIso } from '../dates.ts'
 import { fmtClock, fmtDateTime, fmtDay, type Prefs } from '../prefs.ts'
 import { PrefsContext } from '../prefsContext.ts'
 import { useAction } from '../useAction.ts'
+import PhoneSection from '../components/PhoneSection.tsx'
 
 /** Settings: how the app looks, how dates read, results per page, when the daily run
  *  happens, and exporting contacts as a .vcf file. Saved as soon as you change them. */
@@ -159,6 +160,8 @@ export default function Settings() {
           If you set the daily job up before this setting existed, run <code>ops/install-daily.sh</code> once
           so it follows this time.</p>
       </section>
+
+      <PhoneSection />
 
       <section className="card stack">
         <h2>Export</h2>

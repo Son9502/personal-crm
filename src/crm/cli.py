@@ -32,6 +32,7 @@ from . import (
     notes,
     occasions,
     patterns,
+    phone,
     prefs,
     reminders,
     replies,
@@ -53,7 +54,7 @@ _GROUPS = [
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
-    ("Automation and API", ["run-daily", "replies", "serve", "api-token", "menubar", "settings"]),
+    ("Automation and API", ["run-daily", "replies", "serve", "api-token", "menubar", "phone", "settings"]),
 ]
 
 
@@ -895,6 +896,19 @@ def build_parser() -> argparse.ArgumentParser:
         "Every request needs the X-CRM-Token header (crm api-token prints it).",
         ["crm serve"])
     top("api-token", "print the token the local API requires", examples=["crm api-token"])
+    ph = top("phone", "use the web app from your phone, over Tailscale (your devices only)",
+             "Needs Tailscale on this Mac and your phone, signed in to the same account, with "
+             "MagicDNS and HTTPS certificates on (Tailscale admin console, DNS page). `on` asks "
+             "Tailscale to serve https://<this-mac>.<tailnet>.ts.net to the app; only your devices "
+             "can reach it, never the public internet. Then make a pairing code (here or in "
+             "Settings → Phone) and enter it on the phone. The Mac still does all the sending.",
+             ["crm phone on", "crm phone pair", "crm phone status", "crm phone off"])
+    ph_sub = ph.add_subparsers(dest="action", metavar="<action>", required=True)
+    _command(ph_sub, "on", "serve the app on this Mac's Tailscale address", examples=["crm phone on"])
+    _command(ph_sub, "off", "stop serving it over Tailscale", examples=["crm phone off"])
+    _command(ph_sub, "status", "the address, and whether Tailscale is serving it", examples=["crm phone status"])
+    _command(ph_sub, "pair", "a one-time code to log your phone in (10 minutes)", examples=["crm phone pair"])
+
     se = top("settings", "show or change your settings (also on the web app's Settings page)",
              "Settings: font, text_size, theme, accent, date_format, time_format, week_start and page_size "
              "change how the web app looks; daily_run_time is when the daily run happens and the "
@@ -1064,6 +1078,8 @@ def _dispatch(args, conn, settings, today) -> int:
         return _run_daily(conn, settings, today)
     elif args.cmd == "settings":
         return _settings(args, conn)
+    elif args.cmd == "phone":
+        return _phone(args, conn)
     elif args.cmd == "calendar":
         return _calendar(args, conn, today)
     elif args.cmd == "family":
@@ -2051,6 +2067,39 @@ def _calendar(args, conn, today) -> int:
             print(f"{'' if day == found[0]['day'] else chr(10)}{when:%a %b} {when.day}"
                   + (" (today)" if when == today else ""))
         print(f"  {agenda.describe(e)}")
+    return 0
+
+
+def _phone(args, conn) -> int:
+    if args.action == "on":
+        access = phone.enable(conn)
+        print(f"On: {access.url}")
+        print(f"Only devices signed in to your Tailscale account ({access.login or 'yours'}) can open it.")
+        print("Next: on your phone, open that address (Tailscale on), then enter a code from "
+              "crm phone pair (or Settings → Phone). If crm serve isn't running: make up")
+    elif args.action == "off":
+        print("Off: the app is no longer served over Tailscale." if phone.disable(conn)
+              else "It wasn't on. (Asked Tailscale to stop serving it anyway.)")
+    elif args.action == "status":
+        access = phone.load(conn)
+        if access is None:
+            print("Off. Turn it on with: crm phone on")
+            return 0
+        print(f"On: {access.url} (for {access.login or 'your Tailscale account'})")
+        try:
+            if phone.funnel_on(access.host):
+                print("WARNING: Tailscale Funnel is on for this address, so it's public. Turn it off: "
+                      "tailscale funnel --https=443 off", file=sys.stderr)
+                return 1
+        except manage.UserError as exc:
+            print(f"Couldn't ask Tailscale: {exc}", file=sys.stderr)
+    elif args.action == "pair":
+        access = phone.load(conn)
+        if access is None:
+            raise manage.UserError("Phone access is off: run crm phone on first")
+        code, minutes = phone.new_code(conn)
+        print(f"Code: {code}   (works once, for {minutes} minutes)")
+        print(f"On your phone: open {access.url} and enter it.")
     return 0
 
 
