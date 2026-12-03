@@ -72,7 +72,7 @@ up() {
     elif [[ -f "$REPO/web/dist/index.html" ]]; then
         echo "    npm not found: using the last build."
     else
-        echo "    npm not found and the web app was never built (README > Web app)." >&2
+        echo "    npm not found and the web app was never built (docs/GUIDE.md > Web app)." >&2
         exit 1
     fi
 

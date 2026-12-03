@@ -1,0 +1,142 @@
+# Commands
+
+[README](../README.md) · [Commands](COMMANDS.md) · [Guide](GUIDE.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
+
+Every command, with examples, grouped by task. `crm help` lists them; `crm help <command>`
+shows one in detail.
+
+```bash
+crm help                                    # all commands, grouped by task
+crm help occasion add                       # details and examples for one command
+
+cp contacts.example.csv data/contacts.csv   # edit with real people (git-ignored)
+crm chats                                   # your group chats: name, members, last active, id
+crm chats --name family                     # only chats whose name, members or id contain it
+crm chats --number 2065550101 --number 2065550102   # chats with all of these people (any format)
+crm chats --months 3                        # only chats active in the last 3 months
+crm chats --since 2026-06-01 --name trip    # filters combine
+crm chats --all --name +1206                # include one-to-one chats
+crm contact add "Family" "any;+;chat123..." --group   # paste the id crm chats shows
+crm import data/contacts.csv
+crm import-vcard --from-contacts --new-only        # people from the Contacts app you don't have yet
+crm import-vcard --from-contacts --existing-only   # just fill in birthdays etc. for people you have
+crm import-vcard ~/Desktop/Contacts.vcf     # from Apple / Google Contacts: shows, then asks
+crm import-vcard Contacts.vcf --months 6    # only people you've messaged in the last 6 months
+crm import-vcard Contacts.vcf --with-birthday --tag imported
+crm export                                  # readable CSV backup (unencrypted; see Backups)
+
+# or manage people directly (no CSV needed)
+crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"
+crm contact add "Sam Rivera" +12065550199 --also sam@icloud.com   # other numbers / emails they use
+crm contact edit 4 --also +12065550188 --drop old@example.com
+crm occasion add 1 birthday 1990-06-02     # or MM-DD; add --lead-days 7 for more notice
+crm occasion add 1 holiday Christmas       # any name from crm holiday list
+crm occasion add 1 custom 06-01 --label Graduation --template "Congrats, {first}!"
+crm contact list / crm occasion list --contact 1
+crm contact edit 1 --handle +12065550100   # same contact, history kept
+crm contact edit 1 --nickname Rob           # {first} in messages becomes "Rob"
+crm occasion edit 2 --date 06-03           # pending messages for the old date are skipped
+crm contact remove 1                        # asks first; deletes their messages too
+
+# tags: give a holiday to everyone with a tag, including people tagged later
+crm tag add family 1 4 7                    # tags are made the first time you use them
+crm holiday assign Christmas --tag family
+crm holiday exclude Christmas 7             # everyone in family except #7
+crm holiday show Christmas                  # who gets it, directly or via a tag
+crm contact list --tag family              # --sort name (default), id, or recent
+
+# holiday messages: personal > tag > pool > default template (first match wins)
+# zsh tip: a ! right before a closing " eats the quote (you get a dquote> prompt).
+# Use single quotes ('Happy Valentine’s, {first}!') or add `setopt no_bang_hist` to ~/.zshrc.
+crm message add Christmas "Merry Christmas Mom, love you!" --contact 1
+crm message add Christmas "Happy holidays, {first}!" --tag coworkers
+crm message add Christmas "Merry Christmas, {first}! 🎄" --pool   # add several for variety
+crm message import Christmas christmas.txt # a pool from a file, one message per line
+crm reroll 12                              # swap a pool draft for a different pool message
+crm message list --holiday Christmas
+crm contact edit 4 --wants-personal        # flag their drafts until a personal one is written
+crm redraft 12                             # re-pick after adding or editing messages
+crm message choose 12 friends              # someone in two tags: pick which tag's message
+
+# holidays: same day every year, nth weekday of a month, or a date listed per year
+crm holiday list                            # soonest first; --sort name or --sort id
+crm holiday add "Labor Day" --rule "1st mon sep"
+crm holiday add Diwali --listed 2026-11-08 2027-10-29
+crm holiday edit Easter --add-date 2036-04-13   # crm plan warns when dates run out
+crm holiday edit Christmas --greeting "Happy holidays"
+crm holiday edit Christmas --lead-days 7    # default for everyone who gets it
+
+crm plan                     # draft anything coming up within each occasion's lead_days
+crm outbox --status draft    # review
+crm edit 4 "Merry Christmas, Alex! Miss you"
+crm approve 4 5 6            # nothing sends until approved
+crm approve --holiday Christmas --source pool   # in bulk: shows them, asks first
+crm skip --holiday Halloween --tag coworkers     # bulk skip works the same way
+crm send-due                 # sends approved messages whose date has arrived
+
+# a one-off message, not for an occasion (still needs approval)
+crm write 4 "Congrats on the new job!"            # draft for today; prints its id
+crm write 4 "Good luck tomorrow" --on 2026-12-03 --label Interview
+crm approve 12
+crm send-now 12              # send it now instead of at the next run
+crm send-test                # really texts you (CRM_MY_HANDLE) to check Messages works
+
+# when sending goes wrong
+crm outbox --status failed   # errors are shown under each message
+crm retry 4                  # try a failed message again
+crm unskip 4                 # bring back a skipped message as a draft
+crm verify                   # check Messages for what really happened (needs Full Disk Access)
+crm resolve 4 sent           # settle an 'unknown' message yourself
+crm contact edit 4 --service sms   # Android contact: send as SMS via your iPhone
+
+crm sync-stats               # last-contacted dates and monthly activity (needs Full Disk Access)
+crm stale --days 90          # who you haven't talked to in a while
+crm report                   # last 6 months per person, longest silence first, with a trend
+crm report --tag family --months 12
+crm report --by-tag          # per tag: in touch, last 30 days, who you weren't in touch with
+crm report --sort most       # or least / name; the default is longest silence first
+crm contact list --sort frequent   # most messages in the last 3 months first
+crm contact list --days 30          # most in touch over the last 30 days (or --months 12)
+crm patterns 4               # who starts, reply speed, when you talk, kinds of messages
+crm patterns 4 --ai          # plus a plain-words summary from your local Ollama model
+crm report --slipping        # people it's been at least twice their usual gap with
+crm report --contact 4       # also says "usually every 9 days; it's been 30 days"
+crm report --contact 4       # one person, month by month
+crm report --quiet           # only people you weren't in touch with at all
+crm serve                    # local API at http://127.0.0.1:8765/docs
+```
+
+Keeping in touch: notes, follow-ups and who's due a message (also on the web app's
+**Reach out** page):
+
+```bash
+crm contact show first last --name Sam              # look someone up (--handle, --tag, --json)
+crm note add 4 "Started a new job at the library"     # a dated note (--on YYYY-MM-DD)
+crm note list 4                                       # notes, calls and catch-ups, newest first
+crm remind add 4 "ask how the interview went" --in 2w # or --on 2027-01-15
+crm remind list                                       # open reminders; crm remind done 3
+crm tag edit close-friends --every 30d                # reach out to them at least monthly
+crm contact edit 4 --every 3w                         # their own interval (never / tags)
+crm contact duplicates                                # likely duplicates; crm contact merge 4 9
+crm family add 4 son --name Leo --birthday 2021-12-04   # family; crm family list 4
+crm gift add 4 "the new Le Guin book"                 # in the digest before their birthday
+crm settings set send_spread 60                       # spread the day's messages over an hour
+crm due                                               # who's due, with their latest note
+crm calendar --days 30                                # what's coming up, day by day
+crm touched 4 --call                                  # a call counts as being in touch
+crm snooze 4 --days 14                                # not now
+```
+
+## CSV format
+
+| column | example | notes |
+|---|---|---|
+| name | Alex Kim | |
+| nickname | Jo | optional; `{first}` uses it instead of the first word of the name |
+| kind | person / group | |
+| handle | +12065550101, email, or chat id | groups use the id from `crm chats` |
+| birthday | 1995-03-14 or 03-14 | year enables `{years}` in templates |
+| anniversary | 2021-09-18 | |
+| holidays | Christmas;New Year | any names from `crm holiday list` (case doesn't matter) |
+| tags | family;close-friends | made if new; they also get holidays given to those tags |
+| notes | College roommate | private, encrypted, sent to the LLM only if enabled |
