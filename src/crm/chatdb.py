@@ -17,6 +17,7 @@ columns are never selected, except by self_messages for your chat with yourself.
 
 from __future__ import annotations
 
+import os
 import re
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
@@ -95,12 +96,40 @@ def _from_apple(value: int) -> datetime:
     return APPLE_EPOCH + timedelta(seconds=seconds)
 
 
+def default_country() -> str:
+    """Your country calling code, for numbers written without one (CRM_DEFAULT_COUNTRY,
+    1 = US and Canada by default)."""
+    return re.sub(r"\D", "", os.environ.get("CRM_DEFAULT_COUNTRY", "")) or "1"
+
+
 def normalize_handle(handle: str) -> str:
+    """What identifies a number or email when comparing: emails in lower case; numbers as
+    +<country><number> ("+447700900123"), so numbers from different countries never match
+    by accident. A number without a country code gets yours (default_country): "(206)
+    555-0101" -> "+12065550101", or with 44, "07700 900123" -> "+447700900123". 00 at the
+    start means an international number. Short codes (under 7 digits) stay as digits."""
     handle = handle.strip().lower()
     if "@" in handle:
         return handle
     digits = re.sub(r"\D", "", handle)
-    return digits[-10:]  # compare US numbers on last 10 digits; adjust if international
+    if handle.startswith("+"):
+        return "+" + digits
+    if digits.startswith("00") and len(digits) > 9:
+        return "+" + digits[2:]
+    if len(digits) < 7:
+        return digits
+    cc = default_country()
+    if cc == "1":   # North America: 10 digits, or 11 starting with 1
+        if len(digits) == 10:
+            return "+1" + digits
+        if digits.startswith("0"):
+            return digits     # a national number from elsewhere: can't tell the country
+        return "+" + digits   # 1 + 10 digits, or already has its country code
+    if digits.startswith("0"):   # national form: drop the trunk 0, add your country
+        return "+" + cc + digits[1:]
+    if digits.startswith(cc) and len(digits) > 10:
+        return "+" + digits
+    return "+" + cc + digits
 
 
 def _service_name(value: str | None) -> str | None:

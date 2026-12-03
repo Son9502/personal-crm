@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import csv
 import random
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import NamedTuple
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import family, holidays, messages, occasions, sender, tags
 from .config import Settings
@@ -130,7 +131,7 @@ def plan_drafts(conn, settings: Settings, today: date, rng=random) -> list[int]:
 
 def list_outbox(conn, status: str | None = None):
     sql = """SELECT x.id, x.send_on, x.status, x.body, x.error, x.attempted_at, x.sent_at,
-                    x.source, x.note, x.contact_id, x.occasion_id, c.name, c.kind,
+                    x.source, x.note, x.contact_id, x.occasion_id, c.name, c.kind, c.timezone,
                     COALESCE(o.label, x.label) AS label, o.holiday_id
              FROM outbox x
              JOIN contacts c ON c.id = x.contact_id
@@ -296,6 +297,7 @@ class SendReport(NamedTuple):
     unknown: int = 0    # timed out or interrupted; may have gone out, never auto-retried
     deferred: int = 0   # over the per-run cap; they go out on the next run
     paused: bool = False
+    later: int = 0      # waiting for the daily run time where the contact lives
 
     def summary(self, dry_run: bool) -> str:
         if self.paused:
@@ -305,6 +307,8 @@ class SendReport(NamedTuple):
             parts.append(f"unknown {self.unknown} (check Messages, then crm resolve)")
         if self.deferred:
             parts.append(f"waiting {self.deferred} (over CRM_MAX_SENDS, next run)")
+        if self.later:
+            parts.append(f"{self.later} waiting for their local time")
         return ", ".join(parts) + (" (dry run)" if dry_run else "")
 
 
@@ -313,7 +317,7 @@ def _service_for(row) -> str:
     return row["service"] or row["detected_service"] or "imessage"
 
 
-_SEND_SQL = """SELECT x.id, x.body, x.send_on, x.status, c.name, c.kind, c.handle, c.service,
+_SEND_SQL = """SELECT x.id, x.body, x.send_on, x.status, c.name, c.kind, c.handle, c.service, c.timezone,
                      s.service AS detected_service
               FROM outbox x
               JOIN contacts c ON c.id = x.contact_id
@@ -402,25 +406,79 @@ def write_message(conn, contact_id: int, body: str, send_on: date, today: date,
     return cur.lastrowid
 
 
-def send_due(conn, settings: Settings, today: date) -> SendReport:
-    """Send approved messages whose date has arrived, oldest first.
+# Someone with a time zone gets their message at your daily run time in their time zone,
+# and never this late in their evening (it waits for their next morning instead).
+QUIET_FROM = time(21, 0)
 
-    - Messages more than SEND_GRACE_DAYS late are marked failed instead of sent late.
+
+def _zone(name: str | None) -> ZoneInfo | None:
+    try:
+        return ZoneInfo(name) if name else None
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+
+
+def run_time(conn) -> time:
+    from . import prefs
+    hour, minute = map(int, prefs.load(conn)[prefs.TIME_KEY].split(":"))
+    return time(hour, minute)
+
+
+def local_send(send_on: str, zone: str | None, at: time) -> dict | None:
+    """When a message to someone with a time zone goes out: their date and time, and the
+    same moment in this Mac's time zone (ISO, with offset). None without a time zone."""
+    tz = _zone(zone)
+    if tz is None:
+        return None
+    moment = datetime.combine(date.fromisoformat(send_on), at, tzinfo=tz)
+    return {"timezone": zone, "their_time": at.strftime("%H:%M"),
+            "your_time": moment.astimezone().isoformat(timespec="minutes")}
+
+
+def send_due(conn, settings: Settings, today: date, now: datetime | None = None, *,
+             only_local: bool = False) -> SendReport:
+    """Send approved messages whose time has come, oldest first.
+
+    - Most go out on their day, at the daily run. Someone with a time zone gets theirs at
+      your daily run time in their time zone (between then and 9 PM there; later than
+      that, it waits for their next morning). The 5-minute check sends those as their
+      time comes (only_local=True: only those).
+    - Messages more than SEND_GRACE_DAYS late (in their time zone, if they have one) are
+      marked failed instead of sent late.
     - At most settings.max_sends are attempted per run; the rest wait.
     - settings.paused sends nothing.
     - A real send is marked 'unknown' before AppleScript runs and updated afterwards, so
       a timeout or crash mid-send can never lead to an automatic second send.
     """
-    rows = conn.execute(
+    now = now or datetime.combine(today, datetime.now().time()).astimezone()
+    at = run_time(conn)
+    candidates = conn.execute(   # a day ahead too: it may already be tomorrow where they are
         _SEND_SQL + " WHERE x.status = 'approved' AND x.send_on <= ? ORDER BY x.send_on, x.id",
-        (today.isoformat(),),
+        ((today + timedelta(days=1)).isoformat(),),
     ).fetchall()
+    rows, later = [], 0
+    for row in candidates:
+        send_on = date.fromisoformat(row["send_on"])
+        tz = _zone(row["timezone"])
+        if tz is None:
+            if only_local or send_on > today:
+                continue
+            rows.append((row, (today - send_on).days))
+            continue
+        their = now.astimezone(tz)
+        late_by = (their.date() - send_on).days
+        if late_by < 0:
+            later += 1
+            continue
+        if late_by <= SEND_GRACE_DAYS and not (at <= their.time().replace(tzinfo=None) < QUIET_FROM):
+            later += 1
+            continue
+        rows.append((row, late_by))
     if settings.paused:
-        return SendReport(deferred=len(rows), paused=True)
+        return SendReport(deferred=len(rows), paused=True, later=later)
 
     sent = failed = unknown = deferred = attempts = 0
-    for row in rows:
-        late_by = (today - date.fromisoformat(row["send_on"])).days
+    for row, late_by in rows:
         if late_by > SEND_GRACE_DAYS:
             conn.execute(
                 "UPDATE outbox SET status = 'failed', error = ?, updated_at = datetime('now') WHERE id = ?",
@@ -438,4 +496,4 @@ def send_due(conn, settings: Settings, today: date) -> SendReport:
         sent += outcome == "sent"
         failed += outcome == "failed"
         unknown += outcome == "unknown"
-    return SendReport(sent, failed, unknown, deferred)
+    return SendReport(sent, failed, unknown, deferred, later=later)

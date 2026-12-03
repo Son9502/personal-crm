@@ -3,7 +3,7 @@ import { ApiError, patch, post } from '../api.ts'
 import { daysFromToday, friendlyDay } from '../dates.ts'
 import type { OutboxItem } from '../types.ts'
 import SendNowButton from './SendNowButton.tsx'
-import { fmtDateTime } from '../prefs.ts'
+import { fmtClock, fmtDateTime, fmtDay } from '../prefs.ts'
 
 const SOURCE_HELP: Record<string, string> = {
   personal: 'written for this person',
@@ -17,6 +17,14 @@ interface Props {
   /** Called after any change, with a message worth showing (e.g. the send result). */
   onChanged: (message?: string) => void
   showName?: boolean
+}
+
+/** "Dec 9, 4:05 PM" in this Mac's time zone, from an ISO time with an offset. */
+function localWhen(iso: string): string {
+  const t = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const day = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`
+  return `${fmtDay(day, false)}, ${fmtClock(`${t.getHours()}:${t.getMinutes()}`)}`
 }
 
 export default function DraftCard({ item, onChanged, showName = true }: Props) {
@@ -62,6 +70,11 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
         </div>
         <div className="muted small">
           #{item.id} · {friendlyDay(item.send_on)}
+          {item.local_send && (
+            <div title={item.local_send.timezone}>
+              at {fmtClock(item.local_send.their_time)} their time ({localWhen(item.local_send.your_time)} here)
+            </div>
+          )}
         </div>
       </header>
 

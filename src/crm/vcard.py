@@ -153,15 +153,9 @@ def parse(text: str) -> list[Card]:
 # ---------- turning cards into contacts ----------
 
 def clean_phone(value: str) -> str:
-    """'+1 (206) 555-0101' -> '+12065550101'; 10 US digits get +1; others keep their +."""
-    digits = re.sub(r"\D", "", value)
-    if value.strip().startswith("+"):
-        return "+" + digits
-    if len(digits) == 10:
-        return "+1" + digits
-    if len(digits) == 11 and digits.startswith("1"):
-        return "+" + digits
-    return digits
+    """'+1 (206) 555-0101' -> '+12065550101': the international form (see
+    chatdb.normalize_handle; a number without a country code gets yours)."""
+    return normalize_handle(value)
 
 
 def _handles(card: Card) -> list[str]:

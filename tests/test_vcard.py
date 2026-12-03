@@ -113,7 +113,7 @@ def test_preview_filters(env):
     assert [r["name"] for r in vcard.preview(conn, APPLE, name="rivera")["cards"]] == ["Sam Rivera"]
     assert {r["name"] for r in vcard.preview(conn, APPLE, with_birthday=True)["cards"]} == {
         "Ada Lovelace", "Sam Rivera", "No Number"}
-    seen = {"2065550101": "2026-11-20 10:00:00", "2065550102": "2026-01-02 10:00:00"}
+    seen = {"+12065550101": "2026-11-20 10:00:00", "+12065550102": "2026-01-02 10:00:00"}
     recent = vcard.preview(conn, APPLE, last_seen=seen, since=date(2026, 9, 1))
     assert [(r["name"], r["last_messaged"]) for r in recent["cards"]] == [
         ("Ada Lovelace", "2026-11-20 10:00:00")]

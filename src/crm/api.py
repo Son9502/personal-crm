@@ -50,6 +50,7 @@ from . import (
     service,
     tags,
     vcard,
+    zones,
 )
 from .config import Settings
 from .errors import UserError
@@ -389,6 +390,9 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
             "whatsapp_last_received_at": wa["last_received_at"] if wa else None,
             # Calls from this Mac's call history: last connected call each way, recent counts.
             "calls": calls.summary(conn, contact_id, today),
+            # For the time zone box: their number's country's zones (if not yours), common ones.
+            "timezone_choices": zones.choices([row["handle"], *manage.extra_handles(conn, contact_id)])
+            if row["kind"] == "person" else None,
             "occasions": occ,
             "outbox": [{**dict(x), "note": service.show_note(x["note"], x["id"])
                         if x["note"] else None} for x in outbox]}
@@ -482,7 +486,11 @@ def create_app(settings: Settings, token: str) -> FastAPI:
 
     @app.get("/outbox", dependencies=guarded)
     def outbox(status: str | None = None, conn=Depends(get_conn)):
+        at = service.run_time(conn)
         return [{**dict(r), "note": service.show_note(r["note"], r["id"]) if r["note"] else None,
+                 # someone with a time zone: when it goes out there, and here
+                 "local_send": service.local_send(r["send_on"], r["timezone"], at)
+                 if r["status"] in ("draft", "approved", "failed") else None,
                  "tag_choices": messages.tag_options(conn, r["id"])
                  if r["source"] == "tag" and r["status"] in ("draft", "approved", "failed")
                  else []}

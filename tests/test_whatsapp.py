@@ -155,9 +155,9 @@ def test_private_ids_matched_through_whatsapps_own_tables(env):
 
 
 @pytest.mark.parametrize("jid,key", [
-    ("12065550101@s.whatsapp.net", "2065550101"), ("12065550101@c.us", "2065550101"),
+    ("12065550101@s.whatsapp.net", "+12065550101"), ("12065550101@c.us", "+12065550101"),
     ("120363000000@g.us", None), ("status@broadcast", None), ("1@s.whatsapp.net", None),
-    ("111@lid", "2065550101"), ("999@lid", None), (None, None), ("garbage", None)])
+    ("111@lid", "+12065550101"), ("999@lid", None), (None, None), ("garbage", None)])
 def test_chat_key(jid, key):
     assert whatsapp.chat_key(jid, {"111@lid": "+12065550101"}) == key
 

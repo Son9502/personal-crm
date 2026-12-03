@@ -130,7 +130,7 @@ def chat_key(jid: str | None, lids: dict[str, str]) -> str | None:
         return chat_key(number if "@" in number else f"{number}@s.whatsapp.net", {})
     if domain in ("s.whatsapp.net", "c.us"):
         digits = "".join(ch for ch in user if ch.isdigit())
-        return normalize_handle(digits) if len(digits) >= 7 else None
+        return normalize_handle("+" + digits) if len(digits) >= 7 else None   # always international
     return None
 
 

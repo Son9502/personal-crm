@@ -18,6 +18,14 @@ export interface OutboxItem {
   label: string | null
   holiday_id: number | null
   tag_choices: string[]
+  /** Someone with a time zone: it goes out at your daily run time there. */
+  local_send?: LocalSend | null
+}
+
+export interface LocalSend {
+  timezone: string
+  their_time: string      // "09:05", their clock
+  your_time: string       // ISO with offset: the same moment here
 }
 
 export interface BulkRow {
@@ -150,6 +158,9 @@ export interface ContactDetail extends Omit<Contact, 'occasions' | 'recent_messa
   whatsapp_last_received_at: string | null
   /** From this Mac's call history; counts are for the last `months` months. */
   calls: CallSummary
+  /** For the time zone box (people only): their number's country's zones, if it isn't
+   *  yours, then common ones. */
+  timezone_choices: TimezoneChoices | null
   occasions: Occasion[]
   keep_in_touch: KeepInTouch
   latest_note: NoteRef | null
@@ -394,4 +405,11 @@ export interface CallSummary {
   incoming: number
   missed: number
   minutes: number
+}
+
+export interface ZoneChoice { zone: string; label: string }
+
+export interface TimezoneChoices {
+  suggested: { code: string; country: string; zones: ZoneChoice[] } | null
+  common: ZoneChoice[]
 }
