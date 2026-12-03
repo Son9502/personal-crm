@@ -58,7 +58,8 @@ crm chats --since 2026-06-01 --name trip    # filters combine
 crm chats --all --name +1206                # include one-to-one chats
 crm contact add "Family" "any;+;chat123..." --group   # paste the id crm chats shows
 crm import data/contacts.csv
-crm import-vcard --from-contacts --existing-only   # birthdays from the Contacts app for people you have
+crm import-vcard --from-contacts --new-only        # people from the Contacts app you don't have yet
+crm import-vcard --from-contacts --existing-only   # just fill in birthdays etc. for people you have
 crm import-vcard ~/Desktop/Contacts.vcf     # from Apple / Google Contacts: shows, then asks
 crm import-vcard Contacts.vcf --months 6    # only people you've messaged in the last 6 months
 crm import-vcard Contacts.vcf --with-birthday --tag imported

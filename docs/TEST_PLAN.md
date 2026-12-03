@@ -701,9 +701,9 @@ contacts you add for it. `make restart` first; the first command upgrades the da
 | # | Step | Expected | ✓ |
 |---|---|---|---|
 | 27.1 | Contacts → **Import from Contacts** → **Read the Contacts app** | macOS asks to let Python control Contacts (once); after OK, "Reading from the Contacts app (N cards)" and the preview. If it says macOS didn't allow it: System Settings → Privacy & Security → Automation, turn Contacts on for Python, try again | |
-| 27.2 | Tick **Only people I already have** | Only people you have; "fills in birthday …" for those missing one; nobody new | |
+| 27.2 | **Who** → Only people I don't have yet, then Only people I already have, then Everyone | New only: just "new" cards (and skipped ones, with why). Already have: only people you have, "fills in birthday …" for those missing one, nobody new. Everyone: both | |
 | 27.3 | Import a few of them, then open one's page | Their birthday (and anniversary / nickname / other numbers if missing) is there; nothing you had changed | |
-| 27.4 | `crm import-vcard --from-contacts --existing-only` (from Terminal), then answer N | Same list (Terminal may ask for Contacts access too); "Cancelled" | |
+| 27.4 | `crm import-vcard --from-contacts --new-only` (from Terminal), then answer N | Same list (Terminal may ask for Contacts access too); "Cancelled" | |
 | 27.5 | Contacts → **Find duplicates** | Likely pairs with why (same name, nickname, initial, same birthday…), or "No likely duplicates" | |
 | 27.6 | If a suggested pair isn't the same person: **Not the same person** | It disappears and doesn't come back after a reload | |
 | 27.7 | Add two test contacts: "Test Person" (a spare number) with a birthday, and "Test P" (your own email or a second spare number) with a note and a reminder | Both appear under Find duplicates ("an initial for the last name") | |

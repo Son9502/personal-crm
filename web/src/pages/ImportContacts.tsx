@@ -46,7 +46,7 @@ export default function ImportContacts() {
   const [text, setText] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [withBirthday, setWithBirthday] = useState(false)
-  const [existingOnly, setExistingOnly] = useState(false)
+  const [who, setWho] = useState<'all' | 'new' | 'existing'>('all')
   const [months, setMonths] = useState(0)  // 0 = anyone
   const [plan, setPlan] = useState<Preview | null>(null)
   const [picked, setPicked] = useState<Set<number>>(new Set())
@@ -80,7 +80,7 @@ export default function ImportContacts() {
     const timer = setTimeout(() => {
       post<Preview>('/import/vcard/preview', {
         text, name: name.trim() || null, with_birthday: withBirthday, months: months || null,
-        existing_only: existingOnly,
+        who,
       })
         .then((p) => {
           setPlan(p)
@@ -90,9 +90,9 @@ export default function ImportContacts() {
         .catch((err) => { setPlan(null); setError(err instanceof ApiError ? err.message : 'Preview failed') })
     }, 250)
     return () => clearTimeout(timer)
-  }, [text, name, withBirthday, months, existingOnly])
+  }, [text, name, withBirthday, months, who])
 
-  const pagedCards = usePaged(plan?.cards ?? [], 'import', `${text?.length}|${name}|${withBirthday}|${months}|${existingOnly}`)
+  const pagedCards = usePaged(plan?.cards ?? [], 'import', `${text?.length}|${name}|${withBirthday}|${months}|${who}`)
   const choosable = useMemo(() => (plan?.cards ?? []).filter(importable), [plan])
   const newCount = choosable.filter((c) => c.status === 'new' && picked.has(c.index)).length
   const updateCount = choosable.filter((c) => c.status === 'update' && picked.has(c.index)).length
@@ -127,8 +127,8 @@ export default function ImportContacts() {
       <p className="muted">
         Straight from the Contacts app on this Mac, or from a vCard file (.vcf). Nothing is added until you
         press Import, and nothing you already have is overwritten: people you already have only get a missing
-        birthday, anniversary, nickname or number. To only fill in birthdays for people you have, read the
-        Contacts app and tick “Only people I already have”.
+        birthday, anniversary, nickname or number. Who: everyone, only people you don’t have yet, or only
+        people you already have (to fill in their birthdays without adding anyone).
       </p>
 
       <details className="card small">
@@ -191,6 +191,14 @@ export default function ImportContacts() {
               <input id="imp-name" type="search" value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div className="field">
+              <label htmlFor="imp-who">Who</label>
+              <select id="imp-who" value={who} onChange={(e) => setWho(e.target.value as typeof who)}>
+                <option value="all">Everyone</option>
+                <option value="new">Only people I don’t have yet</option>
+                <option value="existing">Only people I already have</option>
+              </select>
+            </div>
+            <div className="field">
               <label htmlFor="imp-months">Messaged in</label>
               <select id="imp-months" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
                 <option value={0}>Any time (everyone)</option>
@@ -202,8 +210,7 @@ export default function ImportContacts() {
             </div>
             <label className="check"><input type="checkbox" checked={withBirthday}
               onChange={(e) => setWithBirthday(e.target.checked)} />Only people with a birthday</label>
-            <label className="check"><input type="checkbox" checked={existingOnly}
-              onChange={(e) => setExistingOnly(e.target.checked)} />Only people I already have</label>
+
           </div>
         )}
         {error && <p className="error">{error}</p>}

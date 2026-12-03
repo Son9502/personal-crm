@@ -100,11 +100,16 @@ def test_contacts_app_timeout_and_garbage():
         maccontacts.read(_runner("not json"))
 
 
-def test_only_people_you_already_have(env):
+def test_only_new_people_or_only_people_you_have(env):
     _, conn = env
     manage.add_contact(conn, "Ada L", "+12065550101")
     text, _ = maccontacts.read_vcard(_runner(json.dumps(PEOPLE)))
-    plan = vcard.preview(conn, text, existing_only=True)
+    new = vcard.preview(conn, text, who="new")
+    assert [(r["name"], r["status"]) for r in new["cards"]] == [("Bo Diddley", "new"), ("Acme Corp", "skip")]
+    assert vcard.preview(conn, text)["shown"] == 3
+    with pytest.raises(UserError, match="who must be"):
+        vcard.preview(conn, text, who="some")
+    plan = vcard.preview(conn, text, who="existing")
     assert plan["total"] == 3
     assert [(r["name"], r["status"]) for r in plan["cards"]] == [("Ada Lovelace", "update")]
     assert "birthday 1990-12-10" in plan["cards"][0]["changes"]
@@ -122,7 +127,7 @@ def test_api_reads_the_contacts_app(env, monkeypatch):
     body = client.post("/import/mac-contacts", headers=H).json()
     assert body["count"] == 3 and body["text"].startswith("BEGIN:VCARD")
     manage.add_contact(conn, "Ada L", "+12065550101")
-    r = client.post("/import/vcard/preview", json={"text": body["text"], "existing_only": True}, headers=H)
+    r = client.post("/import/vcard/preview", json={"text": body["text"], "who": "existing"}, headers=H)
     assert [c["status"] for c in r.json()["cards"]] == ["update"]
 
 
@@ -134,6 +139,10 @@ def test_cli_from_contacts(env, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert out.startswith("Contacts app: 3 card(s)")
     assert "Added 2" in out
+    assert cli.main(["--today", "2026-12-01", "import-vcard", "--from-contacts", "--new-only",
+                     "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "people you don't have yet" in out and "Nothing to import." in out
     assert cli.main(["import-vcard"]) != 0   # neither a file nor --from-contacts
     assert "--from-contacts" in capsys.readouterr().err
 

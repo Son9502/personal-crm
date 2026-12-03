@@ -88,7 +88,8 @@ export default function Help() {
           <dd>Everyone, with search, tags and "most in touch". A contact's page has tabs: Overview
             (details, keep-in-touch, write a message), Notes, Activity (chart and conversation patterns),
             Occasions, History. <Link to="/contacts/import">Import</Link> straight from the Contacts app
-            or a vCard file (only fills gaps; “Only people I already have” just adds missing birthdays).{' '}
+            or a vCard file (only fills gaps; Who: everyone, only people you don’t have yet, or only people you
+            already have, to just add their missing birthdays).{' '}
             <Link to="/contacts/duplicates">Find duplicates</Link> suggests people who look the same (name, nickname,
             initial, typo, birthday) and merges two into one after showing what moves; “Merge with…” on a
             person’s page does it by hand.</dd>

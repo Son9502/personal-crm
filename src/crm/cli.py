@@ -127,7 +127,8 @@ def build_parser() -> argparse.ArgumentParser:
              "nothing is overwritten), and cards it skips. Filters narrow it to people you "
              "care about; --months / --since use your Messages history (needs Full Disk "
              "Access). Asks before importing unless --yes.",
-             ["crm import-vcard --from-contacts --existing-only",
+             ["crm import-vcard --from-contacts --new-only",
+              "crm import-vcard --from-contacts --existing-only --with-birthday",
               "crm import-vcard --from-contacts --months 6",
               "crm import-vcard ~/Desktop/Contacts.vcf",
               "crm import-vcard Contacts.vcf --months 6",
@@ -137,8 +138,10 @@ def build_parser() -> argparse.ArgumentParser:
     iv.add_argument("file", type=Path, nargs="?", help="the .vcf file (or use --from-contacts)")
     iv.add_argument("--from-contacts", action="store_true",
                     help="read this Mac's Contacts app instead of a file")
-    iv.add_argument("--existing-only", action="store_true",
-                    help="only fill in people you already have (birthdays and the rest); add nobody")
+    iwho = iv.add_mutually_exclusive_group()
+    iwho.add_argument("--new-only", action="store_true", help="only people you don't have yet")
+    iwho.add_argument("--existing-only", action="store_true",
+                      help="only fill in people you already have (birthdays and the rest); add nobody")
     iv.add_argument("--name", metavar="TEXT", help="only people whose name or nickname contains this")
     iv.add_argument("--with-birthday", action="store_true", help="only people with a birthday")
     iwhen = iv.add_mutually_exclusive_group()
@@ -1658,12 +1661,14 @@ def _import_vcard(args, conn, settings, today) -> int:
             raise manage.UserError(f"--months / --since need your Messages history ({exc}); "
                                    "give Terminal Full Disk Access, or drop the filter") from None
     plan = vcard.preview(conn, text, name=args.name, with_birthday=args.with_birthday,
-                         last_seen=last_seen, since=since, existing_only=args.existing_only)
+                         last_seen=last_seen, since=since,
+                         who="new" if args.new_only else "existing" if args.existing_only else "all")
     rows = plan["cards"]
     filters = [f'name contains "{args.name}"' if args.name else "",
                "with a birthday" if args.with_birthday else "",
                f"messaged since {since}" if since else "",
-               "people you already have" if args.existing_only else ""]
+               "people you already have" if args.existing_only else "",
+               "people you don't have yet" if args.new_only else ""]
     which = ", ".join(f for f in filters if f)
     print(f"{source}: {plan['total']} card(s)"
           + (f"; {plan['shown']} match ({which})" if which else ""))

@@ -24,6 +24,7 @@ from .errors import UserError
 
 APPLE_NO_YEAR = 1604        # Apple Contacts' year for a birthday without one
 MOBILE_TYPES = {"cell", "mobile", "iphone"}
+WHO = ("all", "new", "existing")   # preview filter: everyone, only new people, only people you have
 
 
 @dataclass
@@ -179,11 +180,14 @@ def _handles(card: Card) -> list[str]:
 
 def preview(conn, text: str, *, name: str | None = None, with_birthday: bool = False,
             last_seen: dict[str, str] | None = None, since: date | None = None,
-            existing_only: bool = False) -> dict:
+            who: str = "all") -> dict:
     """What importing would do, card by card. Filters (optional, combined): name contains
     `name`; has a birthday; you've messaged them since `since` (needs `last_seen`, a map
-    of normalized handle -> last message date from Messages); only people you already
-    have (existing_only: fill in their birthdays and the rest, add nobody new)."""
+    of normalized handle -> last message date from Messages); who: "all", "new" (only
+    people you don't have yet) or "existing" (only people you have: fill in their
+    birthdays and the rest, add nobody)."""
+    if who not in WHO:
+        raise UserError(f"who must be one of: {', '.join(WHO)}")
     cards = parse(text)
     if not cards and text.strip():
         raise UserError("No contacts found: is this a vCard (.vcf) file?")
@@ -246,7 +250,9 @@ def preview(conn, text: str, *, name: str | None = None, with_birthday: bool = F
                 or needle in (r["nickname"] or "").casefold()]
     if with_birthday:
         rows = [r for r in rows if r["birthday"]]
-    if existing_only:
+    if who == "new":
+        rows = [r for r in rows if r["contact"] is None]
+    elif who == "existing":
         rows = [r for r in rows if r["contact"] is not None]
     if since is not None:
         cutoff = since.isoformat()

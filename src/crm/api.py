@@ -130,7 +130,7 @@ class VcardPreview(BaseModel):
     with_birthday: bool = False
     months: int | None = None
     since: date | None = None
-    existing_only: bool = False
+    who: Literal["all", "new", "existing"] = "all"   # new: people you don't have yet
 
 
 class MergeIn(BaseModel):
@@ -829,7 +829,7 @@ def create_app(settings: Settings, token: str) -> FastAPI:
                                 "Access, or drop that filter") from None
         return vcard.preview(conn, payload.text, name=payload.name,
                              with_birthday=payload.with_birthday, last_seen=last_seen, since=since,
-                             existing_only=payload.existing_only)
+                             who=payload.who)
 
     @app.post("/import/mac-contacts", dependencies=guarded)
     def mac_contacts():
