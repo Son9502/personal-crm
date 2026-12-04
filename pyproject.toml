@@ -12,6 +12,9 @@ dependencies = [
     "fastapi>=0.110",
     "uvicorn>=0.29",
     "python-dotenv>=1.0",
+    # FastAPI's request telemetry fails with opentelemetry-api 1.46.0 (get_logger signature,
+    # Dec 2026). Lift this once a FastAPI release handles it.
+    "opentelemetry-api<1.46",
 ]
 
 [project.optional-dependencies]

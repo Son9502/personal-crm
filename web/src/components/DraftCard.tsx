@@ -85,6 +85,12 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
             <div>between {fmtClock(item.send_window.from)} and {fmtClock(item.send_window.until)}</div>
           )}
           {onWhatsApp && <div>on WhatsApp: you send it (one tap)</div>}
+          {item.holiday_time && (
+            <div title={item.holiday_time.timezone ?? undefined}>
+              at {fmtClock(item.holiday_time.at)}{item.holiday_time.timezone
+                ? <> their time ({localWhen(item.holiday_time.your_time)} here)</> : null} · the holiday's own time
+            </div>
+          )}
         </div>
       </header>
 

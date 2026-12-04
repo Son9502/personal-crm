@@ -133,10 +133,12 @@ def plan_drafts(conn, settings: Settings, today: date, rng=random) -> list[int]:
 def list_outbox(conn, status: str | None = None):
     sql = """SELECT x.id, x.send_on, x.status, x.body, x.error, x.attempted_at, x.sent_at,
                     x.source, x.note, x.contact_id, x.occasion_id, c.name, c.kind, c.timezone,
-                    COALESCE(o.label, x.label) AS label, o.holiday_id, c.handle, c.send_via, x.sent_via
+                    COALESCE(o.label, x.label) AS label, o.holiday_id, c.handle, c.send_via, x.sent_via,
+                    h.send_at AS holiday_send_at
              FROM outbox x
              JOIN contacts c ON c.id = x.contact_id
-             LEFT JOIN occasions o ON o.id = x.occasion_id"""
+             LEFT JOIN occasions o ON o.id = x.occasion_id
+             LEFT JOIN holidays h ON h.id = o.holiday_id"""
     params: tuple = ()
     if status:
         sql += " WHERE x.status = ?"
@@ -319,10 +321,39 @@ def _service_for(row) -> str:
 
 
 _SEND_SQL = """SELECT x.id, x.body, x.send_on, x.status, c.name, c.kind, c.handle, c.service, c.timezone,
-                     c.send_via, s.service AS detected_service
+                     c.send_via, s.service AS detected_service, hs.send_at AS holiday_send_at
               FROM outbox x
               JOIN contacts c ON c.id = x.contact_id
-              LEFT JOIN contact_stats s ON s.contact_id = c.id"""
+              LEFT JOIN contact_stats s ON s.contact_id = c.id
+              LEFT JOIN occasions os ON os.id = x.occasion_id
+              LEFT JOIN holidays hs ON hs.id = os.holiday_id"""
+
+def wake_command(holiday, today: date) -> str | None:
+    """For a holiday with its own send time: the one-off command that wakes the Mac 5
+    minutes before its next date. You run it yourself, with your password; personal-crm
+    never runs sudo. None if there's no send time or no next date."""
+    if not holiday.send_at:
+        return None
+    when = holiday.next_on(today)
+    if when is None:
+        return None
+    wake = datetime.combine(when, time.fromisoformat(holiday.send_at)) - timedelta(minutes=5)
+    return f'sudo pmset schedule wake "{wake:%m/%d/%Y %H:%M:%S}"'
+
+
+# A holiday's own send time (holidays.send_at) missed by more than this (the Mac was
+# asleep) falls back to the normal daily-run rule.
+TIMED_GRACE = timedelta(hours=3)
+
+
+def timed_target(send_on: str, send_at: str | None, timezone: str | None) -> datetime | None:
+    """When a message for a holiday with its own send time goes: that time on its day, in
+    the person's time zone if they have one, else here. None: no holiday send time."""
+    if not send_at:
+        return None
+    naive = datetime.combine(date.fromisoformat(send_on), time.fromisoformat(send_at))
+    tz = _zone(timezone)
+    return naive.replace(tzinfo=tz) if tz else naive.astimezone()
 
 
 def _send_one(conn, settings: Settings, row) -> str:
@@ -496,6 +527,15 @@ def send_due(conn, settings: Settings, today: date, now: datetime | None = None,
     ).fetchall()
     rows, later = [], 0
     for row in candidates:
+        target = timed_target(row["send_on"], row["holiday_send_at"], row["timezone"])
+        if target is not None:          # the holiday's own time, e.g. New Year's at midnight
+            if now < target:
+                later += 1
+                continue
+            if now - target <= TIMED_GRACE:
+                rows.append((row, 0))   # a time you chose: the 9 PM cutoff doesn't apply
+                continue
+            # missed by more than 3 hours: the normal way below (the daily run time)
         send_on = date.fromisoformat(row["send_on"])
         tz = _zone(row["timezone"])
         mine = _plus(at, offset(row["id"], row["send_on"], window))

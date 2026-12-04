@@ -61,6 +61,7 @@ crm redraft 12                             # re-pick after adding or editing mes
 crm message choose 12 friends              # someone in two tags: pick which tag's message
 
 # holidays: same day every year, nth weekday of a month, or a date listed per year
+# (crm holiday edit "New Year" --send-at midnight: its messages go then, not at the daily run)
 crm holiday list                            # soonest first; --sort name or --sort id
 crm holiday add "Labor Day" --rule "1st mon sep"
 crm holiday add Diwali --listed 2026-11-08 2027-10-29

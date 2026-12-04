@@ -128,6 +128,9 @@ export default function Help() {
             <tr><td><Cmd>y 4 5</Cmd></td><td>approve drafts #4 and #5 (also yes, ok)</td></tr>
             <tr><td><Cmd>y all</Cmd></td><td>approve every draft the latest digest listed</td></tr>
             <tr><td><Cmd>skip 6</Cmd></td><td>skip draft #6 (also n, no)</td></tr>
+            <tr><td><Cmd>edit 4 Happy birthday!!</Cmd></td><td>change draft #4's text; it goes back to draft, then <Cmd>y 4</Cmd> approves the new text</td></tr>
+            <tr><td><Cmd>note Maya: new job</Cmd></td><td>a note for Maya (a name and a colon, or their number: <Cmd>note 7 …</Cmd>)</td></tr>
+            <tr><td><Cmd>remind Maya: 2w ask about it</Cmd></td><td>a reminder: 3d, 2w, tomorrow, fri, jan 15, 12/20</td></tr>
             <tr><td><Cmd>done 3</Cmd></td><td>mark reminder 3 done</td></tr>
             <tr><td><Cmd>snooze 4</Cmd></td><td>no reach-out reminder for contact #4 for a week (<Cmd>snooze 4 2w</Cmd>)</td></tr>
             <tr><td><Cmd>called 4</Cmd></td><td>log a call with contact #4 (<Cmd>saw 4</Cmd>: in person)</td></tr>

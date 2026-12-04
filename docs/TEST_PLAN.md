@@ -64,6 +64,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M36 | `make restart` does it all | No |
 | M37 | Monthly tidy-up | No (archive one test contact, then unarchive) |
 | M38 | Demo mode | No |
+| M39 | More replies, a holiday's own send time | Texts to you (and one New Year's message, optional) |
 
 ### M1. Setup and encryption
 
@@ -908,6 +909,24 @@ About 5 minutes. Sends nothing. Your real app keeps running throughout.
 | 38.5 | In the demo: Contacts → Import → From the Contacts app; then `crm --demo phone on` | Both refused: "Demo mode doesn't read the Contacts app" / "…use Tailscale" | |
 | 38.6 | `crm --demo contact list`, then `crm contact list` | The made-up people, then yours | |
 | 38.7 | Ctrl-C in the demo's Terminal, then `crm demo --reset` | It starts over with fresh made-up people | |
+
+### M39. More replies, and a holiday's own send time
+
+About 10 minutes now, plus New Year's Eve if you want the real test. Merge, then
+`make restart` (schema v25; a backup is made first).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 39.1 | After a digest with a draft (or `crm --today <a day before a birthday> run-daily`), reply `edit <id> <new text>` | Within 15 minutes, "crm: edited #… “<new text>”. Reply y … to approve it"; Drafts shows the new text as a draft | |
+| 39.2 | Reply `y <id>` | "approved #…"; the new text is what's approved | |
+| 39.3 | Reply `note <first name>: testing notes by text` | "noted for <name>"; it's on their page under Notes | |
+| 39.4 | Reply `remind <first name>: tomorrow test reminder` | "reminder for <name> on <tomorrow>"; it's on Reach out | |
+| 39.5 | Reply `note <a first name two contacts share>: hi` | "more than one …: use the number (#…, #…)"; nothing saved | |
+| 39.6 | Holidays → New Year → Edit → **Send at** 12:00 AM → Save | "Sent: at 12:00 AM on the day…", and the `sudo pmset schedule wake "12/31/… 23:55:00"` command | |
+| 39.7 | `crm holiday show "New Year"` | The same send time and command | |
+| 39.8 | Drafts, once New Year's drafts exist (late December) | They say "at 12:00 AM · the holiday's own time" (their time, for people with a time zone) | |
+| 39.9 | Optional, New Year's Eve: run the wake command, leave the Mac asleep and plugged in | Just after midnight the messages go; `daily.log` has a "scheduled send" entry at about 00:00–00:05 | |
+| 39.10 | Set New Year back to the daily run time if you prefer (clear Send at) | The command disappears; drafts go at the daily run again | |
 
 ## 3. When to run what
 

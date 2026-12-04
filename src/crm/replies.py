@@ -37,7 +37,11 @@ _VERBS = {
     "called": "called", "call": "called", "saw": "saw",
     "sent": "sent",     # sent on WhatsApp (one-tap send)
     "archive": "archive", "keep": "keep",    # the monthly tidy-up
+    "edit": "edit", "note": "note", "remind": "remind",   # the rest of the line is text
 }
+_TEXT_VERBS = {"edit", "note", "remind"}
+_WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 _ID = re.compile(r"^[#r]?(\d+)$", re.IGNORECASE)
 
 
@@ -73,11 +77,21 @@ def parse(text: str) -> list[tuple[str, list[str]]] | None:
     """[(verb, args)] for a message of commands, one per line (or separated by ;). None
     when the message isn't meant as commands: its first word isn't one. A line that
     starts with a command word but doesn't make sense comes back as ("?", [line])."""
-    lines = [part.strip() for part in re.split(r"[\n;]", text) if part.strip()]
+    lines = []
+    for raw in text.split("\n"):
+        first = raw.strip().split(maxsplit=1)[0].lower().rstrip(":,.") if raw.strip() else ""
+        if first in _TEXT_VERBS:               # edit / note / remind: keep the text whole
+            lines.append(raw.strip())
+        else:
+            lines += [part.strip() for part in raw.split(";") if part.strip()]
     if not lines or lines[0].split()[0].lower().rstrip(":,.") not in _VERBS:
         return None
     out = []
     for line in lines:
+        head, _, rest = line.partition(" ")
+        if head.lower().rstrip(":,.") in _TEXT_VERBS:
+            out.append((_VERBS[head.lower().rstrip(":,.")], [rest.strip()]) if rest.strip() else ("?", [line]))
+            continue
         words = line.replace(",", " ").split()
         verb = _VERBS.get(words[0].lower().rstrip(":.")) if words else None
         args = words[1:]
@@ -105,10 +119,96 @@ def _draft(conn, outbox_id: int):
            LEFT JOIN occasions o ON o.id = x.occasion_id WHERE x.id = ?""", (outbox_id,)).fetchone()
 
 
-def _run(conn, verb: str, args: list[str], digests: list[dict], today: date) -> list[str]:
+def _who(conn, text: str) -> tuple[int, str]:
+    """Who a note or reminder is for, and the rest of the text. "4 …" / "#4 …" is a contact
+    number; otherwise the name up to a colon ("Maya: …", "Maya Chen: …"), matched against
+    names, first names and nicknames of active contacts. Several matches: use the number."""
+    m = re.match(r"^#?(\d+)[:,]?\s+(.*)$", text, re.S)
+    if m:
+        c = manage.get_contact(conn, int(m.group(1)))
+        return c["id"], m.group(2).strip()
+    name, colon, rest = text.partition(":")
+    if not colon or not name.strip():
+        raise UserError("say who: a name and a colon (Maya: …) or their number (4 …)")
+    want = " ".join(name.lower().split())
+    found = []
+    for c in manage.list_contacts(conn):
+        names = {(c["name"] or "").lower(), (c["nickname"] or "").lower(),
+                 ((c["first_name"] or (c["name"] or "").split(" ")[0]) or "").lower()}
+        if want in names:
+            found.append(c)
+    if not found:
+        raise UserError(f"no contact called {name.strip()}")
+    if len(found) > 1:
+        raise UserError(f"more than one {name.strip()}: use the number ("
+                        + ", ".join(f"#{c['id']} {c['name']}" for c in found[:4]) + ")")
+    return found[0]["id"], rest.strip()
+
+
+def _when(text: str, today: date) -> tuple[date, str]:
+    """A day at the start of the text, and the rest: 3d, 2w, 1m, today, tomorrow, a weekday
+    (fri = the next one), jan 15, 12/20, 2026-12-20."""
+    words = text.split()
+    if not words:
+        raise UserError("say when: 2w, tomorrow, fri, jan 15")
+    w0 = words[0].lower().rstrip(":,.")
+    rest1 = " ".join(words[1:])
+    if w0 == "today":
+        return today, rest1
+    if w0 == "tomorrow":
+        return today + timedelta(days=1), rest1
+    if w0[:3] in _WEEKDAYS and (len(w0) == 3 or w0.startswith(("monday", "tuesday", "wednesday", "thursday",
+                                                                 "friday", "saturday", "sunday"))):
+        ahead = (_WEEKDAYS.index(w0[:3]) - today.weekday()) % 7 or 7
+        return today + timedelta(days=ahead), rest1
+    if re.fullmatch(r"\d+[dwmy]", w0):
+        return reminders.date_in(today, w0), rest1
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", w0):
+        return date.fromisoformat(w0), rest1
+    m = re.fullmatch(r"(\d{1,2})/(\d{1,2})", w0)
+    if m:
+        d = date(today.year, int(m.group(1)), int(m.group(2)))
+        return (d if d >= today else d.replace(year=today.year + 1)), rest1
+    if w0[:3] in _MONTHS and len(words) > 1 and words[1].rstrip(":,.").isdigit():
+        d = date(today.year, _MONTHS.index(w0[:3]) + 1, int(words[1].rstrip(":,.")))
+        return (d if d >= today else d.replace(year=today.year + 1)), " ".join(words[2:])
+    raise UserError(f"when is “{words[0]}”? Try 2w, tomorrow, fri, jan 15")
+
+
+def _run(conn, verb: str, args: list[str], digests: list[dict], today: date,
+         my_handle: str | None = None) -> list[str]:
     """Carry out one command; what happened, as short phrases."""
     if verb == "?":
         return [f"didn't understand “{args[0]}”"]
+    if verb == "edit":
+        m = re.match(r"^#?(\d+)[:,]?\s+(.+)$", args[0], re.S)
+        if not m:
+            return ["edit needs a draft number and the new text: edit 4 Happy birthday!"]
+        i, body = int(m.group(1)), m.group(2).strip()
+        row = _draft(conn, i)
+        if row is None:
+            return [f"no draft #{i}"]
+        if not service.edit_body(conn, i, body):
+            return [f"#{i} is {row['status']}: it can't be edited"]
+        if my_handle:      # this text counts as shown, so "y #" approves exactly it
+            record_digest(conn, my_handle, [i])
+        return [f"edited #{i} {row['name']}: “{body}”. Reply y {i} to approve it"]
+    if verb in ("note", "remind"):
+        try:
+            cid, rest = _who(conn, args[0])
+            name = manage.get_contact(conn, cid)["name"]
+            if verb == "note":
+                if not rest:
+                    return ["note needs some text: note Maya: started a new job"]
+                notes.add_note(conn, cid, rest, today)
+                return [f"noted for {name}: {rest}"]
+            when, text = _when(rest, today)
+            if not text:
+                return ["remind needs some text: remind Maya: 2w ask about the job"]
+            reminders.add(conn, cid, text, when, today)
+            return [f"reminder for {name} on {when:%a %b} {when.day}: {text}"]
+        except UserError as exc:
+            return [f"{verb}: {exc}"]
     if verb in ("approve", "skip") and [a.lower() for a in args] == ["all"]:
         if verb == "skip":
             return ["skip all isn't allowed: skip them by number"]
@@ -238,7 +338,8 @@ def check(conn, settings: Settings, *, today: date | None = None,
             continue
         # Only drafts in digests sent before this reply count.
         shown_before = [d for d in digests if d["sent_at"] <= msg["at"].strftime("%Y-%m-%d %H:%M:%S")]
-        done = [phrase for verb, args in commands for phrase in _run(conn, verb, args, shown_before, today)]
+        done = [phrase for verb, args in commands
+                for phrase in _run(conn, verb, args, shown_before, today, settings.my_handle)]
         result = "; ".join(done)
         conn.execute("UPDATE replies SET result = ? WHERE message_guid = ?", (result, msg["guid"]))
         conn.commit()
@@ -259,5 +360,6 @@ def recent(conn, limit: int = 20) -> list[dict]:
 
 def help_line(has_drafts: bool) -> str:
     """How to reply, for the bottom of the digest."""
-    parts = ["y 4 5 to approve", "skip 6", "y all"] if has_drafts else []
-    return "Reply: " + " · ".join(parts + ["done 3 (reminder)", "snooze 4", "called 4"])
+    parts = ["y 4 5 to approve", "edit 4 new text", "skip 6", "y all"] if has_drafts else []
+    return "Reply: " + " · ".join(parts + ["done 3 (reminder)", "note Maya: …", "remind Maya: 2w …",
+                                         "snooze 4", "called 4"])
