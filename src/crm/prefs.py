@@ -33,6 +33,9 @@ CHOICES: dict[str, tuple[str, list[tuple[str, str]]]] = {
                           ("60", "1 hour"), ("120", "2 hours")]),
     "page_size": ("25", [("10", "10"), ("25", "25"), ("50", "50"), ("100", "100"), ("0", "All")]),
     "import_ticked": ("all", [("all", "Everyone ticked"), ("none", "No one ticked")]),
+    # Reach-out reminders ("it's been a while with …"): off turns them off for everyone.
+    # Tags can turn them off for their people; a person's own interval keeps theirs on.
+    "reach_out": ("on", [("on", "On"), ("off", "Off")]),
     # Monthly tidy-up (tidy.py): months without contact before suggesting to archive someone;
     # the longer one for people with a birthday/anniversary or a protected tag; and the
     # messages in 3 months before suggesting to add someone. "0" = off / never.

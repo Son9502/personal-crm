@@ -192,6 +192,16 @@ export default function Settings() {
       </section>
 
       <section className="card stack">
+        <h2>Reach-out reminders</h2>
+        <Choices name="reach_out" label="“It’s been a while with …” reminders" value={v.reach_out}
+          options={info.choices.reach_out} onPick={pick} busy={act.busy} />
+        <p className="muted small">On: people past their interval (from a tag or their own) or well past your usual
+          rhythm show up on <Link to="/reach-out">Reach out</Link>, in the digest and the menu bar. Turn them off for a
+          tag on its page under Tags, or for one person on their page (Keep in touch → Off). Someone with their own
+          interval still gets theirs when their tag is off. Your own follow-up reminders aren’t affected.</p>
+      </section>
+
+      <section className="card stack">
         <h2>Tidy-up</h2>
         <p className="muted small">Once a month, <Link to="/suggestions">Suggestions</Link> lists people to archive
           (no contact for a while) and people to add (you talk, but they aren’t contacts).</p>

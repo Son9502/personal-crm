@@ -228,6 +228,7 @@ class TagRename(BaseModel):
     name: str | None = None
     every_days: int | None = None
     protected: bool | None = None      # tidy-up: the longer cutoff before suggesting to archive
+    reach_out: bool | None = None      # reach-out reminders for its people (on by default)
 
 
 class NoteIn(BaseModel):
@@ -1302,10 +1303,13 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
             reminders.set_tag_every(conn, tag, reminders.parse_every(payload.every_days))
         if payload.protected is not None:
             tags.set_protected(conn, tag, payload.protected)
+        if payload.reach_out is not None:
+            tags.set_reach_out(conn, tag, payload.reach_out)
         if payload.name is not None:
             tags.rename(conn, tag, payload.name)
         row = tags.get(conn, payload.name or tag)
-        return {"name": row["name"], "every_days": row["every_days"], "protected": bool(row["protected"])}
+        return {"name": row["name"], "every_days": row["every_days"], "protected": bool(row["protected"]),
+                "reach_out": bool(row["reach_out"])}
 
     @app.delete("/tags/{tag}", dependencies=guarded)
     def tag_delete(tag: str, conn=Depends(get_conn)):

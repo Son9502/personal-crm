@@ -49,7 +49,7 @@ export default function KeepInTouch({ contact, onChanged }: { contact: ContactDe
               <option value="tags">Go by their tags</option>
               {INTERVALS.map(([d, label]) => <option key={d} value={String(d)}>{label}</option>)}
               <option value="custom">Every … days</option>
-              <option value="0">Never remind me</option>
+              <option value="0">Off: never remind me</option>
             </select>
           </div>
           {choice === 'custom' && (

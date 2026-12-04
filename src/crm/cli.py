@@ -446,6 +446,9 @@ def build_parser() -> argparse.ArgumentParser:
     tev.add_argument("--every", metavar="INTERVAL", help="e.g. 30d, 2w, 3m (90 days), or off")
     tev.add_argument("--protected", action=argparse.BooleanOptionalAction, default=None,
                      help="the monthly tidy-up waits longer before suggesting to archive its people")
+    tev.add_argument("--reach-out", action=argparse.BooleanOptionalAction, default=None,
+                     help="--no-reach-out: no 'it's been a while' reminders for its people (unless they "
+                          "have their own interval); --reach-out turns them back on")
     td = _command(tsub, "delete", "delete a tag from every contact",
                   "Holidays it gave are taken back; unsent messages for them are skipped.",
                   ["crm tag delete gym"])
@@ -1716,8 +1719,12 @@ def _tag(args, conn) -> int:
         tags.rename(conn, args.tag, args.new_name)
         print(f"Renamed {args.tag} to {args.new_name}")
     elif args.action == "edit":
-        if args.every is None and args.protected is None:
-            raise manage.UserError("Give --every and/or --protected / --no-protected")
+        if args.every is None and args.protected is None and args.reach_out is None:
+            raise manage.UserError("Give --every, --protected / --no-protected or --reach-out / --no-reach-out")
+        if args.reach_out is not None:
+            tags.set_reach_out(conn, args.tag, args.reach_out)
+            print(f"{tags.get(conn, args.tag)['name']}: reach-out reminders "
+                  + ("on" if args.reach_out else "off (people with their own interval still get theirs)"))
         if args.protected is not None:
             tags.set_protected(conn, args.tag, args.protected)
             print(f"{tags.get(conn, args.tag)['name']}: " + ("protected (tidy-up waits longer)" if args.protected

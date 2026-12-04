@@ -94,6 +94,8 @@ crm tidy                     # this month's suggestions: archive? / add?
 crm tidy archive 4           # or keep 4; crm tidy unarchive 4; crm tidy archived
 crm tidy add +12065550101 "Sam Lee"   # or: crm tidy not +12065550101
 crm tag edit family --protected       # the longer cutoff before suggesting to archive them
+crm tag edit coworkers --no-reach-out # no "it's been a while" reminders for them
+crm settings set reach_out off        # ...or for anyone (your follow-up reminders stay)
 
 # cleaning up (see the Guide: Cleaning up and starting over)
 crm cleanup                  # what can be deleted in bulk, with counts

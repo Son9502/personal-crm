@@ -7,6 +7,8 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 
 - **More replies to the digest:** `edit 4 <new text>` (then `y 4` approves the new text),
   `note Maya: …` and `remind Maya: 2w …`, by name, nickname or number.
+- **Reach-out reminders can be turned off** for everyone (Settings), a tag's people (the tag
+  page) or one person; someone's own interval keeps theirs on.
 - **A holiday's own send time:** e.g. New Year's at midnight, in each person's time zone;
   the holiday page offers a one-off command to wake the Mac beforehand (you run it).
 

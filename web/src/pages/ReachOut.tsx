@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, get, patch, post } from '../api.ts'
 import { ReminderList } from '../components/RemindersSection.tsx'
@@ -8,6 +8,7 @@ import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
 import { fmtDay } from '../prefs.ts'
+import { PrefsContext } from '../prefsContext.ts'
 
 /** Who to reach out to (past how often you want to talk, or well past your usual rhythm)
  *  and the follow-up reminders that are due. */
@@ -55,6 +56,7 @@ export default function ReachOut() {
   const dueNow = follow.filter((r) => r.days_left <= 0)
   const upcoming = follow.filter((r) => r.days_left > 0)
   const withInterval = tagList.filter((t) => t.every_days)
+  const reachOutOff = useContext(PrefsContext).info?.values.reach_out === 'off'
 
   return (
     <main className="page">
@@ -64,6 +66,10 @@ export default function ReachOut() {
         person), or at least twice your usual gap. A message either way, or a call or catch-up
         you log here, counts as being in touch.
       </p>
+      {reachOutOff && (
+        <p className="note">Reach-out reminders are off for everyone (<Link to="/settings">Settings</Link>). Your own
+          follow-up reminders below still work.</p>
+      )}
       {error && <p className="error">{error}</p>}
       {act.error && <p className="error">{act.error}</p>}
       {flash && <p className="ok" role="status">{flash}</p>}
