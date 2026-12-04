@@ -116,6 +116,24 @@ def test_who_is_suggested_for_archiving(env):
     assert tidy.archive_candidates(conn, TODAY) == []
 
 
+def test_more_cutoff_choices_and_protected_never_sooner(env):
+    _, conn, _ = env
+    quiet = _person(conn, "Quiet", "+12065550101", last="2026-08-01")          # ~4 months
+    bday = _person(conn, "Has Birthday", "+12065550102", last="2026-08-01")
+    manage.add_occasion(conn, bday, "birthday", "03-14")
+    prefs.save(conn, {"tidy_archive_months": "3", "tidy_protected_months": "120", "tidy_add_min": "50"})
+    assert _ids(tidy.archive_candidates(conn, TODAY)) == [quiet]
+    prefs.save(conn, {"tidy_archive_months": "9", "tidy_protected_months": "12"})
+    assert tidy.archive_candidates(conn, TODAY) == []
+    # a protected cutoff shorter than everyone's is raised to everyone's
+    prefs.save(conn, {"tidy_archive_months": "3", "tidy_protected_months": "12"})
+    assert _ids(tidy.archive_candidates(conn, TODAY)) == [quiet]
+    prefs.save(conn, {"tidy_archive_months": "36", "tidy_protected_months": "12"})
+    assert tidy.archive_candidates(conn, TODAY) == []
+    with pytest.raises(UserError):
+        prefs.save(conn, {"tidy_archive_months": "7"})
+
+
 def test_keep_starts_the_clock_again(env):
     _, conn, _ = env
     cid = _person(conn, "Quiet One", "+12065550101", last="2025-06-01")

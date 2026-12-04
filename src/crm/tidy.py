@@ -94,7 +94,8 @@ def archive_candidates(conn, today: date) -> list[dict]:
         if c["kind"] != "person" or c["id"] in busy:
             continue
         is_protected = c["id"] in protected
-        months = longer if is_protected else normal
+        # protected people never wait less than everyone else (a shorter "longer" cutoff is raised)
+        months = (longer and max(longer, normal)) if is_protected else normal
         if not months:
             continue
         last = max(filter(None, [(c["last_contact"] or "")[:10], touched.get(c["id"]) or ""]), default="")
