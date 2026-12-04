@@ -137,7 +137,7 @@ crm approve A B
 ```
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | **Database and help** | | | |
 | 5.1 | `crm init`; `ls ~/.personal-crm` | `schema v2`; `crm.db.backup-v1` exists | |
 | 5.2 | `crm help` | New group "When sending goes wrong": verify, resolve, retry, send-test; `unskip` under Messages | |
@@ -187,7 +187,7 @@ their date. Do it at the Mac, since macOS asks for permission the first time.
       would really send in 6.7). Skip or leave them if any do.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 6.1 | `ops/install-daily.sh` (from the repo folder) | `Installed: crm run-daily runs once a day at your daily run time …` (before M25: `… every day at 9:05 …`) and a Python path | |
 | 6.2 | System Settings > Privacy & Security > Full Disk Access > **+**, press Cmd+Shift+G, paste the Python path from 6.1, Open, make sure it's switched on | Python listed and on | |
 | 6.3 | `launchctl kickstart gui/$(id -u)/com.personal-crm.daily`, wait 10 seconds, `tail -20 ~/.personal-crm/daily.log` | `=== run-daily <today> <time> (dry run) ===`, **no** `chat.db sync/verify skipped` line, then the summary | |
@@ -208,7 +208,7 @@ item to test key loss:** there is one key for every `CRM_HOME`, so that would lo
 out of your real database.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 7.1 | Save the key in your password manager (docs/GUIDE.md > Backups and key loss, step 1) | A password-manager entry holding a 64-character hex key | |
 | 7.2 | `sqlite3 ~/.personal-crm/crm.db .tables` (plain SQLite, no key) | `Error: file is not a database`: unreadable without the key | |
 | 7.3 | `crm export` | `Exported to ~/.personal-crm/exports/<date-time>:` with five files and row counts, then the NOT encrypted warning | |
@@ -225,7 +225,7 @@ out of your real database.
 command upgrades your database to schema v3; a backup `crm.db.backup-v2` is made first.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 8.1 | `crm init` | `encrypted database at …, schema v3` | |
 | 8.2 | `crm holiday list`, then `crm holiday list --sort name` | Soonest first (Christmas Eve at the top in late November), then alphabetical. 12 holidays, including Thanksgiving (`4th Thursday of November`), Mother's Day, Easter (`listed for 2026-2035`); your existing Christmas / New Year contacts counted | |
 | 8.3 | `crm occasion list` | Existing holiday occasions show `next <date>` instead of MM-DD | |
@@ -244,7 +244,7 @@ schema v4 (backup `crm.db.backup-v3` first). Uses two throwaway contacts; step 8
 removes them.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 8.13 | `crm init` | `…, schema v4` | |
 | 8.14 | `crm contact add "Tag Test A" +12065550181 --tag crmtest` and `crm contact add "Tag Test B" +12065550182` | `Added #A …`, `Added #B …` | |
 | 8.15 | `crm tag add crmtest B`, then `crm contact list --tag crmtest` | Both listed with `[crmtest]` | |
@@ -264,7 +264,7 @@ to schema v6 (backup `crm.db.backup-v4` first). Uses three throwaway contacts on
 Valentine's Day, removed in 8.40.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 8.26 | `crm init` | `…, schema v6` | |
 | 8.27 | `crm contact add "Msg Test A" +12065550191 --tag crmfam`, `crm contact add "Msg Test B" +12065550192 --tag crmfam --tag crmpals`, `crm contact add "Msg Test C" +12065550193` | Three ids: A, B, C | |
 | 8.28 | `crm holiday assign "Valentine's Day" --tag crmfam`, then `crm occasion add C holiday "Valentine's Day"` | Given to 2; added | |
@@ -286,7 +286,7 @@ Valentine's Day, removed in 8.40.
 three throwaway contacts and the tag `crmpool`.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 8.42 | Make `~/halloween.txt` with these 4 lines (the first is a comment): `# test pool` / `Happy Halloween, {first}! 🎃` / `Spooky greetings, {first}!` / `Have a hauntingly good night, {first}` | File saved | |
 | 8.43 | `crm message import Halloween ~/halloween.txt` | `Added 3 pool message(s) to Halloween:` and each one listed with its id | |
 | 8.44 | Run 8.43 again | `Added 0 pool message(s) to Halloween (3 already in the pool)` | |
@@ -304,7 +304,7 @@ About 5 minutes, dry run. No schema change. Uses New Year's Eve and three throwa
 contacts.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 9.1 | `crm contact add "Bulk Test A" +12065550161 --tag crmbulk`, B `…162` also `--tag crmbulk`, C `…163` with `--tag crmother` | Three ids | |
 | 9.2 | `crm holiday assign "New Year's Eve" --tag crmbulk --tag crmother`, `crm message add "New Year's Eve" "Cheers, {first}!" --pool`, `crm contact edit <B> --wants-personal` | Given to 3; added; updated | |
 | 9.3 | `crm --today 2027-12-29 plan` | Three `[pool]` drafts; B's has a `*` wants-personal note | |
@@ -322,7 +322,7 @@ terminal (restart it if it was already running: it doesn't pick up new code on i
 Every step is **Try it out → Execute** in `/docs`.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 10.1 | `POST /holidays/{key}/tags` with key `Halloween` and `{"tags": ["crmweb"]}` | `{"holiday": "Halloween", "added": 0, …}` (nobody has the tag yet) | |
 | 10.2 | `POST /contacts` with `{"name": "Web Test", "handle": "+12065550181", "nickname": "Webby", "wants_personal": true, "tags": ["crmweb"]}` | 201; `tags: ["crmweb"]`, `wants_personal: 1`, and a Halloween occasion with `source: "tag"` and a `next` date. Note the `id` | |
 | 10.3 | `POST /contacts` again with the same body | 400, `+12065550181 already belongs to Web Test (#…)` | |
@@ -342,7 +342,7 @@ and remove it at the end. Uses Christmas, two throwaway contacts and the tags `c
 and `crmweb2`.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 11.1 | `cd web && npm install && npm run build && cd ..`, then restart `crm serve` (Ctrl+C, `crm serve`) | Build ends with `✓ built`; serve prints `Web app: http://127.0.0.1:8765/app/` | |
 | 11.2 | Open http://127.0.0.1:8765/ | Goes to `/app/` and shows the login | |
 | 11.3 | Log in with `wrong` | `That isn't the token…`; still on the login | |
@@ -370,7 +370,7 @@ your own number and that `CRM_PAUSE` is not set for that step. Uses one throwawa
 contact that is you.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 12.1 | `crm init` (applies migration 0007), rebuild the app (`cd web && npm run build && cd ..`), restart `crm serve`, open http://127.0.0.1:8765/app/ | `crm init` makes a backup and says v7; the top bar has **Drafts** and **Contacts**, plus a `Dry run` or `Sending paused` pill if either is on | |
 | 12.2 | **Contacts** | Everyone, with tags, occasion counts and last in touch | |
 | 12.3 | Type part of a name in Search; pick a Tag; Sort by Last in touch | The list narrows; most recently in touch first | |
@@ -394,7 +394,7 @@ About 15 minutes, nothing is sent. Uses a throwaway holiday `Test Fest`, a tag
 and restart `crm serve`.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 13.1 | **Holidays** | Every holiday with its rule, contact count, tags and next date; Sort switches between next date and name | |
 | 13.2 | **Add holiday**: `Test Fest`, “Different date each year”, dates `2027-03-03, 2028-03-08`, Add | Opens Test Fest: “listed for 2027-2028”, next Wed, Mar 3 | |
 | 13.3 | **Edit**: greeting `Happy Test Fest 🎉`, days ahead `5`, add date `2029-03-07`, tick `2027-03-03` under Remove years, Save | `Saved.`; listed dates `2028-03-08, 2029-03-07`; greeting and days ahead updated | |
@@ -420,7 +420,7 @@ About 10 minutes, nothing is sent, nothing is changed in Messages. Uses your rea
 Messages history (counts only). Run `crm init` first (migration 0009 makes a backup).
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 14.1 | `crm report` before syncing | The table (all zeros) and `No Messages history synced yet: run crm sync-stats` | |
 | 14.2 | `crm sync-stats` | `Updated stats for N contacts` and `Monthly activity: N contact(s) in touch in the last 36 months` | |
 | 14.3 | `crm report` | Everyone, **longest silence first** (never-in-touch at the top), with last in touch, sent, received, months and a trend | |
@@ -458,7 +458,7 @@ contacts from Contacts: select 3 to 5 people (include one you already have in th
 one you don't), File → Export → Export vCard, save as `~/Desktop/test.vcf`.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 15.1 | `crm report` | A `usually` column (`every 3d`, `every day`, or `–` without enough history) and `slipping` after anyone it's been at least twice their gap with | |
 | 15.2 | `crm report --contact <someone you text often>` | A line like `Usually every 2 days; it's been 1 day` | |
 | 15.3 | `crm report --slipping` | Only people who are slipping, most overdue first, each with `(N days past)`, or `Nobody's slipping.` Does the list feel right? | |
@@ -482,7 +482,7 @@ one you don't), File → Export → Export vCard, save as `~/Desktop/test.vcf`.
 About 10 minutes. Sends nothing new unless something is due (the job runs as usual).
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 16.1 | `ops/install-daily.sh` | `Installed …`, then the job's Python path (`~/.personal-crm/runtime/bin/python`) and the shared one to remove | |
 | 16.2 | System Settings → Privacy & Security → Full Disk Access: **+**, Cmd+Shift+G, paste the job's path, Open; switch it on | It's listed and on | |
 | 16.3 | In the same list, find the older entry (`python3.12`, from the shared uv Python) and remove it (select, **−**) | Gone. (Keep Terminal or VS Code if you run `crm sync-stats` from them) | |
@@ -498,7 +498,7 @@ About 10 minutes, nothing is sent. Run `crm init` (migration 0012), `crm sync-st
 (`cd web && npm run build && cd ..`) and restart `crm serve`.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 17.1 | `crm patterns <someone you text a lot>` | A summary (who starts, replies, when, kinds, balance), then the details: started by, replies, by hour (a bar per hour), by weekday, kinds sent/received | |
 | 17.2 | Does it ring true? Who usually texts first, roughly when you talk, whether you send lots of photos or links | Matches your sense of it | |
 | 17.3 | `crm patterns <a group chat contact>` | Started by `you` / `them`, no reply line | |
@@ -520,7 +520,7 @@ About 15 minutes. Nothing goes to your contacts; 18.8 texts the digest to you. R
 after a backup).
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 18.1 | `crm tag edit <a tag of close friends> --every 30d`, then `crm due` | Members you haven't been in touch with for 30+ days, most overdue first, with why ("every month, from close-friends") | |
 | 18.2 | `crm due --all` | Also people not due yet ("due in 12 days"), and anyone whose usual rhythm has slipped even without a tag interval | |
 | 18.3 | `crm note add <id> "<something new with them>"`, then `crm note list <id>` | The note, dated today; `crm due` shows it as their latest note | |
@@ -549,7 +549,7 @@ after a backup). 19.8–19.10 need Full Disk Access (and Automation for Messages
 `crm chats`.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 19.1 | `crm contact names --unclear` | People whose name has 3+ words, with how it splits and `<- check`; the rest aren't listed | |
 | 19.2 | Fix one: `crm contact edit <id> --first "<first name>" --last "<last name>"`, then `crm contact names` | Theirs shows `(set)` and no `<- check` | |
 | 19.3 | `crm contact show <id>` | Every field, one per line (name, first, last, nickname, handles, tags, birthday, last contact) | |
@@ -569,7 +569,7 @@ after a backup). 19.8–19.10 need Full Disk Access (and Automation for Messages
 About 10 minutes, nothing is sent. Run `make restart`.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 20.1 | Open a person's page | Tabs: **Overview, Notes & reminders, Activity, Occasions & messages, History**; Overview has details, waiting to send (with a count on the tab), Write a message and Keep in touch | |
 | 20.2 | Click each tab | Only that tab's sections show; the address ends in `?tab=…` | |
 | 20.3 | Reload on **Activity**, then use the browser's back button | Still on Activity after reload | |
@@ -589,7 +589,7 @@ About 10 minutes, nothing is sent. Run `make restart`.
 About 20 minutes. Only texts you. Needs `CRM_MY_HANDLE` set to **your own number**.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 21.1 | `ops/install-daily.sh` (reinstalls the daily job and adds the replies job; same Python, so the same Full Disk Access) | Says both jobs are installed; `launchctl list \| grep personal-crm` shows `daily` and `replies` | |
 | 21.2 | `ls -l ~/.personal-crm/replies.log` | `-rw-------` | |
 | 21.3 | Make a draft to reply to, for yourself: `crm contact add "Me Test" <your number> --nickname Me`, then `crm occasion add <its id> custom <2 days from today, MM-DD> --label "Reply test"`, then `crm run-daily` (don't run `crm plan` first: the digest lists only drafts made in that run) | The digest text lists `#… Me Test (…)` and ends with "Reply y and the numbers to approve (y 4 5), or skip 6." | |
@@ -610,7 +610,7 @@ About 20 minutes. Only texts you. Needs `CRM_MY_HANDLE` set to **your own number
 About 15 minutes. Sends nothing. The icon shows counts only, never names.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 22.1 | `make menubar` | Installs rumps if needed, then "The menu bar icon (✉) is running". A ✉ appears in the menu bar, with the number of drafts waiting next to it if there are any; no Dock icon. If macOS asks about the "personal-crm" Keychain item, choose Always Allow | |
 | 22.2 | `launchctl list \| grep menubar` and `ls -l ~/.personal-crm/menubar.log` | `com.personal-crm.menubar` listed; the log is `-rw-------` | |
 | 22.3 | Click the icon | "N drafts waiting" matches the To review count in the web app; "Daily run: today 9:05" (or yesterday) matches the last `=== run-daily` line in `~/.personal-crm/daily.log`; no names anywhere | |
@@ -634,7 +634,7 @@ About 15 minutes. Sends nothing. Needs the WhatsApp desktop app signed in on thi
 The first command upgrades your database (schema v16; a backup is made first).
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 23.1 | `crm sync-stats` (in Terminal or VS Code, which has Full Disk Access) | The usual Messages lines, then "WhatsApp: N contact(s) in touch in the last 36 months (M one-to-one chat(s) read)", and how many chats use a private id without a number. No names, no text | |
 | 23.2 | `crm report --months 3` | People you WhatsApp have "Messages … · WhatsApp …" at the end of their line, and the totals line ends with the overall split; others don't | |
 | 23.3 | Pick someone you mostly WhatsApp: `crm report --contact <id> --months 3` | Their months include WhatsApp ("(Messages 2 · WhatsApp 30)"); their rhythm reflects WhatsApp too | |
@@ -652,7 +652,7 @@ The first command upgrades your database (schema v16; a backup is made first).
 About 10 minutes. Sends nothing. `make restart` first.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 24.1 | Click **Help** in the top bar | The Help page, with "Right now: Live / Dry run / Sending is paused" matching the top bar | |
 | 24.2 | Click each entry in the list at the top | It jumps to that section | |
 | 24.3 | Click the page links (Drafts, Reach out, Contacts, Holidays, Tags, Report, Needs attention) | Each opens the right page (Needs attention opens on that tab) | |
@@ -668,7 +668,7 @@ About 20 minutes. Sends nothing. `make restart` first; the first command upgrade
 database (schema v17; a backup is made first).
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 25.1 | Click **Settings** in the top bar | Every setting shows its current choice (all defaults to start) | |
 | 25.2 | Theme: Dark, then Light, then Follow the Mac | The whole app switches each time, charts included; "Follow the Mac" matches System Settings → Appearance | |
 | 25.3 | Try each accent colour, in both light and dark | Buttons, the active tab and the top bar's underline change; text on buttons stays readable | |
@@ -690,7 +690,7 @@ database (schema v17; a backup is made first).
 About 10 minutes. Sends nothing and changes nothing (the calendar only reads). `make restart` first.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 26.1 | Click **Calendar** in the top bar | This month as full weeks, today circled and picked, its items listed under the grid | |
 | 26.2 | Look for birthdays and anniversaries you know are this month or next (› to go forward) | Each on the right day, with the age or the number of years when you entered the year | |
 | 26.3 | Find a holiday someone gets (Christmas, say) and click its day | "N people", matching its Holidays page; holidays nobody gets are faded | |
@@ -711,7 +711,7 @@ contacts you add for it. `make restart` first; the first command upgrades the da
 (schema v18; a backup is made first).
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 27.1 | Contacts → **Import from Contacts** → **Read the Contacts app** | macOS asks to let Python control Contacts (once); after OK, "Reading from the Contacts app (N cards)" and the preview. If it says macOS didn't allow it: System Settings → Privacy & Security → Automation, turn Contacts on for Python, try again | |
 | 27.2 | **Who** → Only people I don't have yet, then Only people I already have, then Everyone | New only: just "new" cards (and skipped ones, with why). Already have: only people you have, "fills in birthday …" for those missing one, nobody new. Everyone: both | |
 | 27.3 | Import a few of them, then open one's page | Their birthday (and anniversary / nickname / other numbers if missing) is there; nothing you had changed | |
@@ -731,7 +731,7 @@ About 15 minutes, plus a look at the next morning's digest. Sends nothing to any
 (schema v19; a backup is made first).
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 28.1 | A person's page → **Family & gifts** → Add someone: "wife" (or husband/partner), One of my contacts, pick their partner | Listed as Wife, with a link; the partner's page lists them as Partner | |
 | 28.2 | If only one of the two has an anniversary: open the other's Occasions | Their anniversary is there, "shared from …", with no date box under Edit | |
 | 28.3 | Change the original anniversary's date, then look at the partner's again | It followed | |
@@ -752,7 +752,7 @@ Mac with iPhone → Settings → Apps → Phone → "Calls on Other Devices" on 
 the Mac signed in to the same Apple Account).
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 29.1 | `crm sync-stats` | A "Calls: N contact(s) you talked to in the last 36 months (M one-to-one call(s) read)" line, after the Messages and WhatsApp ones; no error | |
 | 29.2 | Open the page of someone you call | Overview: "Last call …" with calls made / taken (and missed) in the last 3 months and the minutes | |
 | 29.3 | Report | A Calls column; someone you only call (no messages) isn't faded | |
@@ -767,7 +767,7 @@ About 15 minutes, plus a check the next day. Merge PR #21 and `make restart` fir
 one abroad, use your own contact for 30.4–30.6b (set its time zone with Edit, then clear it after).
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 30.1 | `crm sync-stats`, then Report | The same people in touch as before (US numbers match exactly as they did) | |
 | 30.2 | Someone with a number from another country (saved as +44…, or the local way): their page | Their activity and last message show, as before or better | |
 | 30.3 | Open someone whose number is from another country (+44…) and who has no time zone | A yellow note: "Their number is from UK (+44), but no time zone is set…" with a button per zone (e.g. London). People with US numbers get no note | |
@@ -783,7 +783,7 @@ About 20 minutes, mostly installing Tailscale. Sends nothing. `make restart` fir
 first command upgrades the database (schema v21; a backup is made first).
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 31.1 | Install Tailscale on the Mac and your iPhone (tailscale.com/download), sign in to the same account on both | Both show as connected in the Tailscale app | |
 | 31.2 | Tailscale admin console (login.tailscale.com) → DNS: MagicDNS on, HTTPS Certificates on | Both on | |
 | 31.3 | `crm phone status` | "Off" | |
@@ -801,7 +801,7 @@ first command upgrades the database (schema v21; a backup is made first).
 About 5 minutes now, plus a look the morning after. Merge the PR and `make restart` first.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 32.1 | Settings → Daily run → Spread the day's messages over: **1 hour** | Saved; the text says each message goes at its own minute between 9:05 and 10:05 AM (your daily run time) | |
 | 32.2 | Drafts | Each draft says "between 9:05 AM and 10:05 AM" (people with a time zone: that window in their time) | |
 | 32.3 | `crm settings` | `send_spread 60 (changed)` | |
@@ -817,7 +817,7 @@ a backup is made first). That restart logs you out one last time. Then `make men
 the menu bar icon runs the new code.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 33.1 | `crm open` | The browser opens on Drafts, already logged in; Terminal says "Opened http://127.0.0.1:8765/app/ (logged in)" | |
 | 33.2 | `crm open settings` | Settings opens (no second login made: still logged in) | |
 | 33.3 | `make restart`, then reload the page | Still logged in | |
@@ -834,7 +834,7 @@ v23; a backup is made first) and `make menubar`. Use someone who won't mind a te
 second number of your own.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 34.1 | A contact with an email as their handle: Edit → Send with | "WhatsApp (one tap: needs a phone number)" is greyed out | |
 | 34.2 | The test contact: Edit → Send with → **WhatsApp (one tap)**, Save | The header says "WhatsApp (one tap)"; no time-zone suggestion box | |
 | 34.3 | On their page, Write a message: "Testing one-tap send", today | The button says "Approve, to send on WhatsApp" (no Send now). Approve it | |
@@ -854,7 +854,7 @@ data:** do them only if you mean it, or skip them (the automated tests cover the
 data). If you do them, `crm export` first as well.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 35.1 | Contacts → Import → From the Contacts app | Everyone importable is ticked (as before) | |
 | 35.2 | Above the list: Start with → **no one ticked** | Every box clears; "Import 0" | |
 | 35.3 | Change a filter (e.g. Only people with a birthday) | The list redraws with no one ticked. Settings → Lists shows "No one ticked" | |
@@ -871,7 +871,7 @@ data). If you do them, `crm export` first as well.
 About 3 minutes. Merge the PR, but **don't pull**: `make restart` should do it.
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 36.1 | `make restart` | "Pulled N new commit(s) from GitHub.", then the usual 1/3–3/3, "Menu bar icon: restarted with the new code.", "Daily job: uses this folder's code…", and "Now running: <the merge>" | |
 | 36.2 | `make restart` again | "Up to date with GitHub." | |
 | 36.3 | `make status` | Running, "Folder: <the merge>", "Menu bar icon: running (up a few seconds)", the daily job line | |
@@ -883,7 +883,7 @@ About 10 minutes. Sends nothing. Merge, then `make restart` (schema v24; a backu
 first; it restarts the menu bar icon too).
 
 | # | Step | Expected | ✓ |
-|---|---|---|
+|---|---|---|---|
 | 37.1 | Settings → **Tidy-up** | Three choices: 1 year, 3 years, 10 messages (the defaults) | |
 | 37.2 | Contacts → **Suggestions** → **Check now** | "Made this month's suggestions" (or "Made, but couldn't read Messages…" if the web app has no Full Disk Access: then archive ones only). Archive? lists people you haven't been in touch with for a year; Add? lists numbers you message that aren't contacts | |
 | 37.3 | `crm tidy` | The same lists; counts only for the numbers, no message text | |
