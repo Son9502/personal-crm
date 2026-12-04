@@ -85,7 +85,9 @@ export default function Help() {
             Sent, Skipped. Approve, edit, redraft, reroll, skip; approve or skip many at once with Bulk approve / skip.</dd>
           <dt><Link to="/reach-out">Reach out</Link></dt>
           <dd>Who's due a message (past their tag's or their own interval, or well past their usual
-            rhythm), and your follow-up reminders. Mark that you called or saw someone, or snooze them for a week.</dd>
+            rhythm), and your follow-up reminders. Mark that you called or saw someone, or snooze them for a week.
+            Reach-out reminders can be turned off for everyone (<Link to="/settings">Settings</Link>), for a tag (its
+            page), or for one person (their page → Keep in touch → Off).</dd>
           <dt><Link to="/calendar">Calendar</Link></dt>
           <dd>Month or week: birthdays, anniversaries and other dates (with ages when you know the year),
             holidays and how many people get them, messages going out and their status, follow-up reminders,
@@ -122,7 +124,10 @@ export default function Help() {
 
       <section id="reply" className="card stack">
         <h2>Approving by reply</h2>
-        <p>Reply to the digest text from your phone, one command per line:</p>
+        <p>Reply to the digest text from your phone, <strong>in the same conversation the digest arrived in</strong>
+          (the app reads only that one; a message to another number or email of yours is never seen), one command
+          per line. Several on one line work with semicolons (<Cmd>y 4 5; skip 6</Cmd>), but put <Cmd>edit</Cmd>,
+          {' '}<Cmd>note</Cmd> and <Cmd>remind</Cmd> last: their text runs to the end of the line.</p>
         <table className="data-table small">
           <tbody>
             <tr><td><Cmd>y 4 5</Cmd></td><td>approve drafts #4 and #5 (also yes, ok)</td></tr>

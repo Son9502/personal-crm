@@ -65,6 +65,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M37 | Monthly tidy-up | No (archive one test contact, then unarchive) |
 | M38 | Demo mode | No |
 | M39 | More replies, a holiday's own send time | Texts to you (and one New Year's message, optional) |
+| M40 | Turning reach-out reminders off | No |
 
 ### M1. Setup and encryption
 
@@ -927,6 +928,20 @@ About 10 minutes now, plus New Year's Eve if you want the real test. Merge, then
 | 39.8 | Drafts, once New Year's drafts exist (late December) | They say "at 12:00 AM · the holiday's own time" (their time, for people with a time zone) | |
 | 39.9 | Optional, New Year's Eve: run the wake command, leave the Mac asleep and plugged in | Just after midnight the messages go; `daily.log` has a "scheduled send" entry at about 00:00–00:05 | |
 | 39.10 | Set New Year back to the daily run time if you prefer (clear Send at) | The command disappears; drafts go at the daily run again | |
+
+### M40. Turning reach-out reminders off
+
+About 5 minutes. Sends nothing. Merge, then `make restart` (schema v26; a backup is made
+first). Note what Reach out shows before you start, so you can put it back.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 40.1 | Reach out | The people who are due, as before (on by default) | |
+| 40.2 | Tags → a tag with someone due (e.g. coworkers) → untick **Reach-out reminders** | "off for this tag…"; on Reach out, its people are gone | |
+| 40.3 | One of them: their page → Keep in touch → give them their own interval (e.g. every 2 weeks) | They're back on Reach out, even though the tag is off | |
+| 40.4 | Settings → **Reach-out reminders** → Off | Reach out says they're off for everyone, and lists none; your own follow-up reminders still show; the menu bar has no "to reach out to" | |
+| 40.5 | `crm due` | Nothing due | |
+| 40.6 | Put it back: Settings → On, tick the tag again, and reset that person's interval if you changed it | Reach out looks as it did in 40.1 | |
 
 ## 3. When to run what
 

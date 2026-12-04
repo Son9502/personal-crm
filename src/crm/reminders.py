@@ -116,8 +116,15 @@ def due(conn, today: date, *, everyone: bool = False, tag: str | None = None) ->
     Being in touch is the latest of a message either way (crm sync-stats) and a logged
     call or catch-up. Snoozed people and anyone set to never are left out.
     everyone=True: everyone with an interval or a rhythm, due or not (with due_in and
-    snoozed_until), soonest first."""
-    from . import patterns
+    snoozed_until), soonest first.
+
+    Who's left out: everyone, if reach-out reminders are off (Settings); people with a tag
+    whose reach-out reminders are off, unless they have their own interval."""
+    from . import patterns, prefs
+    if prefs.load(conn)["reach_out"] == "off":
+        return []
+    quiet_tags = {r[0] for r in conn.execute(
+        "SELECT ct.contact_id FROM contact_tags ct JOIN tags t ON t.id = ct.tag_id WHERE t.reach_out = 0")}
     every = intervals(conn)
     rhythm = activity.rhythms(conn, today)
     touched = notes.last_touches(conn)
@@ -136,6 +143,8 @@ def due(conn, today: date, *, everyone: bool = False, tag: str | None = None) ->
             continue
         days, source = every.get(cid, (None, None))
         if days == 0:                                    # never remind me about them
+            continue
+        if cid in quiet_tags and source != "their own":  # a tag says no; their own interval says yes
             continue
         gap = (rhythm.get(cid) or {}).get("usual_gap")
         if days is None and gap is None:

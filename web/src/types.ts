@@ -87,6 +87,8 @@ export interface Tag {
   every_days: number | null
   /** Tidy-up waits longer before suggesting to archive its people. */
   protected: number
+  /** 0: no reach-out reminders for its people (unless they have their own interval). */
+  reach_out: number
 }
 
 export interface TagChanges {

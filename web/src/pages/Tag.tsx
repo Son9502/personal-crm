@@ -188,6 +188,16 @@ function TagInterval({ tag, onSaved }: { tag: TagRow; onSaved: (m: string) => vo
         }} />
         Protected: the monthly tidy-up waits longer before suggesting to archive anyone here
       </label>
+      <label className="check">
+        <input type="checkbox" disabled={act.busy} checked={Boolean(tag.reach_out)} onChange={async (e) => {
+          const on = e.target.checked
+          if (await act.run(() => patch(`/tags/${enc(tag.name)}`, { reach_out: on }))) {
+            onSaved(on ? 'Reach-out reminders on for this tag.'
+              : 'Reach-out reminders off for this tag (people with their own interval still get theirs).')
+          }
+        }} />
+        Reach-out reminders (“it’s been a while”) for people here
+      </label>
       {act.error && <p className="error">{act.error}</p>}
     </section>
   )

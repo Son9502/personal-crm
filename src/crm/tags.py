@@ -46,10 +46,18 @@ def set_protected(conn, name: str, protected: bool) -> None:
     conn.commit()
 
 
+def set_reach_out(conn, name: str, on: bool) -> None:
+    """Reach-out reminders for people with this tag (on by default). Off: none for them,
+    unless a person has their own interval."""
+    tag = get(conn, name)
+    conn.execute("UPDATE tags SET reach_out = ? WHERE id = ?", (int(on), tag["id"]))
+    conn.commit()
+
+
 def list_tags(conn):
     """Each tag with its member count and the holidays it gives."""
     return conn.execute(
-        """SELECT t.id, t.name, t.protected,
+        """SELECT t.id, t.name, t.protected, t.reach_out,
                   (SELECT COUNT(*) FROM contact_tags ct WHERE ct.tag_id = t.id) AS members,
                   (SELECT GROUP_CONCAT(h.name, ', ') FROM holiday_tags ht
                      JOIN holidays h ON h.id = ht.holiday_id WHERE ht.tag_id = t.id) AS holidays

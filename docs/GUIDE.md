@@ -32,6 +32,20 @@ asleep at that time runs the job when it wakes;
 one that's shut down skips that day (and messages more than a day late aren't sent).
 While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go live.
 
+### Turning reach-out reminders off
+
+Reach-out reminders ("it's been a while with …": past someone's interval, or well past your
+usual rhythm with them) are on by default. To have fewer of them:
+
+- **Everyone:** Settings → Reach-out reminders → Off (`crm settings set reach_out off`).
+- **A tag's people,** e.g. coworkers: untick "Reach-out reminders" on the tag's page
+  (`crm tag edit coworkers --no-reach-out`). If someone has that tag and another one, off wins.
+- **One person:** their page → Keep in touch → Off (`crm contact edit 4 --every never`).
+
+Giving someone **their own interval** keeps their reminders on even when their tag is off:
+that's how you say "this one matters". Your own follow-up reminders (`remind`) are never
+affected.
+
 ### A holiday's own send time
 
 Most messages go at your daily run time. A holiday can have its own time instead, for the
@@ -48,7 +62,11 @@ If the time is missed by more than 3 hours, the message goes at the next daily r
 ### Replying to the digest
 
 When the digest is texted to you (`CRM_MY_HANDLE`), reply to
-it from your phone, one command per line:
+it from your phone **in the same conversation the digest arrived in**: the app reads only
+that chat, so a message to another number or email of yours (easy to do when picking
+yourself by a nickname in Messages) is never seen. One command per line; several on a line
+work with semicolons (`y 4 5; skip 6`), but put `edit`, `note` and `remind` last, since
+their text runs to the end of the line:
 
 | Reply | Does |
 |---|---|

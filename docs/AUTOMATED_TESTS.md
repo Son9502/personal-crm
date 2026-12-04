@@ -31,11 +31,11 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | Check | Where | What fails it |
 |---|---|---|
 | **ruff** | Python 3.11 and 3.12 | Unused imports and variables, likely bugs (bugbear), import order, lines over 120 characters, old syntax. Config in `pyproject.toml` |
-| **pytest** | Python 3.11 and 3.12 | Any of the 919 tests below |
+| **pytest** | Python 3.11 and 3.12 | Any of the 924 tests below |
 | **oxlint** | Node 22 | Any warning in `web/src` (React rules, hooks, purity) |
 | **TypeScript + Vite build** | Node 22 | Type errors in the web app, or a build that doesn't finish |
 
-## What the tests cover (919 tests)
+## What the tests cover (924 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -81,6 +81,7 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | Monthly tidy-up | `test_tidy.py` | 15 | **Archiving skips unsent messages, takes them out of lists, drafting and the calendar, keeps their occasions; unarchive brings it all back.** Archive suggestions: longest silence first; recent, newly added, people with a birthday (under the longer cutoff), open follow-ups, logged calls and group chats left out; **protected tags use the longer cutoff**; cutoffs are settings (0 = off). **Keep restarts the clock.** Add suggestions from a fake Messages database: contacts, one-way chats, short codes, too few, group chats left out; **rising** from nothing counts; **Not this one** is never asked again; min 0 = off; your own number never. Hints: a holiday, the same date two years running. The monthly list: made once a month (run-daily includes it once), answered ones drop off, **without Messages access only archive suggestions**; replies `archive 4` / `keep 4` only for suggested people; menu bar count; Contacts-app names (faked); API and CLI; `crm tag edit --protected`. |
 | Demo mode | `test_demo.py` | 5 | **Its own folder, database and token** (not your Keychain token; owner-only), always dry run, your handle, WhatsApp and calls off, your real folder untouched; reset starts over with a new token. **Made-up people only** (fake numbers), messages in every state, activity, tidy suggestions; seeded once. **Never reaches anything real:** a real send, the Contacts app and Tailscale are refused. `crm --demo` uses the demo's data. The demo's own port, and the Demo badge. |
 | A holiday's own send time | `test_holiday_times.py` | 20 | Parsing times (00:00, midnight, 12am, 8:30 PM, noon; bad ones refused, a bare "8" too). **New Year's at midnight:** the daily run before doesn't send it early, the 5-minute check just after midnight does, despite the 9 PM cutoff; **at their midnight in their time zone**; **missed by more than 3 hours it waits for the daily run**; no send time is unchanged. The wake command (5 minutes before, never run by the app); API (send time, the draft's holiday time, no internal fields) and CLI. |
+| Turning reach-out reminders off | `test_reach_out_switches.py` | 5 | On by default. **A tag turned off:** its people aren't nudged, even if they have another tag that's on, **unless they have their own interval**; turning it back on brings them back. **Off for everyone:** no reach-out reminders (due, everyone, the menu bar count), while your own follow-up reminders still show in the digest. One person set to never. API and CLI (`--reach-out` / `--no-reach-out`, `crm settings set reach_out off`). |
 
 Keep this table in step with the tests: when a file gains or loses tests, update its
 count and what it checks. `pytest --collect-only -q | grep :: | cut -d: -f1 | sort | uniq -c`
