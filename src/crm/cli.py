@@ -647,6 +647,9 @@ def build_parser() -> argparse.ArgumentParser:
     he.add_argument("--greeting", help='new greeting; "" goes back to "Happy <name>"')
     he.add_argument("--lead-days", type=int, metavar="N",
                     help="new default; applies to everyone still on the old one")
+    he.add_argument("--send-at", metavar="TIME",
+                    help='send its messages at this time on the day, e.g. midnight, 00:00, "8:30 AM" '
+                         '(in their time zone if they have one); "default" = the daily run time')
     hwhen = he.add_mutually_exclusive_group()
     hwhen.add_argument("--date", metavar="MM-DD", help="switch to the same date every year")
     hwhen.add_argument("--rule", metavar='"4th thu nov"', help="switch to a weekday rule")
@@ -1448,16 +1451,21 @@ def _holiday(args, conn, today) -> int:
         retired = manage.edit_holiday(
             conn, args.holiday, name=args.name, greeting=args.greeting, date_value=args.date,
             rule=args.rule, listed=args.listed, add_dates=args.add_date,
-            remove_years=args.remove_year, lead_days=args.lead_days,
+            remove_years=args.remove_year, lead_days=args.lead_days, send_at=args.send_at,
         )
         h = manage.get_holiday(conn, args.name or args.holiday)
         extra = f"; {retired} pending message(s) skipped, run `crm plan` to redraft" if retired else ""
-        print(f"{h.name}: updated ({h.describe()}){extra}")
+        at = f", sent at {h.send_at}" if h.send_at else ""
+        print(f"{h.name}: updated ({h.describe()}{at}){extra}")
     elif args.action == "show":
         h = manage.get_holiday(conn, args.holiday)
         when = h.next_on(today)
         print(f"#{h.id} {h.name}: {h.describe()}, next {when or 'none listed'}")
         print(f"  greeting: {h.greeting or 'Happy ' + h.name}   lead days: {h.lead_days}")
+        if h.send_at:
+            print(f"  sent at {h.send_at} on the day (in their time zone if they have one), not at the daily run")
+            if wake := service.wake_command(h, today):
+                print(f"  to have the Mac awake then (asks your password once): {wake}")
         if h.rule == "listed" and h.dates:
             print(f"  dates: {', '.join(str(d) for _, d in sorted(h.dates.items()))}")
         print(f"  tags: {', '.join(tags.tags_by_holiday(conn).get(h.id, [])) or 'none'}")

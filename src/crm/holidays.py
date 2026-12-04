@@ -38,6 +38,7 @@ class Holiday:
     greeting: str | None = None
     lead_days: int = 3  # default for contacts who get this holiday
     dates: dict[int, date] = field(default_factory=dict)  # listed rule: year -> date
+    send_at: str | None = None   # "HH:MM": its messages go at this time, not the daily run
 
     def on(self, year: int) -> date | None:
         """The holiday's date in `year`, or None if no date is listed for that year."""
@@ -121,9 +122,35 @@ def load(conn) -> list[Holiday]:
         dates.setdefault(hid, {})[year] = date(year, month, day)
     return [
         Holiday(r["id"], r["name"], r["rule"], r["month"], r["day"], r["weekday"], r["nth"],
-                r["greeting"], r["lead_days"], dates.get(r["id"], {}))
+                r["greeting"], r["lead_days"], dates.get(r["id"], {}), r["send_at"])
         for r in conn.execute("SELECT * FROM holidays ORDER BY name")
     ]
+
+
+def parse_send_at(text: str) -> str | None:
+    """"00:00", "0:00", "midnight", "12am", "8:30 AM", "noon", "20:15" -> "HH:MM". "" or
+    "default" -> None (the daily run time)."""
+    t = (text or "").strip().lower().replace(".", "")
+    if t in ("", "default", "none", "off"):
+        return None
+    if t == "midnight":
+        return "00:00"
+    if t == "noon":
+        return "12:00"
+    import re
+    m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", t)
+    if not m:
+        raise UserError(f"Send time must look like 00:00, 8:30 AM or midnight, not {text!r}")
+    hour, minute = int(m.group(1)), int(m.group(2) or 0)
+    if m.group(3):
+        if not 1 <= hour <= 12:
+            raise UserError(f"{text!r} isn't a time")
+        hour = hour % 12 + (12 if m.group(3) == "pm" else 0)
+    elif m.group(2) is None:
+        raise UserError(f"Give minutes or AM/PM: {text!r} could be morning or evening")
+    if hour > 23 or minute > 59:
+        raise UserError(f"{text!r} isn't a time")
+    return f"{hour:02d}:{minute:02d}"
 
 
 def find(all_holidays: list[Holiday], key: str) -> Holiday:

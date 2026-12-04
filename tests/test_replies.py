@@ -266,3 +266,88 @@ def test_run_daily_records_the_digest_and_reports_replies(env, capsys):
     cli.main(["--today", "2026-12-01", "run-daily"])
     assert f"From your replies: approved #{oid} Sam Rivera (Birthday)" in texts[-1]
     assert _status(conn, oid) == "approved"
+
+
+# ---------- replies that carry text: edit, note, remind ----------
+
+@pytest.mark.parametrize("text,parsed", [
+    ("edit 4 Happy birthday, Maya!! 🎉", [("edit", ["4 Happy birthday, Maya!! 🎉"])]),
+    ("Edit #4: Hi; see you soon", [("edit", ["#4: Hi; see you soon"])]),       # ; kept in the text
+    ("note Maya: started a new job, loves it", [("note", ["Maya: started a new job, loves it"])]),
+    ("remind Maya: 2w ask about the job", [("remind", ["Maya: 2w ask about the job"])]),
+    ("y 4\nnote 7 met for coffee", [("approve", ["4"]), ("note", ["7 met for coffee"])]),
+    ("edit", [("?", ["edit"])]),
+])
+def test_parse_keeps_the_text_whole(text, parsed):
+    assert replies.parse(text) == parsed
+
+
+def test_edit_then_approve_by_reply(env):
+    settings, conn, fake, _ = env
+    sam, bo, a, b, c, sent = _setup(conn)
+    me = fake.chat(ME)
+    t1 = sent + timedelta(minutes=1)
+    fake.say(me, f"edit {a} Happy birthday Sam!! 🎂 Drinks on me", t1)
+    [result] = replies.check(conn, settings, today=TODAY, now=t1)
+    assert result == f"edited #{a} Sam: “Happy birthday Sam!! 🎂 Drinks on me”. Reply y {a} to approve it"
+    row = conn.execute("SELECT body, status FROM outbox WHERE id = ?", (a,)).fetchone()
+    assert (row["body"], row["status"]) == ("Happy birthday Sam!! 🎂 Drinks on me", "draft")
+    # the new text counts as shown, so a later "y" approves exactly it
+    t2 = t1 + timedelta(minutes=5)
+    fake.say(me, f"y {a}", t2)
+    assert replies.check(conn, settings, today=TODAY, now=t2) == [f"approved #{a} Sam (Birthday)"]
+    assert _status(conn, a) == "approved"
+
+
+def test_editing_an_approved_draft_needs_approving_again(env):
+    settings, conn, fake, _ = env
+    sam, bo, a, b, c, sent = _setup(conn)
+    conn.execute("UPDATE outbox SET status = 'approved' WHERE id = ?", (a,))
+    conn.execute("UPDATE outbox SET status = 'sent' WHERE id = ?", (b,))
+    conn.commit()
+    out = replies._run(conn, "edit", [f"{a} New text"], [], TODAY, ME)
+    assert "Reply y" in out[0] and _status(conn, a) == "draft"
+    assert replies._run(conn, "edit", [f"{b} Too late"], [], TODAY, ME) == [f"#{b} is sent: it can't be edited"]
+    assert replies._run(conn, "edit", ["999 Hi"], [], TODAY, ME) == ["no draft #999"]
+    assert "draft number" in replies._run(conn, "edit", ["hello there"], [], TODAY, ME)[0]
+
+
+def test_notes_by_name_nickname_or_number(env):
+    _, conn, _, _ = env
+    maya = manage.add_contact(conn, "Maya Chen", "+12065550111", nickname="May")
+    jo = manage.add_contact(conn, "Jordan Lee", "+12065550112")
+    manage.add_contact(conn, "Jordan Okafor", "+12065550113")
+    assert replies._run(conn, "note", ["Maya: started a new job"], [], TODAY) == [
+        "noted for Maya Chen: started a new job"]
+    assert replies._run(conn, "note", ["may: loves climbing"], [], TODAY) == ["noted for Maya Chen: loves climbing"]
+    assert replies._run(conn, "note", [f"{jo} moved to Austin"], [], TODAY) == ["noted for Jordan Lee: moved to Austin"]
+    out = replies._run(conn, "note", ["Jordan: hi"], [], TODAY)[0]
+    assert out.startswith("note: more than one Jordan: use the number (#") and "Jordan Okafor" in out
+    assert replies._run(conn, "note", ["Zed: hi"], [], TODAY) == ["note: no contact called Zed"]
+    assert "a name and a colon" in replies._run(conn, "note", ["Maya started"], [], TODAY)[0]
+    bodies = [r[0] for r in conn.execute("SELECT body FROM contact_notes WHERE contact_id = ? ORDER BY id", (maya,))]
+    assert bodies == ["started a new job", "loves climbing"]
+
+
+def test_reminders_with_all_the_ways_of_saying_when(env):
+    _, conn, _, _ = env
+    maya = manage.add_contact(conn, "Maya Chen", "+12065550111")
+    today = date(2026, 12, 3)                     # a Thursday
+    cases = {
+        "2w ask about the job": date(2026, 12, 17), "3d call": date(2026, 12, 6),
+        "tomorrow ring her": date(2026, 12, 4), "fri drinks": date(2026, 12, 4),
+        "thursday next week": date(2026, 12, 10), "jan 15 visa": date(2027, 1, 15),
+        "12/20 party": date(2026, 12, 20), "2027-02-01 lease": date(2027, 2, 1),
+        "today now": date(2026, 12, 3),
+    }
+    for text, want in cases.items():
+        out = replies._run(conn, "remind", [f"Maya: {text}"], [], today)[0]
+        assert out.startswith(f"reminder for Maya Chen on {want:%a %b} {want.day}:"), (text, out)
+    assert len(reminders.list_reminders(conn, today, contact_id=maya)) == len(cases)
+    assert "when is “someday”" in replies._run(conn, "remind", ["Maya: someday ask"], [], today)[0]
+    assert "needs some text" in replies._run(conn, "remind", ["Maya: 2w"], [], today)[0]
+
+
+def test_help_line_mentions_them():
+    line = replies.help_line(True)
+    assert "edit 4" in line and "note Maya" in line and "remind Maya" in line

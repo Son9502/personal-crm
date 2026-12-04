@@ -32,6 +32,19 @@ asleep at that time runs the job when it wakes;
 one that's shut down skips that day (and messages more than a day late aren't sent).
 While `CRM_DRY_RUN=1` the job only prints; set `CRM_DRY_RUN=0` in `.env` to go live.
 
+### A holiday's own send time
+
+Most messages go at your daily run time. A holiday can have its own time instead, for the
+ones where the moment matters: New Year's at midnight, say. On the holiday's page, Edit →
+**Send at** (or `crm holiday edit "New Year" --send-at midnight`). Its messages then go at
+that time on the day, in each person's time zone if they have one, even late at night.
+
+Your Mac has to be awake then. If it might be asleep, the holiday's page (and `crm holiday
+show`) gives a one-off command that wakes it 5 minutes before: `sudo pmset schedule wake
+"12/31/2026 23:55:00"`. You run it yourself, once, with your password; personal-crm never
+runs `sudo`, and waking doesn't unlock the Mac. A laptop with its lid closed may not wake.
+If the time is missed by more than 3 hours, the message goes at the next daily run instead.
+
 ### Replying to the digest
 
 When the digest is texted to you (`CRM_MY_HANDLE`), reply to
@@ -42,6 +55,9 @@ it from your phone, one command per line:
 | `y 4 5` (or `yes`, `ok`) | approve drafts #4 and #5 |
 | `y all` | approve every draft the latest digest listed |
 | `skip 6` (or `n`) | skip draft #6 |
+| `edit 4 Happy birthday!!` | change draft #4's text. It goes back to draft and the confirmation shows the new text; `y 4` then approves exactly that |
+| `note Maya: started a new job` | a note for Maya: a name (or nickname) and a colon, or their number (`note 7 …`). Two Mayas: it asks for the number |
+| `remind Maya: 2w ask about the job` | a follow-up reminder: `3d`, `2w`, `1m`, `tomorrow`, `fri`, `jan 15`, `12/20`, `2027-01-15` |
 | `done 3` | mark reminder 3 done |
 | `snooze 4` / `snooze 4 2w` | no reach-out reminder for #4 for a week / two weeks |
 | `called 4` / `saw 4` | log a call / a catch-up in person |

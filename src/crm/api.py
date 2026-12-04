@@ -190,6 +190,7 @@ class HolidayEdit(BaseModel):
     add_dates: list[str] = []
     remove_years: list[int] = []
     lead_days: int | None = None
+    send_at: str | None = None    # "00:00", "8:30 AM", "midnight"; "" = the daily run time
 
 
 class TagList(BaseModel):
@@ -349,7 +350,8 @@ def _holiday_dict(h, count=None, tag_names=(), today=None) -> dict:
     nxt = h.next_on(today or date.today())
     out = {"id": h.id, "name": h.name, "rule": h.rule, "when": h.describe(),
            "next": nxt.isoformat() if nxt else None, "greeting": h.greeting,
-           "lead_days": h.lead_days, "tags": list(tag_names),
+           "lead_days": h.lead_days, "tags": list(tag_names), "send_at": h.send_at,
+           "wake_command": service.wake_command(h, today or date.today()),
            "listed_dates": [d.isoformat() for _, d in sorted(h.dates.items())]}
     if count is not None:
         out["contacts"] = count
@@ -593,15 +595,24 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         window = service.send_window(at, minutes)
         pending = ("draft", "approved", "failed")
 
-        def by_messages(r) -> bool:
-            return r["status"] in pending and r["send_via"] != "whatsapp"
-        return [{**{k: r[k] for k in r.keys() if k != "handle"},
+        def by_messages(r) -> bool:   # goes at the daily run (here or their time), maybe spread
+            return r["status"] in pending and r["send_via"] != "whatsapp" and not r["holiday_send_at"]
+
+        def holiday_time(r):
+            target = service.timed_target(r["send_on"], r["holiday_send_at"], r["timezone"])
+            if target is None or r["status"] not in pending or r["send_via"] == "whatsapp":
+                return None
+            return {"at": r["holiday_send_at"], "timezone": r["timezone"],
+                    "your_time": target.astimezone().isoformat(timespec="minutes")}
+        return [{**{k: r[k] for k in r.keys() if k not in ("handle", "holiday_send_at")},
                  "note": service.show_note(r["note"], r["id"]) if r["note"] else None,
                  # someone with a time zone: when it goes out there, and here
                  "local_send": service.local_send(r["send_on"], r["timezone"], at, minutes)
                  if by_messages(r) else None,
                  # sends spread out: the window here (people without a time zone)
                  "send_window": window if by_messages(r) and not r["timezone"] else None,
+                 # a holiday with its own send time (e.g. New Year's at midnight)
+                 "holiday_time": holiday_time(r),
                  # one-tap send: links that open WhatsApp with the message filled in
                  "whatsapp": {"app_link": onetap.app_link(r["handle"], r["body"]),
                               "web_link": onetap.web_link(r["handle"], r["body"]),
@@ -1238,7 +1249,7 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
             conn, str(hid), name=payload.name, greeting=payload.greeting,
             date_value=payload.date, rule=payload.rule, listed=payload.listed,
             add_dates=payload.add_dates, remove_years=payload.remove_years,
-            lead_days=payload.lead_days)
+            lead_days=payload.lead_days, send_at=payload.send_at)
         return {**_holiday_dict(manage.get_holiday(conn, str(hid))), "skipped_messages": retired}
 
     @app.delete("/holidays/{key}", dependencies=guarded)

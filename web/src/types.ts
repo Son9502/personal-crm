@@ -25,6 +25,8 @@ export interface OutboxItem {
   send_via: 'messages' | 'whatsapp'
   /** Sent from WhatsApp by you (one-tap send); null for Messages. */
   sent_via: 'whatsapp' | null
+  /** A holiday with its own send time: when it goes (their clock, and here). */
+  holiday_time?: { at: string; timezone: string | null; your_time: string } | null
   /** One-tap send: links that open WhatsApp with the message filled in. */
   whatsapp?: { app_link: string | null; web_link: string | null; due: boolean } | null
 }
@@ -64,6 +66,10 @@ export interface Holiday {
   tags: string[]
   listed_dates: string[]
   contacts?: number
+  /** "HH:MM": its messages go at this time on the day, not at the daily run. */
+  send_at?: string | null
+  /** The one-off command that wakes the Mac 5 minutes before (you run it). */
+  wake_command?: string | null
 }
 
 export interface HolidayDetail extends Omit<Holiday, 'contacts'> {

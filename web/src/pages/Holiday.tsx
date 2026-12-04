@@ -4,6 +4,7 @@ import { ApiError, del, get, patch, post } from '../api.ts'
 import MessagesSection from '../components/MessagesSection.tsx'
 import { friendlyDay } from '../dates.ts'
 import { describeChanges, enc } from '../format.ts'
+import { fmtClock } from '../prefs.ts'
 import type { HolidayDetail, Tag, TagChanges } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
@@ -70,6 +71,16 @@ export default function Holiday() {
           <div><span className="muted">Greeting</span> {h.greeting ?? `Happy ${h.name}`}
             {!h.greeting && <span className="muted"> (default)</span>}</div>
           <div><span className="muted">Drafted</span> {h.lead_days} day(s) ahead</div>
+          <div><span className="muted">Sent</span> {h.send_at
+            ? <>at {fmtClock(h.send_at)} on the day (their time, for people with a time zone)</>
+            : 'at your daily run time'}</div>
+          {h.wake_command && (
+            <div className="stack">
+              <span className="muted">If your Mac might be asleep then, wake it 5 minutes before: run this once in
+                Terminal (it asks your password; personal-crm never runs it for you)</span>
+              <code className="cmd">{h.wake_command}</code>
+            </div>
+          )}
           {h.rule === 'listed' && (
             <div><span className="muted">Listed dates</span> {h.listed_dates.length
               ? h.listed_dates.join(', ') : 'none yet'}</div>
@@ -208,6 +219,7 @@ function EditHoliday({ h, onSaved }: { h: HolidayDetail; onSaved: (m?: string) =
   const [name, setName] = useState(h.name)
   const [greeting, setGreeting] = useState(h.greeting ?? '')
   const [lead, setLead] = useState(String(h.lead_days))
+  const [sendAt, setSendAt] = useState(h.send_at ?? '')
   const [newDate, setNewDate] = useState('')
   const [addDates, setAddDates] = useState('')
   const [removeYears, setRemoveYears] = useState<number[]>([])
@@ -218,6 +230,7 @@ function EditHoliday({ h, onSaved }: { h: HolidayDetail; onSaved: (m?: string) =
     if (name !== h.name) body.name = name
     if (greeting !== (h.greeting ?? '')) body.greeting = greeting
     if (Number(lead) !== h.lead_days) body.lead_days = Number(lead)
+    if (sendAt !== (h.send_at ?? '')) body.send_at = sendAt || 'default'
     const when = newDate.trim()
     if (when) {
       if (/^\d{1,2}-\d{1,2}$/.test(when)) body.date = when
@@ -245,7 +258,14 @@ function EditHoliday({ h, onSaved }: { h: HolidayDetail; onSaved: (m?: string) =
           <label htmlFor="eh-lead">Days ahead</label>
           <input id="eh-lead" type="number" min={0} max={365} value={lead} onChange={(e) => setLead(e.target.value)} />
         </div>
+        <div className="field">
+          <label htmlFor="eh-at">Send at (empty = daily run time)</label>
+          <input id="eh-at" type="time" value={sendAt} onChange={(e) => setSendAt(e.target.value)} />
+        </div>
       </div>
+      <p className="muted small">A send time is for holidays where the moment matters, like New Year's at midnight.
+        It goes then even late at night; if the Mac was asleep and misses it by over 3 hours, it goes at the next
+        daily run instead.</p>
       <div className="field">
         <label htmlFor="eh-greet">Greeting (empty = “Happy {h.name}”)</label>
         <input id="eh-greet" value={greeting} onChange={(e) => setGreeting(e.target.value)} />
