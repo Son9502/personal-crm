@@ -1,10 +1,18 @@
 # personal-crm
 
+[![tests](https://github.com/Son9502/personal-crm/actions/workflows/tests.yml/badge.svg)](https://github.com/Son9502/personal-crm/actions/workflows/tests.yml)
+![license: MIT](https://img.shields.io/badge/license-MIT-blue)
+![macOS](https://img.shields.io/badge/platform-macOS-lightgrey)
+
 A local-first personal CRM for macOS. It tracks birthdays, anniversaries and holidays,
 drafts messages a few days ahead, reminds you, and sends iMessages **only after you approve them**.
 
 Everything stays on your Mac: an encrypted SQLite database, a key in the Keychain,
 and no server.
+
+![A short tour: reviewing and approving a draft, the calendar, a contact, the report](docs/images/tour.gif)
+
+<sub>All screenshots are from `make demo`: made-up people, nothing real.</sub>
 
 ```
 launchd (daily) ─┐
@@ -26,6 +34,24 @@ local UI/API ────┼──> core service ──> encrypted DB (SQLCipher
   reminders, family and gift ideas, and how often you talk (Messages, WhatsApp and call
   counts; never message text). Once a month it suggests who to archive and who to add.
 - **A web app** on the Mac, and on your phone over Tailscale; a menu bar icon; a CLI.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Drafts waiting for approval](docs/images/drafts.png) | ![The calendar: birthdays, holidays, messages, reminders](docs/images/calendar.png) |
+| **Drafts:** review, edit, approve or skip; nothing sends without you | **Calendar:** dates, holidays, messages going out, reminders, who's due |
+| ![A contact: notes, messages waiting, writing a one-off message](docs/images/contact.png) | ![The report: how often you're in touch with each person](docs/images/report.png) |
+| **A contact:** what's waiting, notes, family, gift ideas, history | **Report:** messages each way, usual rhythm, who's slipping (counts only) |
+| ![Monthly suggestions: archive or add](docs/images/suggestions.png) | <img src="docs/images/phone.png" alt="The web app on a phone" width="260"> |
+| **Tidy-up:** who to archive, who to add, once a month | **On your phone**, over Tailscale (your devices only) |
+
+## Built with
+
+Python 3.12 · FastAPI · SQLCipher (SQLite, encrypted; key in the macOS Keychain) ·
+React + TypeScript (Vite) · AppleScript for Messages · launchd · rumps (menu bar) ·
+Tailscale (phone access) · Ollama (optional, local). About 890 automated tests (pytest)
+plus a written manual test plan; 24 schema migrations, each with an automatic backup.
 
 ## Privacy at a glance
 
@@ -102,6 +128,7 @@ ops/install-daily.sh            # run every morning (see the Guide: The daily ru
 pytest                       # uses a temp, unencrypted DB and dry-run sending
 ruff check src tests         # Python lint (uv pip install -e ".[dev]" installs it)
 cd web && npm run lint && npm run build   # web app: lint, type-check, build
+ops/screenshots.sh           # regenerate docs/images from a fresh demo (needs playwright, pillow)
 ```
 
 What the automated checks cover: [docs/AUTOMATED_TESTS.md](docs/AUTOMATED_TESTS.md).

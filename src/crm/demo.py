@@ -137,6 +137,14 @@ def seed(conn, settings, today: date) -> None:
     service.plan_drafts(conn, settings, today)
     tidy.refresh(conn, settings, today)
     tidy.mark_ran(conn, today)
+    # the demo never reads Messages, so its "add?" suggestions are made up too
+    import json
+    for handle, detail in (("+12065550177", {"sent": 14, "received": 12, "rising": False,
+                                             "hints": ["messages on Thanksgiving"]}),
+                           ("riley@example.com", {"sent": 5, "received": 6, "rising": True, "hints": []})):
+        conn.execute("INSERT INTO tidy_suggestions (kind, key, detail, made_on) VALUES ('add', ?, ?, ?)",
+                     (handle, json.dumps(detail), today.isoformat()))
+    conn.commit()
     _ = onetap  # (the WhatsApp message above shows under Drafts → WhatsApp)
 
 
