@@ -56,7 +56,8 @@ _GROUPS = [
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now", "whatsapp"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
-    ("Automation and API", ["run-daily", "replies", "serve", "open", "api-token", "menubar", "phone", "settings"]),
+    ("Automation and API", ["demo", "run-daily", "replies", "serve", "open", "api-token", "menubar", "phone",
+                            "settings"]),
 ]
 
 
@@ -98,6 +99,8 @@ def build_parser() -> argparse.ArgumentParser:
                           "you approve them."),
         formatter_class=_RAW,
     )
+    p.add_argument("--demo", action="store_true",
+                   help="use the demo's made-up data (~/.personal-crm-demo) instead of yours")
     p.add_argument("--today", metavar="YYYY-MM-DD",
                    help="pretend today is this date (to try out plan/send-due)")
     sub = p.add_subparsers(dest="cmd", metavar="<command>", required=True, prog="crm",
@@ -946,6 +949,14 @@ def build_parser() -> argparse.ArgumentParser:
     top("serve", "run the local API at http://127.0.0.1:8765/docs",
         "Every request needs the X-CRM-Token header (crm api-token prints it).",
         ["crm serve"])
+    dm = top("demo", "try the app on made-up people, without touching your data",
+             "Serves the web app at http://127.0.0.1:8767 (next to the real one) and opens it logged "
+             "in. Its own folder (~/.personal-crm-demo), database and token; always dry run; never "
+             "reads Messages, WhatsApp, calls or the Contacts app. crm --demo <command> runs any "
+             "command on the same data. Ctrl-C stops it.",
+             ["crm demo", "crm demo --reset", "crm --demo outbox", "crm --demo report"])
+    dm.add_argument("--reset", action="store_true", help="start over with fresh made-up people")
+    dm.add_argument("--no-open", action="store_true", help="don't open the browser")
     op = top("open", "open the web app in your browser, already logged in",
              "Uses a one-time link that works once, for a minute, and only on this Mac; the token "
              "never goes in the URL. Already logged in? It just opens the page. The web app must be "
@@ -1010,6 +1021,9 @@ def main(argv: list[str] | None = None) -> int:
         argv = [*argv[1:], "--help"]
     p = build_parser()
     args = p.parse_args(argv)
+    if args.demo or args.cmd == "demo":
+        from . import demo
+        demo.use_environment(reset=getattr(args, "reset", False))
     settings = config.load()
     today = date.fromisoformat(args.today) if args.today else date.today()
 
@@ -1026,6 +1040,8 @@ def main(argv: list[str] | None = None) -> int:
 
         print(api_token(settings))
         return 0
+    if args.cmd == "demo":
+        return _demo(settings, today, open_browser=not args.no_open)
     if args.cmd == "serve":
         from .api import serve
 
@@ -2357,6 +2373,31 @@ def _reset(settings, what: str) -> int:
         done = cleanup.factory_reset(settings, answer)
         print(f"Started over with an empty database. The old one: {done['backup']}")
         print("Restart the web app (make restart) and log in again (crm open).")
+    return 0
+
+
+def _demo(settings, today: date, *, open_browser: bool = True) -> int:
+    from . import demo, sessions
+    from .api import HOST, WEB_DIST, create_app
+
+    conn = db.connect(settings)
+    try:
+        demo.seed(conn, settings, today)
+        url = sessions.link_url(conn, f"http://{HOST}:{demo.PORT}", "/")
+    finally:
+        conn.close()
+    print(f"Demo: http://{HOST}:{demo.PORT}/app/ (made-up people in {settings.home}; nothing is sent)")
+    if not (WEB_DIST / "index.html").exists():
+        print("  The web app isn't built yet: cd web && npm install && npm run build")
+    print("Ctrl-C stops it. crm demo --reset starts over; crm --demo <command> works on the same data.")
+    if open_browser:
+        import threading
+        threading.Timer(1.0, _browse, args=(url,)).start()
+    import uvicorn
+
+    from .api import api_token
+    uvicorn.run(create_app(settings, api_token(settings), port=demo.PORT), host=HOST, port=demo.PORT,
+                log_level="warning")
     return 0
 
 

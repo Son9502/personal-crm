@@ -209,7 +209,7 @@ def test_api_write_send_and_status(env, calls, monkeypatch):
     settings, conn = env
     cid = manage.add_contact(conn, "Sam", "+1001")
     client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
-    assert client.get("/status", headers=H).json() == {"paused": False, "dry_run": True, "llm": False}
+    assert client.get("/status", headers=H).json() == {"paused": False, "dry_run": True, "demo": False, "llm": False}
 
     made = client.post(f"/contacts/{cid}/messages", json={"body": "Hey!"}, headers=H)
     assert made.status_code == 201

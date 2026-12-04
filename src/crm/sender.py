@@ -45,6 +45,9 @@ def send(kind: str, handle: str, body: str, *, dry_run: bool, service: str = "im
     """Send one message. `service` ("imessage" or "sms") applies to people; a group chat
     id already says which service it uses. SMS needs Text Message Forwarding turned on
     on your iPhone for this Mac."""
+    if not dry_run:
+        from .demo import refuse
+        refuse("send messages")
     if dry_run:
         via = "" if kind == "group" else f" via {service}"
         print(f"[dry-run] -> {kind}:{handle}{via}: {body}")

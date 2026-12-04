@@ -112,6 +112,8 @@ export interface PlanResult {
 export interface SendStatus {
   paused: boolean
   dry_run: boolean
+  /** crm demo: made-up people; nothing is ever sent or read. */
+  demo?: boolean
   /** A local Ollama model is set up (for plain-words summaries). */
   llm?: boolean
 }

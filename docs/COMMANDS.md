@@ -1,11 +1,13 @@
 # Commands
 
-[README](../README.md) · [Commands](COMMANDS.md) · [Guide](GUIDE.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
+[README](../README.md) · [Commands](COMMANDS.md) · [Guide](GUIDE.md) · [Security](SECURITY.md) · [Changelog](../CHANGELOG.md)
 
 Every command, with examples, grouped by task. `crm help` lists them; `crm help <command>`
 shows one in detail.
 
 ```bash
+crm demo                                    # try it all on made-up people (port 8767)
+crm --demo report                           # any command, on the demo's data
 crm help                                    # all commands, grouped by task
 crm help occasion add                       # details and examples for one command
 

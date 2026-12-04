@@ -1,6 +1,6 @@
 # Security and privacy
 
-[README](../README.md) · [Commands](COMMANDS.md) · [Guide](GUIDE.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
+[README](../README.md) · [Commands](COMMANDS.md) · [Guide](GUIDE.md) · [Security](SECURITY.md) · [Changelog](../CHANGELOG.md)
 
 What the app reads, what it stores, and how it's locked down.
 

@@ -1,6 +1,6 @@
 # Guide
 
-[README](../README.md) · [Commands](COMMANDS.md) · [Guide](GUIDE.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md)
+[README](../README.md) · [Commands](COMMANDS.md) · [Guide](GUIDE.md) · [Security](SECURITY.md) · [Changelog](../CHANGELOG.md)
 
 How the app runs day to day: the daily run and replying to its digest, the web app, the menu
 bar icon, the local API, and backups.
@@ -228,6 +228,22 @@ reminders and takes them out of lists, the calendar, reports and digests; their 
 messages are skipped. **Unarchive** (on their page, or Suggestions → Archived) brings them
 back. **Keep** starts their clock again from today. **Not this one** never asks about that
 number again. Nothing is ever deleted by a suggestion.
+
+## Demo mode
+
+`make demo` (or `crm demo`) runs the app on made-up people at http://127.0.0.1:8767 and
+opens it logged in. It's for trying things out, showing the app, and screenshots:
+
+- its own folder (`~/.personal-crm-demo`, or `CRM_DEMO_HOME`), with a plain database of
+  made-up people, activity, reminders, family, gift ideas and messages in every state
+- its own API token, kept in that folder: never your Keychain token
+- always dry run, and the digest is never texted to anyone
+- it never reads Messages, WhatsApp, call history or the Contacts app, and never runs
+  Tailscale; anything that would is refused
+- a **Demo** badge in the top bar
+
+It runs next to your real app (port 8765) without touching it. `crm --demo <command>`
+runs any command on the demo's data; `crm demo --reset` starts it over. Ctrl-C stops it.
 
 ## Cleaning up and starting over
 

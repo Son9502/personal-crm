@@ -76,7 +76,10 @@ export default function App() {
           <NavLink to="/report">Report</NavLink>
         </nav>
         {status.paused && <span className="pill warn" title="CRM_PAUSE=1 in .env">Sending paused</span>}
-        {status.dry_run && !status.paused && (
+        {status.demo && (
+          <span className="pill" title="crm demo: made-up people; nothing is sent, nothing of yours is read">Demo</span>
+        )}
+        {status.dry_run && !status.paused && !status.demo && (
           <span className="pill" title="CRM_DRY_RUN=1: messages are only printed">Dry run</span>
         )}
         <NavLink to="/settings" className="help-link">Settings</NavLink>
