@@ -201,7 +201,8 @@ export default function Settings() {
           value={v.tidy_protected_months} options={info.choices.tidy_protected_months} onPick={pick} busy={act.busy} />
         <Choices name="tidy_add_min" label="Suggest adding after (in 3 months, both ways)" value={v.tidy_add_min}
           options={info.choices.tidy_add_min} onPick={pick} busy={act.busy} />
-        <p className="muted small">Protect a tag (e.g. family) on its page under Tags.</p>
+        <p className="muted small">Protect a tag (e.g. family) on its page under Tags. Those people never wait less than
+          everyone else: a shorter time there counts as the first one.</p>
       </section>
 
       <CleanupSection />
