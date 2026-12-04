@@ -90,7 +90,8 @@ def coming_up(conn, today: date) -> list[dict]:
     sent = {(a, b, c) for a, b, c in sent}
     out = []
     for r in conn.execute("""SELECT o.contact_id, o.month, o.day, c.name FROM occasions o
-                             JOIN contacts c ON c.id = o.contact_id WHERE o.kind = 'birthday'"""):
+                             JOIN contacts c ON c.id = o.contact_id
+                             WHERE o.kind = 'birthday' AND c.archived_at IS NULL"""):
         if r["contact_id"] not in ideas:
             continue
         when = occasions.next_occurrence(r["month"], r["day"], today)

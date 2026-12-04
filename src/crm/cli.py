@@ -40,6 +40,7 @@ from . import (
     sender,
     service,
     tags,
+    tidy,
     vcard,
     whatsapp,
 )
@@ -51,7 +52,7 @@ _GROUPS = [
     ("Setup", ["init", "import", "import-vcard", "export", "chats", "cleanup", "reset"]),
     ("People and dates", ["contact", "family", "gift", "tag", "occasion", "holiday", "report", "patterns",
                           "stale", "sync-stats"]),
-    ("Keeping in touch", ["due", "calendar", "note", "remind", "touched", "snooze"]),
+    ("Keeping in touch", ["due", "calendar", "note", "remind", "touched", "snooze", "tidy"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now", "whatsapp"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
@@ -113,6 +114,26 @@ def build_parser() -> argparse.ArgumentParser:
               "format and contacts.example.csv.",
               ["crm import data/contacts.csv"])
     imp.add_argument("csv", type=Path, help="path to the CSV file")
+    ti = top("tidy", "monthly suggestions: archive people you've lost touch with, add people you talk to",
+             "Made by the first daily run of each month (or crm tidy refresh). Archiving keeps "
+             "everything but stops drafts and reminders; unarchive brings them back. Cutoffs: "
+             "crm settings set tidy_archive_months 12 / tidy_protected_months 36 / tidy_add_min 10; "
+             "protect a tag with crm tag edit family --protected.",
+             ["crm tidy", "crm tidy archive 4", "crm tidy keep 7", "crm tidy add +12065550101 \"Sam Lee\"",
+              "crm tidy not +12065550101", "crm tidy archived", "crm tidy unarchive 4"])
+    ti_sub = ti.add_subparsers(dest="tidy_cmd")
+    _command(ti_sub, "refresh", "make this month's suggestions now", examples=["crm tidy refresh"])
+    _command(ti_sub, "archived", "who's archived", examples=["crm tidy archived"])
+    for verb, summary in (("archive", "archive these people"), ("keep", "don't archive them (asked again later)"),
+                          ("unarchive", "bring them back")):
+        sp = _command(ti_sub, verb, summary, examples=[f"crm tidy {verb} 4"])
+        sp.add_argument("ids", type=int, nargs="+")
+    ta = _command(ti_sub, "add", "add a suggested number or email as a contact",
+                  examples=['crm tidy add +12065550101 "Sam Lee"'])
+    ta.add_argument("handle")
+    ta.add_argument("name")
+    tn = _command(ti_sub, "not", "never suggest adding this number or email", examples=["crm tidy not +12065550101"])
+    tn.add_argument("handle")
     cu = top("cleanup", "delete in bulk: old skipped, draft and failed messages, finished reminders, unused "
              "holidays and tags",
              "Without names, lists each kind with how many there are. Skipped and draft messages "
@@ -412,15 +433,16 @@ def build_parser() -> argparse.ArgumentParser:
     tn = _command(tsub, "rename", "rename a tag", examples=['crm tag rename work coworkers'])
     tn.add_argument("tag")
     tn.add_argument("new_name")
-    tev = _command(tsub, "edit", "set how often to reach out to everyone with a tag",
+    tev = _command(tsub, "edit", "how often to reach out to everyone with a tag, or protect it from tidy-up",
                    "Anyone with the tag shows up in crm due (and the daily digest) once it's "
                    "been longer than this since you were in touch. With several tags, the most "
                    "frequent wins; a person's own setting (crm contact edit --every) beats both.",
                    ["crm tag edit close-friends --every 30d", "crm tag edit family --every 2w",
-                    "crm tag edit coworkers --every off"])
+                    "crm tag edit coworkers --every off", "crm tag edit family --protected"])
     tev.add_argument("tag")
-    tev.add_argument("--every", required=True, metavar="INTERVAL",
-                     help="e.g. 30d, 2w, 3m (90 days), or off")
+    tev.add_argument("--every", metavar="INTERVAL", help="e.g. 30d, 2w, 3m (90 days), or off")
+    tev.add_argument("--protected", action=argparse.BooleanOptionalAction, default=None,
+                     help="the monthly tidy-up waits longer before suggesting to archive its people")
     td = _command(tsub, "delete", "delete a tag from every contact",
                   "Holidays it gave are taken back; unsent messages for them are skipped.",
                   ["crm tag delete gym"])
@@ -1033,6 +1055,8 @@ def _dispatch(args, conn, settings, today) -> int:
         print(f"{mode} database at {settings.db_path}, schema v{db.schema_version(conn)}")
     elif args.cmd == "cleanup":
         return _cleanup(conn, args.kinds)
+    elif args.cmd == "tidy":
+        return _tidy(args, conn, settings, today)
     elif args.cmd == "export":
         from . import export
         folder = args.folder or export.default_dir(settings.home)
@@ -1668,10 +1692,17 @@ def _tag(args, conn) -> int:
         tags.rename(conn, args.tag, args.new_name)
         print(f"Renamed {args.tag} to {args.new_name}")
     elif args.action == "edit":
-        days = reminders.parse_every(args.every)
-        reminders.set_tag_every(conn, args.tag, days)
-        print(f"{tags.get(conn, args.tag)['name']}: reach out {reminders.describe_every(days)}"
-              if days else f"{args.tag}: no reach-out interval")
+        if args.every is None and args.protected is None:
+            raise manage.UserError("Give --every and/or --protected / --no-protected")
+        if args.protected is not None:
+            tags.set_protected(conn, args.tag, args.protected)
+            print(f"{tags.get(conn, args.tag)['name']}: " + ("protected (tidy-up waits longer)" if args.protected
+                                                            else "not protected"))
+        if args.every is not None:
+            days = reminders.parse_every(args.every)
+            reminders.set_tag_every(conn, args.tag, days)
+            print(f"{tags.get(conn, args.tag)['name']}: reach out {reminders.describe_every(days)}"
+                  if days else f"{args.tag}: no reach-out interval")
     elif args.action == "delete":
         result = tags.delete(conn, args.tag)
         extra = f"; holidays {_changes(result)}" if result["removed"] else ""
@@ -2217,6 +2248,58 @@ def _whatsapp(args, conn, today: date) -> int:
     return 0
 
 
+def _tidy(args, conn, settings, today: date) -> int:
+    from . import tidy
+
+    cmd = args.tidy_cmd
+    if cmd == "refresh":
+        r = tidy.refresh(conn, settings, today)
+        tidy.mark_ran(conn, today)
+        if r["problem"]:
+            print(f"Note: {r['problem']} (Full Disk Access for this terminal?)", file=sys.stderr)
+    elif cmd == "archived":
+        rows = tidy.archived(conn)
+        for r in rows:
+            print(f"#{r['id']} {r['name']} (archived {r['archived_at'][:10]})")
+        print(f"{len(rows)} archived." if rows else "No one is archived.")
+        return 0
+    elif cmd in ("archive", "keep", "unarchive"):
+        for i in args.ids:
+            name = manage.get_contact(conn, i)["name"]
+            if cmd == "archive":
+                skipped = tidy.archive(conn, i)
+                print(f"#{i} {name}: archived" + (f" ({skipped} unsent message(s) skipped)" if skipped else ""))
+            elif cmd == "keep":
+                tidy.keep(conn, i, today)
+                print(f"#{i} {name}: kept (asked again only if the cutoff passes again)")
+            else:
+                tidy.unarchive(conn, i)
+                print(f"#{i} {name}: back (drafts and reminders again)")
+        return 0
+    elif cmd == "add":
+        new_id = tidy.add(conn, settings, args.handle, args.name)
+        print(f"Added #{new_id} {args.name}")
+        return 0
+    elif cmd == "not":
+        tidy.not_this_one(conn, args.handle, today)
+        print(f"{args.handle}: won't be suggested again")
+        return 0
+    s = tidy.suggestions(conn)
+    if s["made_on"] is None and cmd != "refresh":
+        print("No suggestions yet: the first daily run of the month makes them (or crm tidy refresh).")
+        return 0
+    print(f"Suggestions from {s['made_on']}:" if s["archive"] or s["add"] else f"Nothing to tidy ({s['made_on']}).")
+    for r in s["archive"]:
+        when = f"last in touch {r['last_contact']}" if r.get("last_contact") else "never in touch"
+        print(f"  archive? #{r['contact_id']} {r['name']} ({when}{', protected' if r.get('protected') else ''})")
+    for r in s["add"]:
+        hints = f"; {', '.join(r['hints'])}" if r.get("hints") else ""
+        print(f"  add?     {r['handle']} ({r['sent']} sent, {r['received']} received in 3 months{hints})")
+    if s["archive"] or s["add"]:
+        print("crm tidy archive|keep <id> · crm tidy add <number> \"Name\" · crm tidy not <number>")
+    return 0
+
+
 def _cleanup(conn, kinds: list[str]) -> int:
     from . import cleanup
 
@@ -2385,7 +2468,17 @@ def _run_daily(conn, settings, today) -> int:
         warnings.append(f"{report.deferred} message(s) over the send cap will go out next run.")
 
     texted = bool(settings.my_handle) and not settings.paused
-    keep_up = "\n\n".join(filter(None, [onetap.digest(conn, today, reply=texted),
+    tidy_text = ""
+    if tidy.due_this_month(conn, today):      # the first daily run of a month
+        try:
+            made = tidy.refresh(conn, settings, today)
+            tidy.mark_ran(conn, today)
+            tidy_text = tidy.digest(conn, reply=texted)
+            if made["problem"]:
+                warnings.append(f"Tidy-up: {made['problem']}.")
+        except Exception as exc:
+            print(f"tidy-up skipped: {exc}", file=sys.stderr)
+    keep_up = "\n\n".join(filter(None, [onetap.digest(conn, today, reply=texted), tidy_text,
                                         reminders.digest(conn, today, reply=texted),
                                         family.digest(conn, today), gifts.digest(conn, today)]))
     done = ("From your replies: " + "; ".join(reply_results)) if reply_results else ""

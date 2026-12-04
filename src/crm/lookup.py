@@ -25,7 +25,7 @@ def records(conn) -> list[dict]:
     handles = manage.all_handles(conn)
     birthdays = _birthdays(conn)
     out = []
-    for c in manage.list_contacts(conn):
+    for c in manage.list_contacts(conn, archived=True):
         out.append({
             "id": c["id"], "name": c["name"], "first": names.first(c), "last": names.last(c),
             "nickname": c["nickname"], "handle": c["handle"],

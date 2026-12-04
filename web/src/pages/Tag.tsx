@@ -179,6 +179,15 @@ function TagInterval({ tag, onSaved }: { tag: TagRow; onSaved: (m: string) => vo
         <button className="primary" disabled={act.busy}>Save</button>
       </form>
       <p className="muted small">With several tags the most frequent wins; a person’s own setting beats both.</p>
+      <label className="check">
+        <input type="checkbox" disabled={act.busy} checked={Boolean(tag.protected)} onChange={async (e) => {
+          const on = e.target.checked
+          if (await act.run(() => patch(`/tags/${enc(tag.name)}`, { protected: on }))) {
+            onSaved(on ? 'Protected: the tidy-up waits longer before suggesting to archive them.' : 'Not protected.')
+          }
+        }} />
+        Protected: the monthly tidy-up waits longer before suggesting to archive anyone here
+      </label>
       {act.error && <p className="error">{act.error}</p>}
     </section>
   )

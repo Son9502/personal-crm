@@ -13,6 +13,7 @@ import Holidays from './pages/Holidays.tsx'
 import ImportContacts from './pages/ImportContacts.tsx'
 import Login from './pages/Login.tsx'
 import ReachOut from './pages/ReachOut.tsx'
+import Suggestions from './pages/Suggestions.tsx'
 import Report from './pages/Report.tsx'
 import Tag from './pages/Tag.tsx'
 import Tags from './pages/Tags.tsx'
@@ -95,6 +96,7 @@ export default function App() {
         <Route path="/tags/:name" element={<Tag />} />
         <Route path="/report" element={<Report />} />
         <Route path="/reach-out" element={<ReachOut />} />
+        <Route path="/suggestions" element={<Suggestions />} />
         <Route path="/calendar" element={<Calendar />} />
         <Route path="/help" element={<Help />} />
         <Route path="/settings" element={<Settings />} />

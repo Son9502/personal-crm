@@ -79,6 +79,8 @@ export interface Tag {
   holidays: string[]
   /** Reach out to members at least this often (days); null = not set. */
   every_days: number | null
+  /** Tidy-up waits longer before suggesting to archive its people. */
+  protected: number
 }
 
 export interface TagChanges {
@@ -125,6 +127,8 @@ export interface Contact {
   detected_service: 'imessage' | 'sms' | null
   /** whatsapp: one-tap send (you send each approved message from WhatsApp yourself). */
   send_via: 'messages' | 'whatsapp'
+  /** Archived by the tidy-up (or by you): no drafts or reminders; null = active. */
+  archived_at: string | null
   timezone: string | null
   wants_personal: number
   occasions: number

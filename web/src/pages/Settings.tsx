@@ -191,6 +191,19 @@ export default function Settings() {
           saved owner-only. To bring contacts in instead, see <Link to="/contacts/import">Import</Link>.</p>
       </section>
 
+      <section className="card stack">
+        <h2>Tidy-up</h2>
+        <p className="muted small">Once a month, <Link to="/suggestions">Suggestions</Link> lists people to archive
+          (no contact for a while) and people to add (you talk, but they aren’t contacts).</p>
+        <Choices name="tidy_archive_months" label="Suggest archiving after no contact for" value={v.tidy_archive_months}
+          options={info.choices.tidy_archive_months} onPick={pick} busy={act.busy} />
+        <Choices name="tidy_protected_months" label="…or, with a birthday, anniversary or protected tag"
+          value={v.tidy_protected_months} options={info.choices.tidy_protected_months} onPick={pick} busy={act.busy} />
+        <Choices name="tidy_add_min" label="Suggest adding after (in 3 months, both ways)" value={v.tidy_add_min}
+          options={info.choices.tidy_add_min} onPick={pick} busy={act.busy} />
+        <p className="muted small">Protect a tag (e.g. family) on its page under Tags.</p>
+      </section>
+
       <CleanupSection />
 
       <StartOverSection resetSettings={resetAll} busy={act.busy} />

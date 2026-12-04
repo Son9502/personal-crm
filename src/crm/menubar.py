@@ -30,6 +30,7 @@ class Status:
     reminders_due: int = 0
     reach_out: int = 0
     whatsapp: int = 0        # to send on WhatsApp yourself (one-tap send)
+    tidy: int = 0            # this month's tidy-up suggestions still unanswered
     paused: bool = False
     dry_run: bool = False
     last_run: datetime | None = None
@@ -53,10 +54,17 @@ def read_status(conn, settings: Settings, today: date) -> Status:
         reminders_due=len(reminders.list_reminders(conn, today, due_only=True)),
         reach_out=len(reminders.due(conn, today)),
         whatsapp=onetap.count_due(conn, today),
+        tidy=_tidy_count(conn),
         paused=settings.paused,
         dry_run=settings.dry_run,
         last_run=last_daily_run(settings.home),
     )
+
+
+def _tidy_count(conn) -> int:
+    from . import tidy
+    s = tidy.suggestions(conn)
+    return len(s["archive"]) + len(s["add"])
 
 
 def last_daily_run(home: Path) -> datetime | None:
@@ -111,6 +119,8 @@ def items(s: Status, now: datetime) -> list[Item | None]:
         out.append(Item(_plural(s.to_check, "send") + " to check in Messages", "/drafts?tab=attention"))
     if s.failed:
         out.append(Item(_plural(s.failed, "failed send"), "/drafts?tab=attention"))
+    if s.tidy:
+        out.append(Item(_plural(s.tidy, "tidy-up suggestion"), "/suggestions"))
     if s.reminders_due:
         out.append(Item(_plural(s.reminders_due, "reminder") + " due", "/reach-out"))
     if s.reach_out:

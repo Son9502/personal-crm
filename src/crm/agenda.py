@@ -34,7 +34,7 @@ def _occasion_events(conn, start: date, end: date) -> list[dict]:
     rows = conn.execute(
         """SELECT o.id, o.contact_id, o.kind, o.label, o.month, o.day, o.year, o.lead_days,
                   c.name FROM occasions o JOIN contacts c ON c.id = o.contact_id
-           WHERE o.holiday_id IS NULL""").fetchall()
+           WHERE o.holiday_id IS NULL AND c.archived_at IS NULL""").fetchall()
     for r in rows:
         for year in range(start.year, end.year + 1):
             when = occasions.safe_date(year, r["month"], r["day"])
@@ -78,7 +78,7 @@ def _message_events(conn, start: date, end: date) -> list[dict]:
                   COALESCE(o.label, x.label, 'Message') AS label
            FROM outbox x JOIN contacts c ON c.id = x.contact_id
            LEFT JOIN occasions o ON o.id = x.occasion_id
-           WHERE x.send_on BETWEEN ? AND ? AND x.status != 'skipped'""",
+           WHERE x.send_on BETWEEN ? AND ? AND x.status != 'skipped' AND c.archived_at IS NULL""",
         (start.isoformat(), end.isoformat())).fetchall()
     return [{"day": r["send_on"], "kind": "message", "title": r["label"], "outbox_id": r["id"],
              "contact_id": r["contact_id"], "name": r["name"], "status": r["status"]}
@@ -89,7 +89,8 @@ def _reminder_events(conn, start: date, end: date, today: date) -> list[dict]:
     rows = conn.execute(
         """SELECT r.id, r.contact_id, r.body, r.due_on, r.done_at, c.name
            FROM reminders r JOIN contacts c ON c.id = r.contact_id
-           WHERE r.due_on BETWEEN ? AND ?""", (start.isoformat(), end.isoformat())).fetchall()
+           WHERE r.due_on BETWEEN ? AND ? AND c.archived_at IS NULL""",
+        (start.isoformat(), end.isoformat())).fetchall()
     return [{"day": r["due_on"], "kind": "reminder", "title": r["body"], "reminder_id": r["id"],
              "contact_id": r["contact_id"], "name": r["name"], "done": r["done_at"] is not None,
              "overdue": r["done_at"] is None and r["due_on"] < today.isoformat()}

@@ -38,10 +38,18 @@ def _get_or_create(conn, name: str) -> int:
     return conn.execute("INSERT INTO tags (name) VALUES (?)", (name,)).lastrowid
 
 
+def set_protected(conn, name: str, protected: bool) -> None:
+    """Protected tags (e.g. family): their people get the longer cutoff before the monthly
+    tidy-up suggests archiving them."""
+    tag = get(conn, name)
+    conn.execute("UPDATE tags SET protected = ? WHERE id = ?", (int(protected), tag["id"]))
+    conn.commit()
+
+
 def list_tags(conn):
     """Each tag with its member count and the holidays it gives."""
     return conn.execute(
-        """SELECT t.id, t.name,
+        """SELECT t.id, t.name, t.protected,
                   (SELECT COUNT(*) FROM contact_tags ct WHERE ct.tag_id = t.id) AS members,
                   (SELECT GROUP_CONCAT(h.name, ', ') FROM holiday_tags ht
                      JOIN holidays h ON h.id = ht.holiday_id WHERE ht.tag_id = t.id) AS holidays

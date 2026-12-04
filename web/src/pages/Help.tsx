@@ -11,6 +11,7 @@ const SECTIONS = [
   ['pages', 'The pages'],
   ['reply', 'Approving by reply'],
   ['whatsapp', 'Sending on WhatsApp'],
+  ['tidy', 'Tidying up'],
   ['phone', 'On your phone'],
   ['menubar', 'The menu bar icon'],
   ['privacy', 'Privacy'],
@@ -131,6 +132,7 @@ export default function Help() {
             <tr><td><Cmd>snooze 4</Cmd></td><td>no reach-out reminder for contact #4 for a week (<Cmd>snooze 4 2w</Cmd>)</td></tr>
             <tr><td><Cmd>called 4</Cmd></td><td>log a call with contact #4 (<Cmd>saw 4</Cmd>: in person)</td></tr>
             <tr><td><Cmd>sent 7</Cmd></td><td>you sent message #7 on WhatsApp (one-tap send)</td></tr>
+            <tr><td><Cmd>archive 4</Cmd></td><td>the monthly tidy-up: archive #4 (<Cmd>keep 4</Cmd>: keep them)</td></tr>
           </tbody>
         </table>
         <p>It's checked every 15 minutes (or run <Cmd>crm replies</Cmd>), and you get a short
@@ -150,6 +152,15 @@ export default function Help() {
         <p className="muted small">Needs a phone number with its country code, or one from your country. Best from
           your phone (the app over Tailscale). Group chats can't: WhatsApp has no link for them. Marked sent by
           mistake? Sent → <strong>Not sent after all</strong>, or <Cmd>crm whatsapp undo 7</Cmd>.</p>
+      </section>
+
+      <section id="tidy" className="card stack">
+        <h2>Tidying up</h2>
+        <p>Once a month, <Link to="/suggestions">Suggestions</Link> lists people you’ve lost touch with (archive
+          them?) and people you message who aren’t contacts (add them?). <strong>Archive</strong> keeps everything but
+          stops drafts and reminders and takes them out of lists; <strong>Unarchive</strong> brings them back. People
+          with a birthday, an anniversary or a protected tag wait longer. Cutoffs are in <Link to="/settings">Settings</Link> →
+          Tidy-up. Nothing is ever deleted.</p>
       </section>
 
       <section id="phone" className="card stack">

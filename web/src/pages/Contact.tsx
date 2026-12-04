@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ApiError, del, get, patch } from '../api.ts'
+import { ApiError, del, get, patch, post } from '../api.ts'
 import ActivityChart from '../components/ActivityChart.tsx'
 import Composer from '../components/Composer.tsx'
 import DraftCard from '../components/DraftCard.tsx'
@@ -101,6 +101,13 @@ export default function Contact() {
 
   const changed = (message?: string) => { setFlash(message ?? null); void load() }
 
+  async function setArchived(on: boolean) {
+    if (on && !window.confirm(`Archive ${contact?.name}? No drafts or reach-out reminders for them, and they `
+      + 'leave lists and reports; their unsent messages are skipped. Everything is kept, and Unarchive brings them back.')) return
+    const r = await removing.run(() => post<{ skipped?: number }>(`/contacts/${id}/${on ? 'archive' : 'unarchive'}`))
+    if (r) changed(on ? `Archived${r.skipped ? ` (${r.skipped} unsent message(s) skipped)` : ''}.` : 'Back: drafts and reminders again.')
+  }
+
   async function remove() {
     if (!contact) return
     if (!window.confirm(`Remove ${contact.name}?\n\nThis deletes their occasions and messages, ` +
@@ -138,9 +145,17 @@ export default function Contact() {
           <button onClick={() => { setEditing((v) => !v); openTab('overview') }}>{editing ? 'Cancel' : 'Edit'}</button>
           {contact.kind === 'person' && (
             <Link className="button-link" to={`/contacts/duplicates?keep=${contact.id}`}>Merge with…</Link>)}
+          {contact.kind === 'person' && (
+            <button disabled={removing.busy} onClick={() => setArchived(!contact.archived_at)}>
+              {contact.archived_at ? 'Unarchive' : 'Archive'}</button>
+          )}
           <button className="danger-quiet" disabled={removing.busy} onClick={remove}>Remove</button>
         </div>
       </div>
+      {contact.archived_at && (
+        <p className="note">Archived on {fmtUtcDay(contact.archived_at)}: no drafts or reach-out reminders, and not in
+          lists or reports. Everything below is kept.</p>
+      )}
       {removing.error && <p className="error">{removing.error}</p>}
       {flash && <p className="ok" role="status">{flash}</p>}
 

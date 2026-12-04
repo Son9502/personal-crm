@@ -62,6 +62,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M34 | WhatsApp one-tap send | One WhatsApp message (to yourself or someone who expects it) |
 | M35 | Import start, clean up, start over | No (35.8–35.10 on a copy only) |
 | M36 | `make restart` does it all | No |
+| M37 | Monthly tidy-up | No (archive one test contact, then unarchive) |
 
 ### M1. Setup and encryption
 
