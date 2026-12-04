@@ -1,0 +1,61 @@
+# Changelog
+
+What each version added. Details of every feature are in the [Guide](docs/GUIDE.md) and
+[Commands](docs/COMMANDS.md).
+
+## v4: WhatsApp, tidying up, bulk changes
+
+- **Staying logged in:** web app logins survive restarts (30 days; only a hash is kept).
+  `crm open` and the menu bar open the app already logged in, with a one-time link.
+- **WhatsApp one-tap send:** for people you talk to on WhatsApp, approved messages wait
+  for you with a link that opens WhatsApp with the message filled in; you press send.
+- **Monthly tidy-up:** suggestions to archive people you've lost touch with and to add
+  people you message who aren't contacts. Archiving keeps everything and can be undone.
+- **Bulk changes:** import with everyone ticked or no one; clean up old messages, finished
+  reminders, unused holidays and empty tags; delete several holidays; delete all contacts
+  or start over (always copying the database first).
+- **`make restart` does it all:** pulls, rebuilds, restarts the web app and the menu bar
+  icon, and checks the daily job.
+- **Demo mode:** `crm demo` runs the whole app on made-up people, with its own data and
+  token, never sending and never reading anything real.
+
+## v3: plan ahead and know people
+
+- **Help and Settings pages:** theme, accent colour, font, text size, date and time
+  formats, results per page, the daily run time.
+- **Calendar:** birthdays, anniversaries, holidays, messages, reminders and who's due, by
+  month or week.
+- **Contacts-app import and merging duplicates.**
+- **Family and gift ideas:** partners, children, parents; relatives' birthdays in the
+  digest; gift-idea nudges two weeks and one week before a birthday.
+- **Calls count as being in touch** (counts and times from macOS call history only).
+- **Local time and international numbers:** people abroad get their message at your
+  daily run time in their time zone.
+- **The web app on your phone** over Tailscale (your own devices only), with pairing codes.
+- **Spreading the day's messages** over a window instead of all at once.
+
+## v2: use it every day, and keep in touch
+
+- **Web app** (React + TypeScript) for drafts, contacts, holidays, tags and messages.
+- **Approve by reply:** answer the daily digest text (`y 4 5`, `skip 6`).
+- **Menu bar icon** with what's waiting.
+- **Activity from Messages and WhatsApp** (counts and dates only): reports, each person's
+  usual rhythm, who's slipping, conversation patterns.
+- **Notes, follow-up reminders and reach-out reminders.**
+- **vCard import.**
+
+## v1: holidays, tags and message variety
+
+- **Holidays** (fixed dates, rules like "4th Thursday of November", or listed dates) and
+  **tags** that give holidays to everyone in them.
+- **Message variety:** personal, per-tag and pooled messages, with rerolls and an optional
+  local LLM (Ollama) to reword them.
+- **Sending safety:** a never-send-twice claim before each send, a delivery check against
+  Messages, a cap per run, a pause switch.
+- **Export** to plain CSV and a readable backup; the **local API**.
+
+## v0: the core
+
+Contacts, birthdays and anniversaries, drafting ahead of time, approving, and sending
+through Messages from the command line, with an encrypted database and the key in the
+Keychain.

@@ -56,6 +56,8 @@ def cli() -> str:
 
 
 def _run(*args: str) -> subprocess.CompletedProcess:
+    from .demo import refuse
+    refuse("use Tailscale")
     try:
         return subprocess.run([cli(), *args], capture_output=True, text=True, timeout=30)
     except subprocess.TimeoutExpired:

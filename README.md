@@ -67,6 +67,15 @@ sqlcipher steps. That uses a separate, unencrypted `crm-dev.db`.
 Then open the folder in VS Code: `code .`. Accept the recommended extensions and select
 the `.venv` interpreter. Tests and debug configs (dry-run) are already wired up.
 
+## Try it first
+
+`make demo` (or `crm demo`) runs the whole app on made-up people at
+http://127.0.0.1:8767, logged in. It needs only the Python setup above (not the sqlcipher
+steps) and builds the web app if needed (Node.js). It has
+its own folder, database and token, never sends anything, and never reads your Messages,
+WhatsApp, calls or contacts, so it needs no permissions. `crm --demo <command>` runs any
+command on the same made-up data; `crm demo --reset` starts it over.
+
 ## First steps
 
 ```bash
@@ -84,7 +93,7 @@ ops/install-daily.sh            # run every morning (see the Guide: The daily ru
 | [Commands](docs/COMMANDS.md) | Every command with examples, and the CSV import format |
 | [Guide](docs/GUIDE.md) | The daily run and replying to its digest, the web app, your phone, the menu bar icon, the local API, backups and key loss |
 | [Security](docs/SECURITY.md) | What it reads and stores, and how it's locked down |
-| [Roadmap](docs/ROADMAP.md) | What's done (v1–v4), what's next (v5: more conversations counted, no-Mac mode, Android), and what isn't planned |
+| [Changelog](CHANGELOG.md) | What each version added |
 | [Test plan](docs/TEST_PLAN.md) · [Automated tests](docs/AUTOMATED_TESTS.md) | The manual checks on a real Mac, and what the test suite covers |
 
 ## Development
@@ -97,3 +106,7 @@ cd web && npm run lint && npm run build   # web app: lint, type-check, build
 
 What the automated checks cover: [docs/AUTOMATED_TESTS.md](docs/AUTOMATED_TESTS.md).
 The manual tests to run on a real Mac: [docs/TEST_PLAN.md](docs/TEST_PLAN.md).
+
+## License
+
+MIT: see [LICENSE](LICENSE).

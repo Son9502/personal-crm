@@ -437,9 +437,9 @@ def api_token(settings: Settings) -> str:
     return settings.api_token or db.get_or_create_secret(db.KEYRING_API_TOKEN)
 
 
-def create_app(settings: Settings, token: str) -> FastAPI:
+def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     app = FastAPI(title="personal-crm", version="0.1.0")
-    allowed_origins = {f"http://{h}:{PORT}" for h in ALLOWED_HOSTS}
+    allowed_origins = {f"http://{h}:{port}" for h in ALLOWED_HOSTS}
     phone_seen = {"at": 0.0, "access": None}   # phone access, re-read every few seconds
 
     def phone_access() -> phone.Access | None:
@@ -876,8 +876,9 @@ def create_app(settings: Settings, token: str) -> FastAPI:
     @app.get("/status", dependencies=guarded)
     def status():
         """How sending is set up, so the web app can say so."""
+        from .demo import active
         from .drafts import llm_problem
-        return {"paused": settings.paused, "dry_run": settings.dry_run,
+        return {"paused": settings.paused, "dry_run": settings.dry_run, "demo": active(),
                 "llm": bool(settings.ollama_model) and not llm_problem(settings)}
 
     @app.get("/preferences", dependencies=guarded)

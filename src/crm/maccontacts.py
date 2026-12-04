@@ -108,6 +108,8 @@ def _explain(stderr: str) -> str:
 
 def read(runner=None) -> list[dict]:
     """Everyone in the Contacts app (only the fields above)."""
+    from .demo import refuse
+    refuse("read the Contacts app")
     if runner is None:
         if sys.platform != "darwin":
             raise UserError("Reading the Contacts app needs a Mac; export a .vcf file instead")
