@@ -875,6 +875,27 @@ About 3 minutes. Merge the PR, but **don't pull**: `make restart` should do it.
 | 36.3 | `make status` | Running, "Folder: <the merge>", "Menu bar icon: running (up a few seconds)", the daily job line | |
 | 36.4 | `SKIP_PULL=1 make restart` | "Not checking GitHub (SKIP_PULL=1)." and the rest as usual | |
 
+### M37. Monthly tidy-up
+
+About 10 minutes. Sends nothing. Merge, then `make restart` (schema v24; a backup is made
+first; it restarts the menu bar icon too).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 37.1 | Settings → **Tidy-up** | Three choices: 1 year, 3 years, 10 messages (the defaults) | |
+| 37.2 | Contacts → **Suggestions** → **Check now** | "Made this month's suggestions" (or "Made, but couldn't read Messages…" if the web app has no Full Disk Access: then archive ones only). Archive? lists people you haven't been in touch with for a year; Add? lists numbers you message that aren't contacts | |
+| 37.3 | `crm tidy` | The same lists; counts only for the numbers, no message text | |
+| 37.4 | Add? → **Look up names in the Contacts app** | Names fill in for the ones in Contacts (macOS may ask to allow Contacts) | |
+| 37.5 | **Not this one** on one Add? suggestion | It disappears; Check now again: it doesn't come back | |
+| 37.6 | **Keep** on one Archive? suggestion | It disappears; Check now: it doesn't come back | |
+| 37.7 | Pick a test contact (or one you don't mind): on their page, **Archive** | Confirm; "Archived"; a note at the top; they're gone from Contacts, Reach out and the Calendar | |
+| 37.8 | Suggestions → **Archived** → **Unarchive** (or their page) | Back in Contacts; drafts and reminders again | |
+| 37.9 | A tag (e.g. family) → tick **Protected** | "Protected…"; its people move to the longer cutoff on the next Check now | |
+| 37.10 | Menu bar icon | "N tidy-up suggestions" while there are some; it opens Suggestions | |
+| 37.11 | On the 1st of next month: the digest | A "Tidy up (monthly)" section; reply `keep <id>` to one: a "crm: kept #…" text back | |
+
+## 3. When to run what
+
 
 | Situation | Automated | Manual |
 |---|---|---|
