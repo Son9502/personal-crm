@@ -273,6 +273,8 @@ def list_reminders(conn, today: date, *, contact_id: int | None = None,
         manage.get_contact(conn, contact_id)
         where.append("r.contact_id = ?")
         args.append(contact_id)
+    else:
+        where.append("c.archived_at IS NULL")      # archived people's reminders wait on their page
     if not include_done:
         where.append("r.done_at IS NULL")
     if due_only:

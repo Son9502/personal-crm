@@ -320,7 +320,7 @@ def test_api(env):
 
     assert client.patch("/tags/close friends", json={"every_days": None}, headers=H).json()["every_days"] is None
     assert client.patch("/tags/close friends", json={"every_days": 14, "name": "besties"},
-                        headers=H).json() == {"name": "besties", "every_days": 14}
+                        headers=H).json() == {"name": "besties", "every_days": 14, "protected": False}
     assert next(t for t in client.get("/tags", headers=H).json() if t["name"] == "besties")["every_days"] == 14
     report = client.get("/report", params={"months": 3, **q}, headers=H).json()
     assert next(p for p in report["people"] if p["id"] == sam)["latest_note"]["body"] == "Moving to Denver"

@@ -36,6 +36,7 @@ _VERBS = {
     "snooze": "snooze",
     "called": "called", "call": "called", "saw": "saw",
     "sent": "sent",     # sent on WhatsApp (one-tap send)
+    "archive": "archive", "keep": "keep",    # the monthly tidy-up
 }
 _ID = re.compile(r"^[#r]?(\d+)$", re.IGNORECASE)
 
@@ -176,6 +177,20 @@ def _run(conn, verb: str, args: list[str], digests: list[dict], today: date) -> 
                 out.append(f"marked #{i} {name} sent on WhatsApp")
             except UserError as exc:
                 out.append(str(exc))
+        return out
+    if verb in ("archive", "keep"):
+        from . import tidy
+        suggested = {r["contact_id"]: r["name"] for r in tidy.suggestions(conn)["archive"]}
+        out = []
+        for i in ids:
+            if i not in suggested:
+                out.append(f"#{i} isn't in this month's tidy-up: do it in the app")
+            elif verb == "archive":
+                tidy.archive(conn, i)
+                out.append(f"archived #{i} {suggested[i]}")
+            else:
+                tidy.keep(conn, i, today)
+                out.append(f"kept #{i} {suggested[i]}")
         return out
     if verb in ("called", "saw"):
         out = []

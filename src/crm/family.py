@@ -185,9 +185,11 @@ def list_for(conn, contact_id: int, today: date) -> list[dict]:
 
 def birthdays_between(conn, start: date, end: date) -> list[dict]:
     """Birthdays of relatives who aren't contacts, from start to end: for the calendar."""
-    names = {r[0]: r[1] for r in conn.execute("SELECT id, name FROM contacts")}
+    names = {r[0]: r[1] for r in conn.execute("SELECT id, name FROM contacts WHERE archived_at IS NULL")}
     out = []
     for r in conn.execute("SELECT * FROM relations WHERE other_id IS NULL AND month IS NOT NULL"):
+        if r["contact_id"] not in names:      # archived
+            continue
         for year in range(start.year, end.year + 1):
             when = occasions.safe_date(year, r["month"], r["day"])
             if start <= when <= end and not (r["year"] and year < r["year"]):

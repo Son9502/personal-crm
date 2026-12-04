@@ -14,6 +14,9 @@ export interface Prefs {
   page_size: string
   /** Importing contacts: start with everyone ticked ('all') or no one ('none'). */
   import_ticked: string
+  tidy_archive_months: string
+  tidy_protected_months: string
+  tidy_add_min: string
   daily_run_time: string
 }
 
@@ -26,7 +29,8 @@ export interface PrefsInfo {
 
 export const DEFAULT_PREFS: Prefs = {
   font: 'system', text_size: 'medium', theme: 'system', accent: 'green',
-  date_format: 'mdy_text', time_format: '12h', week_start: 'sunday', send_spread: '0', page_size: '25', import_ticked: 'all', daily_run_time: '09:05',
+  date_format: 'mdy_text', time_format: '12h', week_start: 'sunday', send_spread: '0', page_size: '25', import_ticked: 'all',
+  tidy_archive_months: '12', tidy_protected_months: '36', tidy_add_min: '10', daily_run_time: '09:05',
 }
 
 const CACHE = 'prefs'

@@ -452,3 +452,8 @@ ol.steps { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colum
 .cleanup-row input { margin-top: 0.25rem; }
 .pick-row { display: flex; align-items: center; gap: 0.6rem; }
 .pick-row > a { flex: 1; }
+.plain-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
+.suggestion { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; flex-wrap: wrap;
+  padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.suggestion:first-child { border-top: none; padding-top: 0; }
+.suggestion .badge { margin-left: 0.4rem; }

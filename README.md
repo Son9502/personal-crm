@@ -24,7 +24,7 @@ local UI/API ────┼──> core service ──> encrypted DB (SQLCipher
   WhatsApp with the message filled in.
 - **Keeps you in touch:** who you haven't talked to in a while, notes, follow-up
   reminders, family and gift ideas, and how often you talk (Messages, WhatsApp and call
-  counts; never message text).
+  counts; never message text). Once a month it suggests who to archive and who to add.
 - **A web app** on the Mac, and on your phone over Tailscale; a menu bar icon; a CLI.
 
 ## Privacy at a glance
@@ -84,7 +84,7 @@ ops/install-daily.sh            # run every morning (see the Guide: The daily ru
 | [Commands](docs/COMMANDS.md) | Every command with examples, and the CSV import format |
 | [Guide](docs/GUIDE.md) | The daily run and replying to its digest, the web app, your phone, the menu bar icon, the local API, backups and key loss |
 | [Security](docs/SECURITY.md) | What it reads and stores, and how it's locked down |
-| [Roadmap](docs/ROADMAP.md) | What's done (v1–v3), what's next (v4), and what isn't planned |
+| [Roadmap](docs/ROADMAP.md) | What's done (v1–v4), what's next (v5: more conversations counted, no-Mac mode, Android), and what isn't planned |
 | [Test plan](docs/TEST_PLAN.md) · [Automated tests](docs/AUTOMATED_TESTS.md) | The manual checks on a real Mac, and what the test suite covers |
 
 ## Development

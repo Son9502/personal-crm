@@ -46,6 +46,7 @@ it from your phone, one command per line:
 | `snooze 4` / `snooze 4 2w` | no reach-out reminder for #4 for a week / two weeks |
 | `called 4` / `saw 4` | log a call / a catch-up in person |
 | `sent 7` | you sent message #7 on WhatsApp (one-tap send) |
+| `archive 4` / `keep 4` | the monthly tidy-up: archive #4, or keep them (only people it suggested) |
 
 Within 15 minutes you get a `crm: ...` text saying what was done (`crm replies` applies
 them right away; `crm replies --list` shows what replies did). A draft is only approved
@@ -205,6 +206,28 @@ How it runs: `crm menubar`, as a launchd login item (`com.personal-crm.menubar`)
 project's own Python. It never reads Messages, so it isn't given Full Disk Access, and it
 never sends anything. Errors, including why the web app didn't start, go to
 `~/.personal-crm/menubar.log` (owner-only).
+
+## Tidying up (monthly)
+
+The first daily run of each month makes a short list (also **Suggestions**, from the
+Contacts page, the menu bar icon or the digest's "Tidy up" section; `crm tidy`):
+
+- **Archive?** People with no message either way, call or logged catch-up for longer than
+  your cutoff (Settings → Tidy-up, default 1 year). People with a birthday or anniversary,
+  or a **protected** tag (a checkbox on the tag's page, or `crm tag edit family
+  --protected`), have a longer one (default 3 years, or never). Nobody with an open
+  follow-up reminder or a message waiting is suggested.
+- **Add?** Numbers and emails you've been messaging that aren't contacts: one-to-one, both
+  ways, no short codes, at least 10 messages in 3 months (Settings) or clearly more than
+  before. Hints: messages on a holiday, or around the same date two years running (maybe a
+  birthday). From Messages counts and dates only (it needs Full Disk Access, like the
+  daily run). **Look up names in the Contacts app** fills in names, only when you click it.
+
+**Archive** keeps everything (messages, notes, family, gifts) but stops drafts and reach-out
+reminders and takes them out of lists, the calendar, reports and digests; their unsent
+messages are skipped. **Unarchive** (on their page, or Suggestions → Archived) brings them
+back. **Keep** starts their clock again from today. **Not this one** never asks about that
+number again. Nothing is ever deleted by a suggestion.
 
 ## Cleaning up and starting over
 

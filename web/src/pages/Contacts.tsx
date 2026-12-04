@@ -64,6 +64,7 @@ export default function Contacts() {
       <div className="page-head">
         <h1>Contacts</h1>
         <div className="actions">
+          <Link className="button-link" to="/suggestions">Suggestions</Link>
           <Link className="button-link" to="/contacts/duplicates">Find duplicates</Link>
           <Link className="button-link" to="/contacts/import">Import from Contacts</Link>
           <button className="primary" onClick={() => setAdding((v) => !v)}>

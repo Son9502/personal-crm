@@ -54,6 +54,7 @@ from . import (
     service,
     sessions,
     tags,
+    tidy,
     vcard,
     zones,
 )
@@ -225,6 +226,7 @@ class TagRename(BaseModel):
     (every_days; null turns it off)."""
     name: str | None = None
     every_days: int | None = None
+    protected: bool | None = None      # tidy-up: the longer cutoff before suggesting to archive
 
 
 class NoteIn(BaseModel):
@@ -319,6 +321,11 @@ class IdsIn(BaseModel):
     ids: list[int]
 
 
+class HandleIn(BaseModel):
+    handle: str
+    name: str | None = None
+
+
 class Confirm(BaseModel):
     """Type DELETE (the web app asks you to)."""
     confirm: str
@@ -364,7 +371,7 @@ def _occasion_dict(row, by_holiday: dict, today: date) -> dict:
 
 
 def _contact_detail(conn, contact_id: int, today: date) -> dict:
-    row = next((r for r in manage.list_contacts(conn) if r["id"] == contact_id), None)
+    row = next((r for r in manage.list_contacts(conn, archived=True) if r["id"] == contact_id), None)
     if row is None:
         manage.get_contact(conn, contact_id)  # raises "No contact #id"
     stats = conn.execute("SELECT last_sent_at, last_received_at FROM all_stats "
@@ -631,6 +638,51 @@ def create_app(settings: Settings, token: str) -> FastAPI:
         outcome = service.send_now(conn, settings, outbox_id, date.today())
         row = service.get_message(conn, outbox_id)
         return {"outcome": outcome, "status": row["status"], "error": row["error"]}
+
+    # ----- monthly tidy-up -----
+
+    @app.get("/tidy", dependencies=guarded)
+    def tidy_list(conn=Depends(get_conn)):
+        """This month's suggestions (archive / add), still unanswered, and who's archived."""
+        return {**tidy.suggestions(conn), "archived": tidy.archived(conn)}
+
+    @app.post("/tidy/refresh", dependencies=guarded)
+    def tidy_refresh(conn=Depends(get_conn)):
+        """Make this month's suggestions now (adding needs Full Disk Access to read Messages)."""
+        made = tidy.refresh(conn, settings, date.today())
+        tidy.mark_ran(conn, date.today())
+        return {**tidy.suggestions(conn), "archived": tidy.archived(conn), "problem": made["problem"]}
+
+    @app.post("/tidy/names", dependencies=guarded)
+    def tidy_names(conn=Depends(get_conn)):
+        """Look up names for the "add" suggestions in the Contacts app (only when asked)."""
+        return tidy.names_from_contacts([r["handle"] for r in tidy.suggestions(conn)["add"]])
+
+    @app.post("/contacts/{contact_id}/archive", dependencies=guarded)
+    def contact_archive(contact_id: int, conn=Depends(get_conn)):
+        return {"skipped": tidy.archive(conn, contact_id)}
+
+    @app.post("/contacts/{contact_id}/unarchive", dependencies=guarded)
+    def contact_unarchive(contact_id: int, conn=Depends(get_conn)):
+        tidy.unarchive(conn, contact_id)
+        return {"ok": True}
+
+    @app.post("/tidy/keep/{contact_id}", dependencies=guarded)
+    def tidy_keep(contact_id: int, conn=Depends(get_conn)):
+        tidy.keep(conn, contact_id, date.today())
+        return {"ok": True}
+
+    @app.post("/tidy/not", dependencies=guarded)
+    def tidy_not(payload: HandleIn, conn=Depends(get_conn)):
+        tidy.not_this_one(conn, payload.handle, date.today())
+        return {"ok": True}
+
+    @app.post("/tidy/add", dependencies=guarded, status_code=201)
+    def tidy_add(payload: HandleIn, conn=Depends(get_conn)):
+        if not (payload.name or "").strip():
+            raise UserError("Give them a name")
+        new_id = tidy.add(conn, settings, payload.handle, payload.name.strip())
+        return _contact_detail(conn, new_id, date.today())
 
     @app.post("/holidays/delete", dependencies=guarded)
     def holidays_delete(payload: IdsIn, conn=Depends(get_conn)):
@@ -1236,10 +1288,12 @@ def create_app(settings: Settings, token: str) -> FastAPI:
             raise UserError("Nothing to change")
         if "every_days" in fields:
             reminders.set_tag_every(conn, tag, reminders.parse_every(payload.every_days))
+        if payload.protected is not None:
+            tags.set_protected(conn, tag, payload.protected)
         if payload.name is not None:
             tags.rename(conn, tag, payload.name)
         row = tags.get(conn, payload.name or tag)
-        return {"name": row["name"], "every_days": row["every_days"]}
+        return {"name": row["name"], "every_days": row["every_days"], "protected": bool(row["protected"])}
 
     @app.delete("/tags/{tag}", dependencies=guarded)
     def tag_delete(tag: str, conn=Depends(get_conn)):

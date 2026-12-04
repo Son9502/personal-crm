@@ -33,6 +33,13 @@ CHOICES: dict[str, tuple[str, list[tuple[str, str]]]] = {
                           ("60", "1 hour"), ("120", "2 hours")]),
     "page_size": ("25", [("10", "10"), ("25", "25"), ("50", "50"), ("100", "100"), ("0", "All")]),
     "import_ticked": ("all", [("all", "Everyone ticked"), ("none", "No one ticked")]),
+    # Monthly tidy-up (tidy.py): months without contact before suggesting to archive someone;
+    # the longer one for people with a birthday/anniversary or a protected tag; and the
+    # messages in 3 months before suggesting to add someone. "0" = off / never.
+    "tidy_archive_months": ("12", [("0", "Off"), ("6", "6 months"), ("12", "1 year"), ("18", "18 months"),
+                                   ("24", "2 years")]),
+    "tidy_protected_months": ("36", [("0", "Never"), ("24", "2 years"), ("36", "3 years"), ("60", "5 years")]),
+    "tidy_add_min": ("10", [("0", "Off"), ("5", "5 messages"), ("10", "10 messages"), ("20", "20 messages")]),
 }
 TIME_KEY, TIME_DEFAULT = "daily_run_time", "09:05"
 KEYS = (*CHOICES, TIME_KEY)

@@ -86,6 +86,12 @@ crm whatsapp                 # what to send today, each with a link that opens W
 crm whatsapp sent 12         # you sent it; crm whatsapp undo 12 if not
 crm send-test                # really texts you (CRM_MY_HANDLE) to check Messages works
 
+# the monthly tidy-up (see the Guide: Tidying up)
+crm tidy                     # this month's suggestions: archive? / add?
+crm tidy archive 4           # or keep 4; crm tidy unarchive 4; crm tidy archived
+crm tidy add +12065550101 "Sam Lee"   # or: crm tidy not +12065550101
+crm tag edit family --protected       # the longer cutoff before suggesting to archive them
+
 # cleaning up (see the Guide: Cleaning up and starting over)
 crm cleanup                  # what can be deleted in bulk, with counts
 crm cleanup skipped done_reminders   # delete those kinds (asks first)

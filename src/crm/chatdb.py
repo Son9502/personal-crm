@@ -304,6 +304,37 @@ def sync_activity(conn, settings: Settings, today: date | None = None,
     return active
 
 
+def unknown_activity(conn, settings: Settings, today: date | None = None,
+                     months: int = 25) -> dict[str, dict[str, tuple[int, int]]]:
+    """Messages per day with numbers and emails that aren't any contact's (one-to-one chats
+    only; never text): {normalized handle: {YYYY-MM-DD: (sent, received)}}. For the monthly
+    "add them?" suggestions; nothing is stored but the suggestions themselves."""
+    today = today or date.today()
+    start = _month_start(today, months - 1)
+    src = _open(settings)
+    try:
+        newest = src.execute("SELECT MAX(date) FROM message").fetchone()[0] or 0
+        since = _to_apple(datetime(start.year, start.month, 1, tzinfo=UTC) - timedelta(days=1), newest > 1e12)
+        rows = src.execute(_ACTIVITY_SQL, (since,)).fetchall()
+    finally:
+        src.close()
+    from .manage import all_handles
+    known = {normalize_handle(h) for hs in all_handles(conn).values() for h in hs}
+    if settings.my_handle:
+        known.add(normalize_handle(settings.my_handle))
+    out: dict[str, dict[str, list[int]]] = {}
+    for identifier, guid, day, sent, received in rows:
+        if not day or day < start.isoformat() or is_group_chat(identifier, guid):
+            continue
+        key = normalize_handle(identifier)
+        if not key or key in known:
+            continue
+        counts = out.setdefault(key, {}).setdefault(day, [0, 0])
+        counts[0] += sent or 0
+        counts[1] += received or 0
+    return {k: {d: (s, r) for d, (s, r) in days.items()} for k, days in out.items()}
+
+
 # ---------- conversation patterns ----------
 
 # Optional message columns (newer macOS); missing ones read as 0 / NULL.

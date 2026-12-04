@@ -25,10 +25,11 @@ def _is_integrity_error(exc: Exception) -> bool:
 
 # ---------- contacts ----------
 
-def list_contacts(conn):
+def list_contacts(conn, *, archived: bool = False):
+    """Everyone, by name. Archived people (tidy.py) are left out unless archived=True."""
     return conn.execute(
         """SELECT c.id, c.name, c.nickname, c.kind, c.handle, c.notes, c.service, c.timezone,
-                  c.wants_personal, c.first_name, c.last_name, c.send_via,
+                  c.wants_personal, c.first_name, c.last_name, c.send_via, c.archived_at,
                   s.service AS detected_service, COUNT(o.id) AS occasions,
                   MAX(COALESCE(a.last_sent_at, ''), COALESCE(a.last_received_at, ''),
                       COALESCE(k.last_call_at, '')) AS last_contact
@@ -37,7 +38,7 @@ def list_contacts(conn):
            LEFT JOIN contact_stats s ON s.contact_id = c.id
            LEFT JOIN all_stats a ON a.contact_id = c.id  -- Messages or WhatsApp, the latest
            LEFT JOIN call_stats k ON k.contact_id = c.id  -- or a call that connected
-           GROUP BY c.id ORDER BY c.name"""
+           """ + ("" if archived else "WHERE c.archived_at IS NULL ") + "GROUP BY c.id ORDER BY c.name"
     ).fetchall()
 
 
