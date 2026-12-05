@@ -31,11 +31,11 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | Check | Where | What fails it |
 |---|---|---|
 | **ruff** | Python 3.11 and 3.12 | Unused imports and variables, likely bugs (bugbear), import order, lines over 120 characters, old syntax. Config in `pyproject.toml` |
-| **pytest** | Python 3.11 and 3.12 | Any of the 949 tests below |
+| **pytest** | Python 3.11 and 3.12 | Any of the 950 tests below |
 | **oxlint** | Node 22 | Any warning in `web/src` (React rules, hooks, purity) |
 | **TypeScript + Vite build** | Node 22 | Type errors in the web app, or a build that doesn't finish |
 
-## What the tests cover (949 tests)
+## What the tests cover (950 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -82,7 +82,7 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | Demo mode | `test_demo.py` | 5 | **Its own folder, database and token** (not your Keychain token; owner-only), always dry run, your handle, WhatsApp and calls off, your real folder untouched; reset starts over with a new token. **Made-up people only** (fake numbers), messages in every state, activity, tidy suggestions; seeded once. **Never reaches anything real:** a real send, the Contacts app and Tailscale are refused. `crm --demo` uses the demo's data. The demo's own port, and the Demo badge. |
 | A holiday's own send time | `test_holiday_times.py` | 20 | Parsing times (00:00, midnight, 12am, 8:30 PM, noon; bad ones refused, a bare "8" too). **New Year's at midnight:** the daily run before doesn't send it early, the 5-minute check just after midnight does, despite the 9 PM cutoff; **at their midnight in their time zone**; **missed by more than 3 hours it waits for the daily run**; no send time is unchanged. The wake command (5 minutes before, never run by the app); API (send time, the draft's holiday time, no internal fields) and CLI. |
 | Turning reach-out reminders off | `test_reach_out_switches.py` | 5 | On by default. **A tag turned off:** its people aren't nudged, even if they have another tag that's on, **unless they have their own interval**; turning it back on brings them back. **Off for everyone:** no reach-out reminders (due, everyone, the menu bar count), while your own follow-up reminders still show in the digest. One person set to never. API and CLI (`--reach-out` / `--no-reach-out`, `crm settings set reach_out off`). |
-| The texted digest and list replies | `test_textdigest.py` | 17 | **Dates in each of the five date formats** (the year only when it isn't this year). **The digest's layout:** header, a blank line between sections and between drafts, the message on its own line, warnings at the end, and **the reply commands once**, only the ones that fit; nothing to say is empty. **The app never reads its own texts as commands** (the digest and list replies). List words: `drafts`, `Drafts?`, `help`, `reminders`, `due`, and a list word followed by more isn't a list. **`drafts` lists them and `y #` then approves one**; reminders, due and help, and what they say when empty. |
+| The texted digest and list replies | `test_textdigest.py` | 18 | **Dates in each of the five date formats** (the year only when it isn't this year). **The digest's layout:** header, a blank line between sections and between drafts, the message on its own line, warnings at the end, and **the reply commands once**, only the ones that fit; nothing to say is empty. **The app never reads its own texts as commands** (the digest and list replies). List words: `drafts`, `Drafts?`, `help`, `reminders`, `due`, and a list word followed by more isn't a list. **`drafts` lists them and `y #` then approves one**; reminders, due and help, and what they say when empty; **`due` and `reminders` list everyone** while the digest keeps to a few. |
 | Report averages and graph data | `test_report_averages.py` | 3 | **Month-by-month sent, received and calls** for the graph; **averages over the people you were in touch with** (sent, received and calls a month per person; quiet people left out); a tag narrows both; no activity means no averages. |
 | Where messages go | `test_send_to.py` | 5 | **Switching to their email** (any case) makes it the main handle, keeps the old number, and messages go there; switching back. **SMS goes back to detected for an email.** Only their own handles; group chats refused; already the main one is no change. **A WhatsApp contact can't switch to an email.** API and CLI. |
 
