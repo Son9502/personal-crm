@@ -5,6 +5,9 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 
 ## v5 (in progress)
 
+- **Report:** sort by any column (click its header; again to reverse), averages (how often
+  you start, messages and calls a month per person), and a Graph view of messages and calls
+  month by month.
 - **A readable texted digest:** a header, spaced-out sections, the message on its own line,
   dates in your date format, and the reply commands once at the bottom. Text `drafts`,
   `reminders`, `due` or `help` to get a list back.

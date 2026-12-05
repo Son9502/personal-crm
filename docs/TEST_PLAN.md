@@ -67,6 +67,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M39 | More replies, a holiday's own send time | Texts to you (and one New Year's message, optional) |
 | M40 | Turning reach-out reminders off | No |
 | M41 | The texted digest and list replies | Texts to you |
+| M42 | Report: sorting, averages, graph | No |
 
 ### M1. Setup and encryption
 
@@ -955,6 +956,19 @@ About 5 minutes, plus tomorrow's digest. Merge, then `make restart`.
 | 41.3 | In the digest's chat, text `drafts` | Within 15 minutes (or `crm replies`): "crm: ✏️ Drafts waiting (…)" listing them | |
 | 41.4 | Reply `y <one of them>` | "approved #…" | |
 | 41.5 | Text `reminders`, then `due`, then `help` | Each texts back its list (or "no open reminders" / "nobody's due a message") | |
+
+### M42. Report: sorting, averages, graph
+
+About 5 minutes. Merge, then `make restart`.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 42.1 | Report | A second row of tiles: how often you start, messages sent and received a month per person (and calls, if you have any), "over the N people you were in touch with" | |
+| 42.2 | Click **Sent** | Most messages first, ▼ on the header; click again: fewest first, ▲ | |
+| 42.3 | Click **Last in touch**, **You start**, **Name** | Each sorts by that column; people with no value (never, –) stay at the bottom | |
+| 42.4 | **See it as → Graph** | Messages each month (blue sent, orange received), a legend, and the latest month's numbers; hovering a month shows its numbers. A Calls chart below if you have calls | |
+| 42.5 | Pick a tag, then a longer period | The graph and averages follow | |
+| 42.6 | Settings → Theme → Dark | The graph is readable in dark mode | |
 
 ## 3. When to run what
 

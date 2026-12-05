@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, get } from '../api.ts'
 import Sparkline from '../components/Sparkline.tsx'
+import { CallsChart, MessagesChart } from '../components/MonthlyChart.tsx'
 import { monthLabel } from '../dates.ts'
 import { enc } from '../format.ts'
 import type { Report as ReportData, ReportPerson, Tag, TagReport } from '../types.ts'
@@ -10,7 +11,30 @@ import { usePaged } from '../usePaged.ts'
 import { fmtDateTime, fmtUtcDay } from '../prefs.ts'
 
 type View = 'people' | 'tags'
-type Sort = 'silence' | 'most' | 'least' | 'name'
+type Col = 'name' | 'tags' | 'sent' | 'received' | 'whatsapp' | 'calls' | 'months' | 'trend' | 'usually'
+  | 'you_start' | 'last'
+
+/** What each column sorts by. Missing values (never, –) always go last. */
+const SORT_VALUE: Record<Col, (p: ReportPerson) => number | string | null> = {
+  name: (p) => p.name.toLowerCase(),
+  tags: (p) => (p.tags[0] ?? '').toLowerCase() || null,
+  sent: (p) => p.sent, received: (p) => p.received, whatsapp: (p) => p.whatsapp, calls: (p) => p.calls,
+  months: (p) => p.active_months,
+  trend: (p) => p.trend.at(-1) ?? 0,
+  usually: (p) => p.usual_gap,
+  you_start: (p) => p.you_start,
+  last: (p) => (p.days_since === null ? Number.POSITIVE_INFINITY : p.days_since),
+}
+/** The direction a column sorts in first: biggest numbers first, names A-Z, longest silence first. */
+const FIRST_DIR: Record<Col, 1 | -1> = {
+  name: 1, tags: 1, sent: -1, received: -1, whatsapp: -1, calls: -1, months: -1, trend: -1, usually: 1,
+  you_start: -1, last: -1,
+}
+const COL_TEXT: Record<Col, string> = {
+  name: 'name', tags: 'tag', sent: 'messages sent', received: 'messages received', whatsapp: 'WhatsApp',
+  calls: 'calls', months: 'active months', trend: 'this month', usually: 'usual gap', you_start: 'who starts',
+  last: 'last in touch',
+}
 
 function every(gap: number | null): string {
   if (!gap) return '–'
@@ -27,7 +51,9 @@ export default function Report() {
   const [months, setMonths] = useState(6)
   const [tag, setTag] = useState('')
   const [view, setView] = useState<View>('people')
-  const [sort, setSort] = useState<Sort>('silence')
+  const [col, setCol] = useState<Col>('last')
+  const [dir, setDir] = useState<1 | -1>(-1)
+  const [shape, setShape] = useState<'table' | 'graph'>('table')
   const [quietOnly, setQuietOnly] = useState(false)
   const [slippingOnly, setSlippingOnly] = useState(false)
   const [data, setData] = useState<ReportData | null>(null)
@@ -38,30 +64,52 @@ export default function Report() {
   useEffect(() => { get<Tag[]>('/tags').then(setTags).catch(() => {}) }, [])
 
   useEffect(() => {
-    const qs = new URLSearchParams({ months: String(months), sort })
+    const qs = new URLSearchParams({ months: String(months) })
     if (tag && view === 'people') qs.set('tag', tag)  // the tag filter is for the people view
     Promise.all([get<ReportData>(`/report?${qs}`), get<TagReport>(`/report/tags?months=${months}`)])
       .then(([r, t]) => { setData(r); setTagData(t); setError(null) })
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load the report'))
-  }, [months, tag, view, sort])
+  }, [months, tag, view])
 
-  // The server sorts; this only hides people you were in touch with when asked.
-  const people = useMemo(
-    () => (data?.people ?? []).filter((p: ReportPerson) =>
-      (!quietOnly || !p.total) && (!slippingOnly || p.slipping)),
-    [data, quietOnly, slippingOnly])
+  // Filtered, then sorted by the column you clicked (click again to reverse).
+  const people = useMemo(() => {
+    const value = SORT_VALUE[col]
+    const rows = (data?.people ?? []).filter((p: ReportPerson) =>
+      (!quietOnly || !p.total) && (!slippingOnly || p.slipping))
+    return [...rows].sort((a, b) => {
+      const va = value(a), vb = value(b)
+      if (va === null || vb === null) return va === vb ? a.name.localeCompare(b.name) : va === null ? 1 : -1
+      const c = va < vb ? -1 : va > vb ? 1 : 0
+      return c * dir || a.name.localeCompare(b.name)
+    })
+  }, [data, quietOnly, slippingOnly, col, dir])
 
-  const pagedPeople = usePaged(people, 'report-people', `${months}|${tag}|${sort}|${quietOnly}|${slippingOnly}`)
+  function sortBy(c: Col) {
+    if (c === col) setDir((d) => (d === 1 ? -1 : 1))
+    else { setCol(c); setDir(FIRST_DIR[c]) }
+  }
+
+  /** A column header you can click to sort by. */
+  function th(c: Col, children: string, num = false, title?: string) {
+    const on = c === col
+    return (
+      <th key={c} className={num ? 'num' : undefined} title={title}
+        aria-sort={on ? (dir === 1 ? 'ascending' : 'descending') : 'none'}>
+        <button type="button" className={on ? 'th-sort on' : 'th-sort'} onClick={() => sortBy(c)}>
+          {children}<span aria-hidden="true">{on ? (dir === 1 ? ' ▲' : ' ▼') : ''}</span>
+        </button>
+      </th>
+    )
+  }
+
+  const pagedPeople = usePaged(people, 'report-people', `${months}|${tag}|${col}|${dir}|${quietOnly}|${slippingOnly}`)
   /** The WhatsApp column only shows when some of the messages were on WhatsApp. */
   const hasWhatsApp = (data?.totals.whatsapp ?? 0) > 0
   /** The Calls column only shows when there are calls (this Mac's call history). */
   const hasCalls = (data?.totals.calls ?? 0) > 0
   const pagedTags = usePaged(tagData?.tags ?? [], 'report-tags', months)
 
-  const sortText: Record<Sort, string> = {
-    silence: 'Longest silence first', most: 'Most messages first',
-    least: 'Fewest messages first', name: 'By name',
-  }
+  const sortText = `Sorted by ${COL_TEXT[col]}${dir === FIRST_DIR[col] ? '' : ' (reversed)'}: click a column to sort`
 
   const range = data ? `${monthLabel(data.months[0], true)} to ${monthLabel(data.months.at(-1)!, true)}` : ''
 
@@ -101,13 +149,13 @@ export default function Report() {
               </select>
             </div>
             <div className="field">
-              <label htmlFor="rep-sort">Sort</label>
-              <select id="rep-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-                <option value="silence">Longest silence</option>
-                <option value="most">Most messages</option>
-                <option value="least">Fewest messages</option>
-                <option value="name">Name</option>
-              </select>
+              <span className="label">See it as</span>
+              <div className="seg" role="group" aria-label="See it as">
+                <button type="button" className={shape === 'table' ? 'on' : ''} aria-pressed={shape === 'table'}
+                  onClick={() => setShape('table')}>Table</button>
+                <button type="button" className={shape === 'graph' ? 'on' : ''} aria-pressed={shape === 'graph'}
+                  onClick={() => setShape('graph')}>Graph</button>
+              </div>
             </div>
             <label className="check"><input type="checkbox" checked={quietOnly}
               onChange={(e) => setQuietOnly(e.target.checked)} />Only people I wasn't in touch with</label>
@@ -139,20 +187,50 @@ export default function Report() {
             <div className="muted small">not in touch at all</div></div>
         </div>
       )}
+      {data && data.averages.sent_per_month !== null && (
+        <div className="tiles section-gap">
+          <div className="card tile"><div className="tile-value">{data.averages.you_start ?? '–'}{data.averages.you_start !== null && '%'}</div>
+            <div className="muted small">of conversations you start, on average</div></div>
+          <div className="card tile"><div className="tile-value">{data.averages.sent_per_month}</div>
+            <div className="muted small">messages sent a month, per person</div></div>
+          <div className="card tile"><div className="tile-value">{data.averages.received_per_month}</div>
+            <div className="muted small">messages received a month, per person</div></div>
+          {hasCalls && (
+            <div className="card tile"><div className="tile-value">{data.averages.calls_per_month}</div>
+              <div className="muted small">calls a month, per person</div></div>
+          )}
+        </div>
+      )}
+      {data && data.averages.sent_per_month !== null && (
+        <p className="muted small">Averages are over the {data.totals.in_touch} people you were in touch with in
+          this period{data.tag ? ` (${data.tag})` : ''}.</p>
+      )}
 
-      {view === 'people' && data && (
+      {view === 'people' && data && shape === 'graph' && (
+        <section className="card stack">
+          <p className="muted small">{range}{data.tag ? `, ${data.tag}` : ', everyone'}. Hover a month for its numbers;
+            the table has every person.</p>
+          <MessagesChart data={data.monthly} />
+          {hasCalls && <CallsChart data={data.monthly} />}
+        </section>
+      )}
+
+      {view === 'people' && data && shape === 'table' && (
         <section className="card">
-          <p className="muted small">{range}. {sortText[sort]}. Trend: one column per month, the latest highlighted.
+          <p className="muted small">{range}. {sortText}. Trend: one column per month, the latest highlighted.
             {hasWhatsApp && ' Counts are Messages and WhatsApp together; the WhatsApp column says how many were WhatsApp.'}
             {hasCalls && ' Calls: phone and FaceTime calls that connected, either way; they count as being in touch.'}</p>
           <Pager paged={pagedPeople} noun="people" />
           <div className="table-scroll">
             <table className="data-table">
               <thead>
-                <tr><th>Name</th><th>Tags</th><th className="num">Sent</th><th className="num">Received</th>
-                  {hasWhatsApp && <th className="num" title="How many of the messages were on WhatsApp (the rest: Messages)">WhatsApp</th>}
-                  {hasCalls && <th className="num" title="Phone and FaceTime calls that connected, either way">Calls</th>}
-                  <th className="num">Months</th><th>Trend</th><th>Usually</th><th className="num" title="Share of conversations you started (last year)">You start</th><th>Last in touch</th></tr>
+                <tr>{th('name', 'Name')}{th('tags', 'Tags')}{th('sent', 'Sent', true)}{th('received', 'Received', true)}
+                  {hasWhatsApp && th('whatsapp', 'WhatsApp', true, 'How many of the messages were on WhatsApp (the rest: Messages)')}
+                  {hasCalls && th('calls', 'Calls', true, 'Phone and FaceTime calls that connected, either way')}
+                  {th('months', 'Months', true)}{th('trend', 'Trend', false, 'Sorts by this month\'s messages')}
+                  {th('usually', 'Usually')}
+                  {th('you_start', 'You start', true, 'Share of conversations you started (last year)')}
+                  {th('last', 'Last in touch')}</tr>
               </thead>
               <tbody>
                 {pagedPeople.rows.map((p) => (
