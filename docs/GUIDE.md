@@ -59,6 +59,34 @@ show`) gives a one-off command that wakes it 5 minutes before: `sudo pmset sched
 runs `sudo`, and waking doesn't unlock the Mac. A laptop with its lid closed may not wake.
 If the time is missed by more than 3 hours, the message goes at the next daily run instead.
 
+### What the texted digest looks like
+
+Spaced out for a phone, with dates in your date format (Settings), and the reply commands
+once at the bottom (only the ones that fit what's in it):
+
+```
+📬 Daily digest · Fri, Dec 4
+
+✏️ New drafts to review (2)
+
+#12 Maya Chen · Birthday · Sun, Dec 6
+“Happy birthday, Maya! Hope it's a great one 🎉”
+
+#13 Jordan Lee · Christmas · Fri, Dec 25
+“Merry Christmas, Jordan!”
+
+⏰ Reminders
+• Maya Chen: ask about the job (today) · reminder 3
+
+Reply in this chat:
+y # to approve · edit # <text> to change · skip # to skip
+done # when a reminder's done · snooze # to push it back a week · called #
+note Name: … · remind Name: 2w …
+For lists, text: drafts · reminders · due · help
+```
+
+`crm run-daily` in Terminal still prints the denser version.
+
 ### Replying to the digest
 
 When the digest is texted to you (`CRM_MY_HANDLE`), reply to
@@ -75,6 +103,7 @@ their text runs to the end of the line:
 | `skip 6` (or `n`) | skip draft #6 |
 | `edit 4 Happy birthday!!` | change draft #4's text. It goes back to draft and the confirmation shows the new text; `y 4` then approves exactly that |
 | `note Maya: started a new job` | a note for Maya: a name (or nickname) and a colon, or their number (`note 7 …`). Two Mayas: it asks for the number |
+| `drafts` / `reminders` / `due` / `help` | text you back a list: drafts waiting (then `y #` approves them), open reminders, who's due a message, or the commands |
 | `remind Maya: 2w ask about the job` | a follow-up reminder: `3d`, `2w`, `1m`, `tomorrow`, `fri`, `jan 15`, `12/20`, `2027-01-15` |
 | `done 3` | mark reminder 3 done |
 | `snooze 4` / `snooze 4 2w` | no reach-out reminder for #4 for a week / two weeks |

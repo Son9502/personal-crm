@@ -40,6 +40,7 @@ from . import (
     sender,
     service,
     tags,
+    textdigest,
     tidy,
     vcard,
     whatsapp,
@@ -2542,8 +2543,11 @@ def _run_daily(conn, settings, today) -> int:
                                        keep_up and "\n" + keep_up if new_ids else keep_up, *warnings]))
     if message.strip():
         print(message)
-        if texted and _text_me(settings, message):  # remind yourself by text
-            replies.record_digest(conn, settings.my_handle, new_ids)
+        if texted:   # the phone-friendly version (textdigest.py): spaced out, your date format
+            phone = textdigest.compose(conn, today, new_ids, reply_results=reply_results,
+                                       warnings=warnings, with_tidy=bool(tidy_text))
+            if phone and _text_me(settings, phone):
+                replies.record_digest(conn, settings.my_handle, new_ids)
     print(report.summary(settings.dry_run))
     return 1 if (report.failed or report.unknown) else 0
 

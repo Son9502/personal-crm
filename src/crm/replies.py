@@ -38,7 +38,9 @@ _VERBS = {
     "sent": "sent",     # sent on WhatsApp (one-tap send)
     "archive": "archive", "keep": "keep",    # the monthly tidy-up
     "edit": "edit", "note": "note", "remind": "remind",   # the rest of the line is text
+    "drafts": "drafts", "reminders": "reminders", "due": "due", "help": "help",   # lists, texted back
 }
+_LIST_VERBS = {"drafts", "reminders", "due", "help"}
 _TEXT_VERBS = {"edit", "note", "remind"}
 _WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 _MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
@@ -84,7 +86,7 @@ def parse(text: str) -> list[tuple[str, list[str]]] | None:
             lines.append(raw.strip())
         else:
             lines += [part.strip() for part in raw.split(";") if part.strip()]
-    if not lines or lines[0].split()[0].lower().rstrip(":,.") not in _VERBS:
+    if not lines or lines[0].split()[0].lower().rstrip(":,.?!") not in _VERBS:
         return None
     out = []
     for line in lines:
@@ -93,9 +95,12 @@ def parse(text: str) -> list[tuple[str, list[str]]] | None:
             out.append((_VERBS[head.lower().rstrip(":,.")], [rest.strip()]) if rest.strip() else ("?", [line]))
             continue
         words = line.replace(",", " ").split()
-        verb = _VERBS.get(words[0].lower().rstrip(":.")) if words else None
+        verb = _VERBS.get(words[0].lower().rstrip(":.?!")) if words else None
         args = words[1:]
-        if verb is None or not args:
+        if verb in _LIST_VERBS and len(words) == 1:
+            out.append((verb, []))
+            continue
+        if verb is None or not args or verb in _LIST_VERBS:
             out.append(("?", [line]))
         else:
             out.append((verb, args))
@@ -180,6 +185,12 @@ def _run(conn, verb: str, args: list[str], digests: list[dict], today: date,
     """Carry out one command; what happened, as short phrases."""
     if verb == "?":
         return [f"didn't understand “{args[0]}”"]
+    if verb in _LIST_VERBS:
+        from . import textdigest
+        text, shown = textdigest.list_reply(conn, verb, today)
+        if shown and my_handle:     # drafts listed here can be approved by "y #"
+            record_digest(conn, my_handle, shown)
+        return [text]
     if verb == "edit":
         m = re.match(r"^#?(\d+)[:,]?\s+(.+)$", args[0], re.S)
         if not m:
