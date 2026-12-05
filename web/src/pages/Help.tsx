@@ -43,7 +43,7 @@ export default function Help() {
       <div className="page-head">
         <div>
           <h1>Help</h1>
-          <p className="muted">How personal-crm works, and what to do when it doesn't. Right now: {mode}</p>
+          <p className="muted">How Carmen works, and what to do when it doesn't. Right now: {mode}</p>
         </div>
       </div>
 
@@ -145,7 +145,7 @@ export default function Help() {
           </tbody>
         </table>
         <p>It's checked every 15 minutes (or run <Cmd>crm replies</Cmd>), and you get a short
-          "crm: …" text back. A draft is only approved if a digest from the last week showed it to you
+          "Carmen: …" text back. A draft is only approved if a digest from the last week showed it to you
           and its text hasn't changed since; otherwise approve it here. <Cmd>crm replies --list</Cmd> shows
           what was done.</p>
       </section>

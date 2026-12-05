@@ -13,7 +13,7 @@ Only the chat with your own number (CRM_MY_HANDLE) is read, only messages sent a
 digest from the last DIGEST_DAYS days, and only messages that are commands; anything else
 is ignored. A draft can only be approved if a recent digest showed it to you and its
 text hasn't changed since. Each message is acted on once (by its Messages guid), and
-only the parsed command is stored, never the text. A short "crm: ..." confirmation goes
+only the parsed command is stored, never the text. A short "Carmen: ..." confirmation goes
 back to you.
 """
 
@@ -359,8 +359,8 @@ def check(conn, settings: Settings, *, today: date | None = None,
 
 
 def confirmation(results: list[str]) -> str:
-    """The text sent back to you. Starts with "crm:" so it's never read as a command."""
-    return "crm: " + "\n".join(results)
+    """The text sent back to you. Starts with "Carmen:" so it's never read as a command."""
+    return "Carmen: " + "\n".join(results)
 
 
 def recent(conn, limit: int = 20) -> list[dict]:

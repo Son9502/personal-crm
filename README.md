@@ -1,11 +1,12 @@
-# personal-crm
+# Carmen
 
 [![tests](https://github.com/Son9502/personal-crm/actions/workflows/tests.yml/badge.svg)](https://github.com/Son9502/personal-crm/actions/workflows/tests.yml)
 ![license: MIT](https://img.shields.io/badge/license-MIT-blue)
 ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey)
 
-A local-first personal CRM for macOS. It tracks birthdays, anniversaries and holidays,
-drafts messages a few days ahead, reminds you, and sends iMessages **only after you approve them**.
+**Carmen** (ca**RM**en: the CRM is in the name) is a local-first personal CRM for macOS. It
+tracks birthdays, anniversaries and holidays, drafts messages a few days ahead, reminds you,
+and sends iMessages **only after you approve them**.
 
 Everything stays on your Mac: an encrypted SQLite database, a key in the Keychain,
 and no server.
@@ -21,6 +22,9 @@ local UI/API ────┼──> core service ──> encrypted DB (SQLCipher
                  │         │  └──────> chat.db reader (read-only, metadata only)
                  │         └─────────> LLM drafts (optional, Ollama on localhost)
 ```
+
+<sub>Carmen is the app's name. The repo, the `crm` command, the `~/.personal-crm` folder and the
+Keychain item keep the name personal-crm.</sub>
 
 ## What it does
 

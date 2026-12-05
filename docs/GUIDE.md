@@ -55,7 +55,7 @@ that time on the day, in each person's time zone if they have one, even late at 
 
 Your Mac has to be awake then. If it might be asleep, the holiday's page (and `crm holiday
 show`) gives a one-off command that wakes it 5 minutes before: `sudo pmset schedule wake
-"12/31/2026 23:55:00"`. You run it yourself, once, with your password; personal-crm never
+"12/31/2026 23:55:00"`. You run it yourself, once, with your password; Carmen never
 runs `sudo`, and waking doesn't unlock the Mac. A laptop with its lid closed may not wake.
 If the time is missed by more than 3 hours, the message goes at the next daily run instead.
 
@@ -65,7 +65,7 @@ Spaced out for a phone, with dates in your date format (Settings), and the reply
 once at the bottom (only the ones that fit what's in it):
 
 ```
-📬 Daily digest · Fri, Dec 4
+📬 Carmen · Fri, Dec 4
 
 ✏️ New drafts to review (2)
 
@@ -111,7 +111,7 @@ their text runs to the end of the line:
 | `sent 7` | you sent message #7 on WhatsApp (one-tap send) |
 | `archive 4` / `keep 4` | the monthly tidy-up: archive #4, or keep them (only people it suggested) |
 
-Within 15 minutes you get a `crm: ...` text saying what was done (`crm replies` applies
+Within 15 minutes you get a `Carmen: ...` text saying what was done (`crm replies` applies
 them right away; `crm replies --list` shows what replies did). A draft is only approved
 if a digest in the last week showed it and its text hasn't changed since; edited drafts
 need the app. Messages that aren't commands are ignored.

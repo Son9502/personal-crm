@@ -5,6 +5,9 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 
 ## v5 (in progress)
 
+- **Renamed Carmen** (the app, web app, menu bar, digest and docs). The repo, the `crm`
+  command, the `~/.personal-crm` folder and the Keychain item keep their names.
+
 - **Choose where someone's messages go:** with several numbers or emails, pick one on their
   page (or `crm contact edit 4 --send-to …`), e.g. their Apple ID email for iMessage.
 - **Report:** sort by any column (click its header; again to reverse), averages (how often

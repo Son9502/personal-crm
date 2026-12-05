@@ -5,8 +5,8 @@ per line, the message itself on its own line, dates in your date format (Setting
 all the reply commands once, at the bottom. The Terminal's output (crm run-daily) keeps
 its own, denser form.
 
-Safety: everything texted starts with a word that isn't a reply command ("📬 Daily
-digest", "crm:"), so the app never reads its own messages as commands.
+Safety: everything texted starts with a word that isn't a reply command ("📬 Carmen",
+"Carmen:"), so the app never reads its own messages as commands.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from datetime import date
 
 from . import family, gifts, onetap, prefs, reminders, tidy
 
-HEADER = "📬 Daily digest"
+HEADER = "📬 Carmen"
 LIST_LIMIT = 10
 REACH_OUT_LIMIT = 6
 

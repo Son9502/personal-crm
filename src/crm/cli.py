@@ -95,7 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="crm",
         usage="crm [--today YYYY-MM-DD] <command> [options]",
-        description=_wrap("Local-first personal CRM: drafts birthday, anniversary and holiday "
+        description=_wrap("Carmen, a local-first personal CRM: drafts birthday, anniversary and holiday "
                           "messages ahead of time and sends them through Messages only after "
                           "you approve them."),
         formatter_class=_RAW,
@@ -932,7 +932,7 @@ def build_parser() -> argparse.ArgumentParser:
               ["crm send-test", "crm send-test --service sms", "crm send-test --to +12065550100"])
     stt.add_argument("--to", metavar="HANDLE", help="phone or email (default CRM_MY_HANDLE)")
     stt.add_argument("--service", choices=["imessage", "sms"], default="imessage")
-    stt.add_argument("--message", default="personal-crm test message ✅",
+    stt.add_argument("--message", default="Carmen test message ✅",
                      help="text to send")
 
     # ----- automation and API -----

@@ -101,6 +101,7 @@ def _status(conn, oid):
     ("Thanks, see you soon", None),
     ("New drafts to review:\n#4 Sam", None),
     ("crm: approved #4", None),
+    ("Carmen: approved #4", None),
     ("", None),
 ])
 def test_parse(text, parsed):
@@ -234,7 +235,7 @@ def test_cli_replies_confirms_by_text(env, capsys):
     texts = []
     mp.setattr(sender, "send", lambda kind, handle, body, **kw: texts.append((handle, body)))
     assert cli.main(["replies"]) == 0
-    assert texts == [(ME, f"crm: approved #{a} Sam (Birthday)")]
+    assert texts == [(ME, f"Carmen: approved #{a} Sam (Birthday)")]
     assert "=== replies " in capsys.readouterr().out
     assert cli.main(["replies"]) == 0 and len(texts) == 1                 # quiet when nothing new
     cli.main(["replies", "--list"])
@@ -259,7 +260,7 @@ def test_run_daily_records_the_digest_and_reports_replies(env, capsys):
     mp.setattr(sender, "send", lambda kind, handle, body, **kw: texts.append(body))
     cli.main(["--today", "2026-12-01", "run-daily"])
     [digest] = texts
-    assert digest.startswith("📬 Daily digest · Tue, Dec 1")
+    assert digest.startswith("📬 Carmen · Tue, Dec 1")
     assert "y # to approve · edit # <text> to change · skip # to skip" in digest
     [row] = conn.execute("SELECT drafts FROM digests").fetchall()
     [oid] = [int(k) for k in __import__("json").loads(row[0])]
