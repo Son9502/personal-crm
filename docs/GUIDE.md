@@ -188,8 +188,10 @@ in for 30 days, through restarts. So far it has:
   the holidays it gives, and write its holiday messages.
 - **Editing a written message** lists the unsent drafts that still use the old wording,
   with a **Redraft them** button (the terminal prints the matching `crm redraft` ids).
-- **Report:** everyone (or one tag) over the last 3 to 24 months, longest silence first
-  (or most / fewest messages, or name):
+- **Report:** everyone (or one tag) over the last 3 to 24 months, longest silence first;
+  click any column header to sort by it (again to reverse). Averages (how often you start,
+  messages and calls a month per person) sit above it, and **See it as → Graph** shows
+  messages and calls month by month:
   messages sent and received, months in touch, a monthly trend, each person's usual
   rhythm, last in touch with a **slipping** marker; summary figures; a per-tag view with
   the median gap and who's slipping. Each contact's page says their rhythm ("usually every

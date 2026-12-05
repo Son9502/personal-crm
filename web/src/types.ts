@@ -305,6 +305,11 @@ export interface Report {
   people: ReportPerson[]
   totals: { contacts: number; in_touch: number; quiet: number; slipping: number; sent: number;
     received: number; whatsapp: number; calls: number }
+  /** Month by month, for the graph. */
+  monthly: { month: string; sent: number; received: number; calls: number }[]
+  /** Averages over the people you were in touch with in the period. */
+  averages: { you_start: number | null; sent_per_month: number | null; received_per_month: number | null;
+    calls_per_month: number | null }
 }
 
 export interface TagReport {

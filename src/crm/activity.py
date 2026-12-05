@@ -145,6 +145,11 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
     call_counts = {r[0]: r[1] for r in conn.execute(
         "SELECT contact_id, SUM(outgoing + incoming) FROM call_days WHERE substr(day, 1, 7) BETWEEN ? AND ? "
         "GROUP BY contact_id", (months[0], months[-1]))}
+    calls_by_month: dict[int, dict[str, int]] = {}
+    for cid, month, n in conn.execute(
+            "SELECT contact_id, substr(day, 1, 7), SUM(outgoing + incoming) FROM call_days "
+            "WHERE substr(day, 1, 7) BETWEEN ? AND ? GROUP BY contact_id, substr(day, 1, 7)", (months[0], months[-1])):
+        calls_by_month.setdefault(cid, {})[month] = n
     by_contact = tags.tags_by_contact(conn)
     only = {r["id"] for r in tags.members(conn, tag)} if tag else None
     rows = []
@@ -177,7 +182,23 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
         if sort == "silence":
             rows.sort(key=lambda r: (-r["overdue_by"], r["name"].lower()))
     in_touch = [r for r in rows if r["total"] or r["calls"]]
+    ids = {r["id"] for r in rows}
+    monthly = [{"month": m,
+                "sent": sum(counts.get(i, {}).get(m, (0, 0))[0] for i in ids),
+                "received": sum(counts.get(i, {}).get(m, (0, 0))[1] for i in ids),
+                "calls": sum(calls_by_month.get(i, {}).get(m, 0) for i in ids)} for m in months]
+    starts = [r["you_start"] for r in in_touch if r["you_start"] is not None]
+    per = len(in_touch) * len(months)
     return {
+        # month by month, for the report's graph (the people shown: everyone, or the tag's)
+        "monthly": monthly,
+        # averages over the people you were in touch with in the period
+        "averages": {
+            "you_start": round(sum(starts) / len(starts)) if starts else None,
+            "sent_per_month": round(sum(r["sent"] for r in in_touch) / per, 1) if per else None,
+            "received_per_month": round(sum(r["received"] for r in in_touch) / per, 1) if per else None,
+            "calls_per_month": round(sum(r["calls"] for r in in_touch) / per, 1) if per else None,
+        },
         "months": months,
         "tag": tags.get(conn, tag)["name"] if tag else None,
         "last_synced": last_synced(conn),

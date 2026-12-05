@@ -457,3 +457,37 @@ ol.steps { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colum
   padding-top: 0.6rem; border-top: 1px solid var(--line); }
 .suggestion:first-child { border-top: none; padding-top: 0; }
 .suggestion .badge { margin-left: 0.4rem; }
+
+/* Report: sortable column headers */
+.th-sort { border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer;
+  font-weight: inherit; text-align: inherit; }
+.th-sort.on { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+th.num .th-sort { width: 100%; text-align: right; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: none; border-radius: 0; background: var(--surface); padding: 0.35rem 0.8rem; }
+.seg button.on { background: var(--accent); color: var(--accent-text); }
+.field .label { font-size: 0.85rem; color: var(--muted); }
+
+/* Report: charts. Series colors are validated categorical slots 1 and 2 (light and dark). */
+:root { --series-1: #257de0; --series-2: #f47230; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --series-1: #338ced; --series-2: #e76624; } }
+:root[data-theme="dark"] { --series-1: #338ced; --series-2: #e76624; }
+.chart { margin: 0; }
+.chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap;
+  font-weight: 600; margin-bottom: 0.4rem; }
+.legend { display: inline-flex; gap: 1rem; font-weight: 400; font-size: 0.85rem; color: var(--muted); }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 0.35rem;
+  vertical-align: -1px; }
+.swatch.s1, .chart path.s1 { background: var(--series-1); fill: var(--series-1); }
+.swatch.s2, .chart path.s2 { background: var(--series-2); fill: var(--series-2); }
+.chart-box { position: relative; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .baseline { stroke: var(--muted); stroke-width: 1; }
+.chart .axis { fill: var(--muted); font-size: 11px; }
+.chart .value { fill: var(--text); font-size: 11px; font-weight: 600; }
+.chart .hit { fill: transparent; }
+.chart .hit.on { fill: var(--line); opacity: 0.5; }
+.chart-tip { position: absolute; top: 0; transform: translateX(-50%); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.6rem; font-size: 0.8rem;
+  display: grid; gap: 0.15rem; pointer-events: none; box-shadow: 0 4px 14px rgb(0 0 0 / 0.12); white-space: nowrap; }
