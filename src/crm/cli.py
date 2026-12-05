@@ -318,6 +318,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="remove one of their other numbers or emails")
     ce.add_argument("--service", choices=["imessage", "sms", "auto"],
                     help="sms for Android; auto = use what sync-stats detected")
+    ce.add_argument("--send-to", metavar="HANDLE",
+                    help="which of their numbers or emails messages go to (one they already have); "
+                         "it becomes the main one, the old one stays as another")
     ce.add_argument("--send-via", choices=["messages", "whatsapp"],
                     help="whatsapp = one-tap send: their approved messages wait in crm whatsapp "
                          "with a link that opens WhatsApp, instead of going through Messages")
@@ -1316,6 +1319,9 @@ def _contact(args, conn, settings, today) -> int:
             if missing:
                 raise manage.UserError(f"{missing[0]} isn't one of their other numbers or emails")
             others = [h for h in current if manage._norm(h) not in drop] + args.also
+        if args.send_to:
+            used = manage.set_send_to(conn, args.id, args.send_to)
+            print(f"#{args.id}: messages go to {used}")
         if args.handle and manage.get_contact(conn, args.id)["kind"] == "group":
             args.handle = chats.resolve_id(conn, settings, args.handle)
         every = args.every.strip().lower() if args.every is not None else None
@@ -1323,7 +1329,7 @@ def _contact(args, conn, settings, today) -> int:
                       service=args.service, timezone=args.timezone,
                       wants_personal=args.wants_personal, nickname=args.nickname,
                       first_name=args.first, last_name=args.last, send_via=args.send_via)
-        if any(v is not None for v in fields.values()) or others is not None or every is None:
+        if any(v is not None for v in fields.values()) or others is not None or (every is None and not args.send_to):
             manage.edit_contact(conn, args.id, **fields, other_handles=others)
         if every is not None:
             reminders.set_contact_every(conn, args.id, None if every in ("tags", "tag", "default")

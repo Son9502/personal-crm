@@ -5,6 +5,8 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 
 ## v5 (in progress)
 
+- **Choose where someone's messages go:** with several numbers or emails, pick one on their
+  page (or `crm contact edit 4 --send-to …`), e.g. their Apple ID email for iMessage.
 - **Report:** sort by any column (click its header; again to reverse), averages (how often
   you start, messages and calls a month per person), and a Graph view of messages and calls
   month by month.

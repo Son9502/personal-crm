@@ -211,6 +211,14 @@ in for 30 days, through restarts. So far it has:
 Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
 http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.
 
+### Which number or email messages go to
+
+Someone with several numbers or emails (their page → Edit → Other numbers and emails) gets
+a **Messages go to** choice under their name, e.g. their Apple ID email for iMessage. The
+one you pick becomes their main handle; the others still count as being in touch. An email
+can't take SMS, so a contact set to SMS goes back to iMessage when you pick an email.
+`crm contact edit 4 --send-to maya@example.com` does the same.
+
 ### Sending on WhatsApp (one tap)
 
 WhatsApp has no way for another app to send for you (and automating it breaks its terms),
