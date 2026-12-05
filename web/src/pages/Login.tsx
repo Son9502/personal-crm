@@ -32,7 +32,7 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
 
   return (
     <main className="page narrow">
-      <h1>personal-crm</h1>
+      <h1>Carmen</h1>
       <form className="card stack" onSubmit={submit}>
         {useCode ? (
           <>

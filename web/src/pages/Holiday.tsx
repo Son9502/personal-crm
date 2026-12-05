@@ -77,7 +77,7 @@ export default function Holiday() {
           {h.wake_command && (
             <div className="stack">
               <span className="muted">If your Mac might be asleep then, wake it 5 minutes before: run this once in
-                Terminal (it asks your password; personal-crm never runs it for you)</span>
+                Terminal (it asks your password; Carmen never runs it for you)</span>
               <code className="cmd">{h.wake_command}</code>
             </div>
           )}

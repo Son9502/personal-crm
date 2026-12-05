@@ -65,7 +65,7 @@ export default function App() {
     <PrefsContext.Provider value={{ info: prefsInfo, save: savePrefs, reset: resetPrefs }}>
     <StatusContext.Provider value={status}>
       <header className="topbar">
-        <span className="brand">personal-crm</span>
+        <span className="brand">Carmen</span>
         <nav>
           <NavLink to="/drafts">Drafts</NavLink>
           <NavLink to="/reach-out">Reach out</NavLink>

@@ -108,7 +108,7 @@ def migrate(conn, backup_path: Path | None = None) -> list[str]:
     if current > latest:
         raise SystemExit(
             f"Database schema is v{current} but this code only knows up to v{latest}. "
-            "Update personal-crm before using this database."
+            "Update Carmen (personal-crm) before using this database."
         )
     pending = [m for m in available if m[0] > current]
     if not pending:

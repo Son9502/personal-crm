@@ -34,7 +34,7 @@ class _MenuWatcher(NSObject):
 
 class MenuBar(rumps.App):
     def __init__(self) -> None:
-        super().__init__("personal-crm", title=menubar.ICON, quit_button=None)
+        super().__init__("Carmen", title=menubar.ICON, quit_button=None)
         self.settings = config.load()
         self.busy: str | None = None     # "Starting…" / "Stopping…" while web.sh runs
         self.problem: str | None = None  # the last start/stop failed

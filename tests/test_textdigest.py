@@ -49,7 +49,7 @@ def test_the_digest_is_spaced_out_with_one_footer(env):
     reminders.add(conn, maya, "ask about the job", TODAY, TODAY)
     text = textdigest.compose(conn, TODAY, [a, b], warnings=["Some messages failed"])
     blocks = text.split("\n\n")
-    assert blocks[0] == "📬 Daily digest · Fri, Dec 4"
+    assert blocks[0] == "📬 Carmen · Fri, Dec 4"
     assert blocks[1] == "✏️ New drafts to review (2)"
     assert blocks[2] == f"#{a} Maya Chen · Birthday · Sun, Dec 6\n“Happy birthday!”"
     assert f"#{b} Jordan Lee · Christmas · Sun, Dec 6\n“Merry Christmas!”" in blocks

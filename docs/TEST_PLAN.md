@@ -1,6 +1,6 @@
-# personal-crm test plan
+# Carmen test plan
 
-How personal-crm is tested by hand on a real Mac, and when to run what. The automated
+How Carmen (personal-crm) is tested by hand on a real Mac, and when to run what. The automated
 checks are in [AUTOMATED_TESTS.md](AUTOMATED_TESTS.md).
 
 **Ground rules for every test**
@@ -597,10 +597,10 @@ About 20 minutes. Only texts you. Needs `CRM_MY_HANDLE` set to **your own number
 | 21.1 | `ops/install-daily.sh` (reinstalls the daily job and adds the replies job; same Python, so the same Full Disk Access) | Says both jobs are installed; `launchctl list \| grep personal-crm` shows `daily` and `replies` | |
 | 21.2 | `ls -l ~/.personal-crm/replies.log` | `-rw-------` | |
 | 21.3 | Make a draft to reply to, for yourself: `crm contact add "Me Test" <your number> --nickname Me`, then `crm occasion add <its id> custom <2 days from today, MM-DD> --label "Reply test"`, then `crm run-daily` (don't run `crm plan` first: the digest lists only drafts made in that run) | The digest text lists `#… Me Test (…)` and ends with "Reply y and the numbers to approve (y 4 5), or skip 6." | |
-| 21.4 | From your iPhone, reply to the digest: `y <one draft number>` | Within 15 minutes (or right away with `crm replies`): a `crm: approved #… <name> (<occasion>)` text; the draft shows as approved in the app | |
-| 21.5 | Reply `skip <another draft>` | `crm: skipped #…` | |
-| 21.6 | Reply `y 99999` | `crm: #99999 wasn't in a recent digest`; nothing changes | |
-| 21.7 | Edit a listed draft in the app, then reply `y <its number>` | `crm: #… changed since the digest: approve it in the app`; still a draft | |
+| 21.4 | From your iPhone, reply to the digest: `y <one draft number>` | Within 15 minutes (or right away with `crm replies`): a `Carmen: approved #… <name> (<occasion>)` text; the draft shows as approved in the app | |
+| 21.5 | Reply `skip <another draft>` | `Carmen: skipped #…` | |
+| 21.6 | Reply `y 99999` | `Carmen: #99999 wasn't in a recent digest`; nothing changes | |
+| 21.7 | Edit a listed draft in the app, then reply `y <its number>` | `Carmen: #… changed since the digest: approve it in the app`; still a draft | |
 | 21.8 | Text yourself something ordinary ("buy milk") | No reply, nothing happens; `crm replies --list` doesn't show it | |
 | 21.9 | Ask a friend (who knows) to text you `y <a draft number>` | Nothing happens: only your chat with yourself is read | |
 | 21.10 | Reply `done <a reminder number>` / `snooze <contact id>` / `called <contact id>` | Each confirmed; Reach out reflects it | |
@@ -848,7 +848,7 @@ second number of your own.
 | 34.7 | Back in the browser | The card asks "Did it send?" → **Yes, mark sent**. It moves to Sent: "sent … on WhatsApp" | |
 | 34.8 | Sent tab → **Not sent after all** | Back in the WhatsApp tab. Then `crm whatsapp sent <id>`: sent again | |
 | 34.9 | `crm send-now <id of another approved WhatsApp message>` (approve one first, or skip this) | "is for WhatsApp: send it with its link…"; nothing sent | |
-| 34.10 | Next morning, with one approved for that day: `grep -A12 "run-daily" ~/.personal-crm/daily.log \| tail -14` and your digest text | "To send on WhatsApp (tap the link, then send):" with the wa.me link; the daily run didn't send it. Reply `sent <id>`: a "crm: marked #… sent on WhatsApp" text comes back | |
+| 34.10 | Next morning, with one approved for that day: `grep -A12 "run-daily" ~/.personal-crm/daily.log \| tail -14` and your digest text | "To send on WhatsApp (tap the link, then send):" with the wa.me link; the daily run didn't send it. Reply `sent <id>`: a "Carmen: marked #… sent on WhatsApp" text comes back | |
 | 34.11 | Set the contact back to iMessage/SMS if you prefer | Their approved messages go through Messages again | |
 
 ### M35. Import start, clean up, start over
@@ -898,7 +898,7 @@ first; it restarts the menu bar icon too).
 | 37.8 | Suggestions → **Archived** → **Unarchive** (or their page) | Back in Contacts; drafts and reminders again | |
 | 37.9 | A tag (e.g. family) → tick **Protected** | "Protected…"; its people move to the longer cutoff on the next Check now | |
 | 37.10 | Menu bar icon | "N tidy-up suggestions" while there are some; it opens Suggestions | |
-| 37.11 | On the 1st of next month: the digest | A "Tidy up (monthly)" section; reply `keep <id>` to one: a "crm: kept #…" text back | |
+| 37.11 | On the 1st of next month: the digest | A "Tidy up (monthly)" section; reply `keep <id>` to one: a "Carmen: kept #…" text back | |
 
 ### M38. Demo mode
 
@@ -921,7 +921,7 @@ About 10 minutes now, plus New Year's Eve if you want the real test. Merge, then
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 39.1 | After a digest with a draft (or `crm --today <a day before a birthday> run-daily`), reply `edit <id> <new text>` | Within 15 minutes, "crm: edited #… “<new text>”. Reply y … to approve it"; Drafts shows the new text as a draft | |
+| 39.1 | After a digest with a draft (or `crm --today <a day before a birthday> run-daily`), reply `edit <id> <new text>` | Within 15 minutes, "Carmen: edited #… “<new text>”. Reply y … to approve it"; Drafts shows the new text as a draft | |
 | 39.2 | Reply `y <id>` | "approved #…"; the new text is what's approved | |
 | 39.3 | Reply `note <first name>: testing notes by text` | "noted for <name>"; it's on their page under Notes | |
 | 39.4 | Reply `remind <first name>: tomorrow test reminder` | "reminder for <name> on <tomorrow>"; it's on Reach out | |
@@ -952,9 +952,9 @@ About 5 minutes, plus tomorrow's digest. Merge, then `make restart`.
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 41.1 | Tomorrow's digest (or `crm --today <a day before a birthday> run-daily` now) | Starts "📬 Daily digest · <day>", sections with blank lines between them, each draft's message on its own line, dates like your Settings format, and the reply commands once at the bottom | |
+| 41.1 | Tomorrow's digest (or `crm --today <a day before a birthday> run-daily` now) | Starts "📬 Carmen · <day>", sections with blank lines between them, each draft's message on its own line, dates like your Settings format, and the reply commands once at the bottom | |
 | 41.2 | Settings → Dates → another format; run 41.1 again | The dates follow it | |
-| 41.3 | In the digest's chat, text `drafts` | Within 15 minutes (or `crm replies`): "crm: ✏️ Drafts waiting (…)" listing them | |
+| 41.3 | In the digest's chat, text `drafts` | Within 15 minutes (or `crm replies`): "Carmen: ✏️ Drafts waiting (…)" listing them | |
 | 41.4 | Reply `y <one of them>` | "approved #…" | |
 | 41.5 | Text `reminders`, then `due`, then `help` | Each texts back its list (or "no open reminders" / "nobody's due a message") | |
 

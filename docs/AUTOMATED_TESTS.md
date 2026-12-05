@@ -31,11 +31,11 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | Check | Where | What fails it |
 |---|---|---|
 | **ruff** | Python 3.11 and 3.12 | Unused imports and variables, likely bugs (bugbear), import order, lines over 120 characters, old syntax. Config in `pyproject.toml` |
-| **pytest** | Python 3.11 and 3.12 | Any of the 950 tests below |
+| **pytest** | Python 3.11 and 3.12 | Any of the 951 tests below |
 | **oxlint** | Node 22 | Any warning in `web/src` (React rules, hooks, purity) |
 | **TypeScript + Vite build** | Node 22 | Type errors in the web app, or a build that doesn't finish |
 
-## What the tests cover (950 tests)
+## What the tests cover (951 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|

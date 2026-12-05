@@ -330,7 +330,7 @@ _SEND_SQL = """SELECT x.id, x.body, x.send_on, x.status, c.name, c.kind, c.handl
 
 def wake_command(holiday, today: date) -> str | None:
     """For a holiday with its own send time: the one-off command that wakes the Mac 5
-    minutes before its next date. You run it yourself, with your password; personal-crm
+    minutes before its next date. You run it yourself, with your password; Carmen
     never runs sudo. None if there's no send time or no next date."""
     if not holiday.send_at:
         return None
