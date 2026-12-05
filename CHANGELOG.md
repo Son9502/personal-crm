@@ -5,6 +5,9 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 
 ## v5 (in progress)
 
+- **A readable texted digest:** a header, spaced-out sections, the message on its own line,
+  dates in your date format, and the reply commands once at the bottom. Text `drafts`,
+  `reminders`, `due` or `help` to get a list back.
 - **More replies to the digest:** `edit 4 <new text>` (then `y 4` approves the new text),
   `note Maya: …` and `remind Maya: 2w …`, by name, nickname or number.
 - **Reach-out reminders can be turned off** for everyone (Settings), a tag's people (the tag

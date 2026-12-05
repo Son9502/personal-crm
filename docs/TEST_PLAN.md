@@ -66,6 +66,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M38 | Demo mode | No |
 | M39 | More replies, a holiday's own send time | Texts to you (and one New Year's message, optional) |
 | M40 | Turning reach-out reminders off | No |
+| M41 | The texted digest and list replies | Texts to you |
 
 ### M1. Setup and encryption
 
@@ -942,6 +943,18 @@ first). Note what Reach out shows before you start, so you can put it back.
 | 40.4 | Settings → **Reach-out reminders** → Off | Reach out says they're off for everyone, and lists none; your own follow-up reminders still show; the menu bar has no "to reach out to" | |
 | 40.5 | `crm due` | Nothing due | |
 | 40.6 | Put it back: Settings → On, tick the tag again, and reset that person's interval if you changed it | Reach out looks as it did in 40.1 | |
+
+### M41. The texted digest and list replies
+
+About 5 minutes, plus tomorrow's digest. Merge, then `make restart`.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 41.1 | Tomorrow's digest (or `crm --today <a day before a birthday> run-daily` now) | Starts "📬 Daily digest · <day>", sections with blank lines between them, each draft's message on its own line, dates like your Settings format, and the reply commands once at the bottom | |
+| 41.2 | Settings → Dates → another format; run 41.1 again | The dates follow it | |
+| 41.3 | In the digest's chat, text `drafts` | Within 15 minutes (or `crm replies`): "crm: ✏️ Drafts waiting (…)" listing them | |
+| 41.4 | Reply `y <one of them>` | "approved #…" | |
+| 41.5 | Text `reminders`, then `due`, then `help` | Each texts back its list (or "no open reminders" / "nobody's due a message") | |
 
 ## 3. When to run what
 

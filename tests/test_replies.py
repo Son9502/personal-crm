@@ -259,12 +259,13 @@ def test_run_daily_records_the_digest_and_reports_replies(env, capsys):
     mp.setattr(sender, "send", lambda kind, handle, body, **kw: texts.append(body))
     cli.main(["--today", "2026-12-01", "run-daily"])
     [digest] = texts
-    assert "Reply y and the numbers to approve (y 4 5), or skip 6." in digest
+    assert digest.startswith("📬 Daily digest · Tue, Dec 1")
+    assert "y # to approve · edit # <text> to change · skip # to skip" in digest
     [row] = conn.execute("SELECT drafts FROM digests").fetchall()
     [oid] = [int(k) for k in __import__("json").loads(row[0])]
     fake.say(fake.chat(ME), f"y {oid}", datetime.now(UTC) + timedelta(seconds=1))
     cli.main(["--today", "2026-12-01", "run-daily"])
-    assert f"From your replies: approved #{oid} Sam Rivera (Birthday)" in texts[-1]
+    assert f"✅ From your replies\n• approved #{oid} Sam Rivera (Birthday)" in texts[-1]
     assert _status(conn, oid) == "approved"
 
 
