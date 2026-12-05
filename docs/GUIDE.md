@@ -188,8 +188,10 @@ in for 30 days, through restarts. So far it has:
   the holidays it gives, and write its holiday messages.
 - **Editing a written message** lists the unsent drafts that still use the old wording,
   with a **Redraft them** button (the terminal prints the matching `crm redraft` ids).
-- **Report:** everyone (or one tag) over the last 3 to 24 months, longest silence first
-  (or most / fewest messages, or name):
+- **Report:** everyone (or one tag) over the last 3 to 24 months, longest silence first;
+  click any column header to sort by it (again to reverse). Averages (how often you start,
+  messages and calls a month per person) sit above it, and **See it as → Graph** shows
+  messages and calls month by month:
   messages sent and received, months in touch, a monthly trend, each person's usual
   rhythm, last in touch with a **slipping** marker; summary figures; a per-tag view with
   the median gap and who's slipping. Each contact's page says their rhythm ("usually every
@@ -208,6 +210,14 @@ in for 30 days, through restarts. So far it has:
 
 Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
 http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.
+
+### Which number or email messages go to
+
+Someone with several numbers or emails (their page → Edit → Other numbers and emails) gets
+a **Messages go to** choice under their name, e.g. their Apple ID email for iMessage. The
+one you pick becomes their main handle; the others still count as being in touch. An email
+can't take SMS, so a contact set to SMS goes back to iMessage when you pick an email.
+`crm contact edit 4 --send-to maya@example.com` does the same.
 
 ### Sending on WhatsApp (one tap)
 

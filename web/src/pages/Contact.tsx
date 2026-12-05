@@ -140,6 +140,20 @@ export default function Contact() {
             {service && <> · {service}</>}
             {contact.timezone && <> · {contact.timezone} ({theirClock(contact.timezone)} there)</>}
           </p>
+          {contact.kind === 'person' && contact.other_handles.length > 0 && (
+            <p className="small">
+              <label htmlFor="send-to">Messages go to </label>
+              <select id="send-to" value={contact.handle} disabled={removing.busy} onChange={async (e) => {
+                const handle = e.target.value
+                if (await removing.run(() => post(`/contacts/${contact.id}/send-to`, { handle }))) {
+                  changed(`Messages to ${contact.name} now go to ${handle}.`)
+                }
+              }}>
+                {[contact.handle, ...contact.other_handles].map((h) => <option key={h} value={h}>{h}</option>)}
+              </select>
+              <span className="muted"> · the others still count as being in touch</span>
+            </p>
+          )}
         </div>
         <div className="actions">
           <button onClick={() => { setEditing((v) => !v); openTab('overview') }}>{editing ? 'Cancel' : 'Edit'}</button>

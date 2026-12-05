@@ -323,6 +323,10 @@ class IdsIn(BaseModel):
     ids: list[int]
 
 
+class SendToIn(BaseModel):
+    handle: str
+
+
 class HandleIn(BaseModel):
     handle: str
     name: str | None = None
@@ -669,6 +673,12 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     def tidy_names(conn=Depends(get_conn)):
         """Look up names for the "add" suggestions in the Contacts app (only when asked)."""
         return tidy.names_from_contacts([r["handle"] for r in tidy.suggestions(conn)["add"]])
+
+    @app.post("/contacts/{contact_id}/send-to", dependencies=guarded)
+    def contact_send_to(contact_id: int, payload: SendToIn, conn=Depends(get_conn)):
+        """Which of their numbers or emails messages go to (it becomes the main one)."""
+        manage.set_send_to(conn, contact_id, payload.handle)
+        return _contact_detail(conn, contact_id, date.today())
 
     @app.post("/contacts/{contact_id}/archive", dependencies=guarded)
     def contact_archive(contact_id: int, conn=Depends(get_conn)):

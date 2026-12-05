@@ -84,6 +84,28 @@ def extra_handles(conn, contact_id: int) -> list[str]:
         "SELECT handle FROM contact_handles WHERE contact_id = ? ORDER BY rowid", (contact_id,))]
 
 
+def set_send_to(conn, contact_id: int, handle: str) -> str:
+    """Which of a person's numbers or emails their messages go to: it becomes their main
+    handle, and the old main one joins their other numbers (both still count as being in
+    touch). An email can't take SMS, so a hand-set SMS goes back to the detected service.
+    Returns the handle now used."""
+    contact = get_contact(conn, contact_id)
+    if contact["kind"] != "person":
+        raise UserError("Group chats have one id; there's nothing to choose")
+    extras = extra_handles(conn, contact_id)
+    match = next((h for h in [contact["handle"], *extras] if _norm(h) == _norm(handle or "")), None)
+    if match is None:
+        raise UserError("That isn't one of their numbers or emails: add it to them first")
+    if match == contact["handle"]:
+        return match
+    others = [contact["handle"], *(h for h in extras if h != match)]
+    edit_contact(conn, contact_id, handle=match, other_handles=others)
+    if "@" in match and contact["service"] == "sms":
+        conn.execute("UPDATE contacts SET service = NULL WHERE id = ?", (contact_id,))
+        conn.commit()
+    return match
+
+
 def all_handles(conn) -> dict[int, list[str]]:
     """Every person's numbers and emails, main one first."""
     out: dict[int, list[str]] = {}

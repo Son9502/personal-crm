@@ -107,3 +107,21 @@ def test_other_lists(env):
     assert out.startswith("⏰ Reminders (2)") and "send photos (in 16 days)" in out and "done #" in out
     [helped] = replies._run(conn, "help", [], [], TODAY)
     assert "edit 4 <new text>" in helped and "Lists: drafts · reminders · due" in helped
+
+
+def test_due_and_reminders_list_everyone(env):
+    _, conn = env
+    for i in range(14):
+        cid = manage.add_contact(conn, f"Person {i:02d}", f"+1206555{1000 + i:04d}")
+        conn.execute("INSERT INTO contact_stats (contact_id, last_sent_at) VALUES (?, '2026-01-01 10:00:00')", (cid,))
+        reminders.set_contact_every(conn, cid, 30)
+        reminders.add(conn, cid, f"thing {i}", TODAY, TODAY)
+    conn.commit()
+    [due] = replies._run(conn, "due", [], [], TODAY)
+    assert due.startswith("👋 Reach out (14)") and due.count("• ") == 14 and "more" not in due
+    assert "latest note" not in due
+    [rem] = replies._run(conn, "reminders", [], [], TODAY)
+    assert rem.count("• ") == 14 and "more" not in rem
+    # the digest itself still keeps it short
+    text = textdigest.compose(conn, TODAY, [])
+    assert "…and 8 more: text “due”" in text and "…and 4 more: text “reminders”" in text

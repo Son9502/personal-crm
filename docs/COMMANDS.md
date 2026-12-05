@@ -85,6 +85,7 @@ crm send-now 12              # send it now instead of at the next run
 
 # WhatsApp, one tap at a time (see the Guide)
 crm contact edit 4 --send-via whatsapp   # their approved messages wait for you to send
+crm contact edit 4 --send-to maya@example.com   # which of their numbers/emails messages go to
 crm whatsapp                 # what to send today, each with a link that opens WhatsApp
 crm whatsapp sent 12         # you sent it; crm whatsapp undo 12 if not
 crm send-test                # really texts you (CRM_MY_HANDLE) to check Messages works

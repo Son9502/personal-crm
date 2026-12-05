@@ -80,20 +80,22 @@ def whatsapp_section(conn, today, day) -> str:
     return "\n".join(lines)
 
 
-def reminders_section(conn, today, day, *, due_only=True, limit=LIST_LIMIT) -> str:
+def reminders_section(conn, today, day, *, due_only=True, limit: int | None = LIST_LIMIT) -> str:
     rows = reminders.list_reminders(conn, today, due_only=due_only)
     if not rows:
         return ""
     lines = ["⏰ Reminders" + ("" if due_only else f" ({len(rows)})")]
-    for r in rows[:limit]:
+    for r in rows[:limit]:     # limit None: all of them
         when = "today" if r["days_left"] == 0 else reminders.when_text(r["days_left"])
         lines.append(f"• {r['name']}: {r['body']} ({when}) · reminder {r['id']}")
-    if len(rows) > limit:
-        lines.append(f"…and {len(rows) - limit} more in the app")
+    if limit is not None and len(rows) > limit:
+        lines.append(f"…and {len(rows) - limit} more: text “reminders”")
     return "\n".join(lines)
 
 
-def reach_out_section(conn, today, day, *, limit=REACH_OUT_LIMIT) -> str:
+def reach_out_section(conn, today, day, *, limit: int | None = REACH_OUT_LIMIT, notes: bool = True) -> str:
+    """Who's due a message, most overdue first. limit None: everyone (the "due" reply);
+    notes=False leaves out each person's latest note, to keep a long list short."""
     people = reminders.due(conn, today)
     if not people:
         return ""
@@ -101,9 +103,9 @@ def reach_out_section(conn, today, day, *, limit=REACH_OUT_LIMIT) -> str:
     for r in people[:limit]:
         hint = reminders.who_starts(r["you_start"])
         lines.append(f"• {r['name']} (#{r['id']}): {reminders.describe_due(r)}" + (f"; {hint}" if hint else ""))
-        if r["latest_note"]:
+        if notes and r["latest_note"]:
             lines.append(f"   latest note, {day(r['latest_note']['day'], today)}: {r['latest_note']['body']}")
-    if len(people) > limit:
+    if limit is not None and len(people) > limit:
         lines.append(f"…and {len(people) - limit} more: text “due”")
     return "\n".join(lines)
 
@@ -195,10 +197,10 @@ def list_reply(conn, what: str, today: date) -> tuple[str, list[int]]:
             text += f"\n\n…and {len(rows) - len(shown)} more in the app"
         return text + "\n\ny # to approve · edit # <text> · skip #", [r["id"] for r in shown]
     if what == "reminders":
-        text = reminders_section(conn, today, day, due_only=False)
+        text = reminders_section(conn, today, day, due_only=False, limit=None)
         return (text + "\n\ndone # when it's done") if text else "no open reminders", []
     if what == "due":
-        text = reach_out_section(conn, today, day, limit=LIST_LIMIT)
+        text = reach_out_section(conn, today, day, limit=None, notes=False)
         return (text + "\n\nsnooze # (a week) · called # · saw #") if text else "nobody's due a message", []
     return ("Commands (one per line, in this chat):\n"
             "y 4 5 · approve\nedit 4 <new text> · change a draft\nskip 6 · skip\n"
