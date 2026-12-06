@@ -4,7 +4,7 @@
 ![license: MIT](https://img.shields.io/badge/license-MIT-blue)
 ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey)
 
-**Carmen** (ca**RM**en: the CRM is in the name) is a local-first personal CRM for macOS. It
+**Carmen** (**C**a**RM**en) is a local-first personal CRM for macOS. It
 tracks birthdays, anniversaries and holidays, drafts messages a few days ahead, reminds you,
 and sends iMessages **only after you approve them**.
 
