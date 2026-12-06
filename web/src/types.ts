@@ -211,6 +211,12 @@ export interface NoteRef {
   body: string
 }
 
+/** GET /notes: notes across everyone, newest first. */
+export interface RecentNotes {
+  total: number
+  rows: (NoteRef & { contact_id: number; name: string })[]
+}
+
 /** A note, or a logged call / catch-up (type: touch). */
 export interface TimelineItem {
   type: 'note' | 'touch'

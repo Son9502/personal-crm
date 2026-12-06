@@ -325,3 +325,29 @@ def test_api(env):
     assert next(t for t in client.get("/tags", headers=H).json() if t["name"] == "besties")["every_days"] == 14
     report = client.get("/report", params={"months": 3, **q}, headers=H).json()
     assert next(p for p in report["people"] if p["id"] == sam)["latest_note"]["body"] == "Moving to Denver"
+
+
+def test_recent_notes_across_everyone_and_search(env):
+    settings, conn = env
+    sam, bo, _ = _people(conn)
+    today = date(2026, 12, 1)
+    notes.add_note(conn, sam, "Moving to Denver in March", today, "2026-11-20")
+    notes.add_note(conn, bo, "New job at the bakery", today, "2026-11-28")
+    notes.add_note(conn, sam, "Loves 100% dark chocolate", today)
+    got = notes.recent_notes(conn)
+    assert got["total"] == 3
+    assert [(r["name"], r["day"]) for r in got["rows"]] == [
+        ("Sam", "2026-12-01"), ("Bo", "2026-11-28"), ("Sam", "2026-11-20")]
+    assert [r["body"] for r in notes.recent_notes(conn, "denver")["rows"]] == ["Moving to Denver in March"]
+    assert notes.recent_notes(conn, "bo job")["total"] == 1          # every word, name or text
+    assert notes.recent_notes(conn, "sam")["total"] == 2
+    assert notes.recent_notes(conn, "100%")["total"] == 1            # % is literal
+    assert notes.recent_notes(conn, "0%")["total"] == 1
+    assert notes.recent_notes(conn, "_")["total"] == 0
+    assert notes.recent_notes(conn, limit=1)["rows"][0]["day"] == "2026-12-01"
+
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    assert client.get("/notes").status_code == 401
+    body = client.get("/notes", params={"q": "bakery"}, headers=H).json()
+    assert body["total"] == 1 and body["rows"][0]["contact_id"] == bo
+    assert client.get("/notes", params={"limit": 0}, headers=H).status_code == 422
