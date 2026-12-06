@@ -102,6 +102,12 @@ def _status(conn, oid):
     ("New drafts to review:\n#4 Sam", None),
     ("crm: approved #4", None),
     ("Carmen: approved #4", None),
+    ("due", [("due", [])]),
+    ("Drafts?", [("drafts", [])]),
+    ("y 4\nreminders", [("approve", ["4"]), ("reminders", [])]),
+    ("Reminders:\n- Sam: call (reminder 4)", None),           # a digest heading, not a request
+    ("y 4\nReach out:", [("approve", ["4"]), ("?", ["Reach out:"])]),
+    ("y 4\nDue:", [("approve", ["4"]), ("?", ["Due:"])]),
     ("", None),
 ])
 def test_parse(text, parsed):
@@ -217,6 +223,44 @@ def test_each_reply_once_and_chat_text_not_stored(env):
     stored = conn.execute("SELECT command, result FROM replies ORDER BY id").fetchall()
     assert [tuple(r) for r in stored] == [("", "not a command"), (f"approve {a}", stored[1][1])]
     assert "secret" not in str([tuple(r) for r in stored])
+
+
+def test_a_second_copy_of_a_reply_is_not_acted_on_again(env):
+    """Messages to yourself can be stored twice (sent and received, different guids)."""
+    settings, conn, fake, _ = env
+    sam, *_, sent = _setup(conn)
+    me = fake.chat(ME)
+    t = sent + timedelta(minutes=1)
+    fake.say(me, "note Sam: loves hiking", t)
+    assert replies.check(conn, settings, today=TODAY, now=t) == ["noted for Sam: loves hiking"]
+    fake.say(me, "note Sam: loves hiking", t)            # the copy, synced in later
+    assert replies.check(conn, settings, today=TODAY, now=t + timedelta(days=1)) == []
+    assert conn.execute("SELECT COUNT(*) FROM contact_notes WHERE contact_id = ?", (sam,)).fetchone()[0] == 1
+    fake.say(me, "note Sam: loves hiking", t + timedelta(minutes=1))   # said again: acted on
+    assert replies.check(conn, settings, today=TODAY, now=t) == ["noted for Sam: loves hiking"]
+
+
+def test_a_pasted_digest_is_not_read_as_commands(env):
+    settings, conn, fake, _ = env
+    *_, sent = _setup(conn)
+    old_digest = ("Reminders:\n- Ebube: Ask about the role (yesterday) (reminder 4)\n"
+                  "Reply done 3 when it's done.\n\nReach out:\n- Bunmi (#31): 332 days")
+    fake.say(fake.chat(ME), old_digest, sent + timedelta(minutes=1))
+    assert replies.check(conn, settings, today=TODAY, now=sent + timedelta(minutes=1)) == []
+
+
+def test_list_requests_answered_only_while_fresh(env):
+    settings, conn, fake, _ = env
+    sam, *_, sent = _setup(conn)
+    me = fake.chat(ME)
+    t = sent + timedelta(minutes=1)
+    fake.say(me, "help\nnote Sam: moved", t)
+    [result] = replies.check(conn, settings, today=TODAY, now=t + timedelta(hours=10))
+    assert result == ("“help” was asked a while ago: text help again for an up-to-date list; "
+                      "noted for Sam: moved")     # the rest of the reply still counts
+    fake.say(me, "help", t + timedelta(minutes=1))
+    [fresh] = replies.check(conn, settings, today=TODAY, now=t + timedelta(minutes=2))
+    assert fresh.startswith("Commands (one per line")
 
 
 def test_reactions_are_not_read_as_replies(env):
