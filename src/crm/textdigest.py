@@ -14,6 +14,7 @@ from __future__ import annotations
 from datetime import date
 
 from . import family, gifts, onetap, prefs, reminders, tidy
+from . import today as today_mod
 
 HEADER = "📬 Carmen"
 LIST_LIMIT = 10
@@ -110,6 +111,15 @@ def reach_out_section(conn, today, day, *, limit: int | None = REACH_OUT_LIMIT, 
     return "\n".join(lines)
 
 
+def today_section(conn, today) -> str:
+    """Today's birthdays, anniversaries, occasions and holidays, and what's happening about
+    each (texted, sends later, waiting, skipped, nothing planned)."""
+    found = today_mod.occasions(conn, today)
+    if not found:
+        return ""
+    return "\n".join(["🎂 Today", *(today_mod.line(o) for o in found)])
+
+
 def tidy_section(conn, today, day) -> str:
     s = tidy.suggestions(conn)
     if not s["archive"] and not s["add"]:
@@ -140,9 +150,9 @@ def _retitle(text: str, title: str) -> str:
 def footer(kinds: set[str]) -> str:
     """The reply commands that fit what's in the digest, once, at the bottom."""
     lines = ["Reply in this chat:"]
-    if "drafts" in kinds:
+    if "drafts" in kinds or "today" in kinds:
         lines.append("y # to approve · edit # <text> to change · skip # to skip")
-    if "reminders" in kinds or "reach_out" in kinds:
+    if kinds & {"reminders", "reach_out", "today"}:
         lines.append("done # when a reminder's done · snooze # to push it back a week · called #")
     if "whatsapp" in kinds:
         lines.append("sent # once you've sent it on WhatsApp")
@@ -158,6 +168,7 @@ def compose(conn, today: date, new_ids, *, reply_results=(), warnings=(), with_t
     day = day_formatter(conn)
     parts, kinds = [], set()
     for kind, text in (
+        ("today", today_section(conn, today)),
         ("drafts", drafts_section(conn, new_ids, day, today)),
         ("whatsapp", whatsapp_section(conn, today, day)),
         ("tidy", tidy_section(conn, today, day) if with_tidy else ""),

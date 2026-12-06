@@ -17,6 +17,7 @@ import Suggestions from './pages/Suggestions.tsx'
 import Report from './pages/Report.tsx'
 import Tag from './pages/Tag.tsx'
 import Tags from './pages/Tags.tsx'
+import Today from './pages/Today.tsx'
 import { applyPrefs, type Prefs, type PrefsInfo } from './prefs.ts'
 import { PrefsContext } from './prefsContext.ts'
 import { StatusContext } from './status.ts'
@@ -67,6 +68,7 @@ export default function App() {
       <header className="topbar">
         <span className="brand">Carmen</span>
         <nav>
+          <NavLink to="/today">Today</NavLink>
           <NavLink to="/drafts">Drafts</NavLink>
           <NavLink to="/reach-out">Reach out</NavLink>
           <NavLink to="/calendar">Calendar</NavLink>
@@ -87,7 +89,8 @@ export default function App() {
         <button className="link" onClick={logout}>Log out</button>
       </header>
       <Routes>
-        <Route path="/" element={<Navigate to="/drafts" replace />} />
+        <Route path="/" element={<Navigate to="/today" replace />} />
+        <Route path="/today" element={<Today />} />
         <Route path="/drafts" element={<Drafts />} />
         <Route path="/contacts" element={<Contacts />} />
         <Route path="/contacts/import" element={<ImportContacts />} />

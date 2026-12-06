@@ -450,3 +450,31 @@ export interface TimezoneChoices {
   suggested: { code: string; country: string; zones: ZoneChoice[] } | null
   common: ZoneChoice[]
 }
+
+/** GET /today: one occasion today and what's happening about it. */
+export interface TodayOccasion {
+  kind: 'birthday' | 'anniversary' | 'occasion' | 'holiday'
+  title: string
+  name?: string
+  contact_id?: number
+  detail?: string | null
+  relative?: boolean        // a relative who isn't a contact: no text is ever planned
+  /** sent · sending · waiting · failed · unknown · skipped · none (people only) */
+  plan?: string
+  plan_text: string
+  act: boolean              // may need you: nothing goes out unless you do something
+  outbox_id?: number | null
+  holiday_id?: number
+  people?: number
+}
+
+export interface TodayOverview {
+  day: string
+  occasions: TodayOccasion[]
+  drafts_waiting: number
+  whatsapp_due: number
+  reminders: Reminder[]
+  reach_out: { id: number; name: string; summary: string }[]
+  reach_out_total: number
+  coming_up: CalendarEvent[]
+}
