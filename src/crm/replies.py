@@ -29,6 +29,7 @@ from .config import Settings
 from .errors import UserError
 
 DIGEST_DAYS = 7
+LIST_FRESH = timedelta(hours=3)   # older "drafts" / "due" / … requests aren't answered
 _VERBS = {
     "y": "approve", "yes": "approve", "ok": "approve", "approve": "approve",
     "n": "skip", "no": "skip", "skip": "skip",
@@ -86,7 +87,13 @@ def parse(text: str) -> list[tuple[str, list[str]]] | None:
             lines.append(raw.strip())
         else:
             lines += [part.strip() for part in raw.split(";") if part.strip()]
-    if not lines or lines[0].split()[0].lower().rstrip(":,.?!") not in _VERBS:
+    if not lines:
+        return None
+    head = lines[0].split()[0].lower()
+    first = head.rstrip(":,.?!")
+    # A list word followed by a colon is a heading ("Reminders:" atop a digest that was
+    # pasted or echoed back), not a request.
+    if first not in _VERBS or (first in _LIST_VERBS and head.endswith(":")):
         return None
     out = []
     for line in lines:
@@ -94,17 +101,24 @@ def parse(text: str) -> list[tuple[str, list[str]]] | None:
         if head.lower().rstrip(":,.") in _TEXT_VERBS:
             out.append((_VERBS[head.lower().rstrip(":,.")], [rest.strip()]) if rest.strip() else ("?", [line]))
             continue
+        if (listed := _list_verb(line)) is not None:
+            out.append((listed, []))
+            continue
         words = line.replace(",", " ").split()
         verb = _VERBS.get(words[0].lower().rstrip(":.?!")) if words else None
         args = words[1:]
-        if verb in _LIST_VERBS and len(words) == 1:
-            out.append((verb, []))
-            continue
         if verb is None or not args or verb in _LIST_VERBS:
             out.append(("?", [line]))
         else:
             out.append((verb, args))
     return out
+
+
+def _list_verb(line: str) -> str | None:
+    """"drafts" / "reminders" / "due" / "help" when the line is just that word (a ? or !
+    allowed), else None. "Reminders:" is a heading, not a request."""
+    word = line.strip().lower().rstrip("?!. ")
+    return word if word in _LIST_VERBS else None
 
 
 def _ids(args: list[str]) -> list[int] | None:
@@ -185,6 +199,8 @@ def _run(conn, verb: str, args: list[str], digests: list[dict], today: date,
     """Carry out one command; what happened, as short phrases."""
     if verb == "?":
         return [f"didn't understand “{args[0]}”"]
+    if verb == "stale":
+        return [f"“{args[0]}” was asked a while ago: text {args[0]} again for an up-to-date list"]
     if verb in _LIST_VERBS:
         from . import textdigest
         text, shown = textdigest.list_reply(conn, verb, today)
@@ -336,17 +352,26 @@ def check(conn, settings: Settings, *, today: date | None = None,
             continue
         commands = parse(msg["text"])
         summary = "; ".join(f"{v} {' '.join(a)}" if v != "?" else "?" for v, a in commands) if commands else ""
+        at = msg["at"].strftime("%Y-%m-%d %H:%M:%S")
+        # A message to yourself can be in Messages twice (the sent copy and the received
+        # one, often synced in later from iCloud), each with its own guid: the same command
+        # at the same second is one message, acted on once.
+        copy = commands and conn.execute(
+            "SELECT 1 FROM replies WHERE received_at = ? AND command = ? AND message_guid != ?",
+            (at, summary, msg["guid"])).fetchone()
         # Claim the message first, so a run started at the same time skips it.
         claimed = conn.execute(
-            "INSERT OR IGNORE INTO replies (message_guid, received_at, command, result) VALUES (?, ?, ?, '')",
-            (msg["guid"], msg["at"].strftime("%Y-%m-%d %H:%M:%S"), summary)).rowcount
+            "INSERT OR IGNORE INTO replies (message_guid, received_at, command, result) VALUES (?, ?, ?, ?)",
+            (msg["guid"], at, summary, "a copy of a reply already handled" if copy else "")).rowcount
         conn.commit()
-        if not claimed:
+        if not claimed or copy:
             continue
         if not commands:
             conn.execute("UPDATE replies SET result = 'not a command' WHERE message_guid = ?", (msg["guid"],))
             conn.commit()
             continue
+        if now - msg["at"] > LIST_FRESH:      # a list asked for long ago would be out of date
+            commands = [("stale", [v]) if v in _LIST_VERBS else (v, a) for v, a in commands]
         # Only drafts in digests sent before this reply count.
         shown_before = [d for d in digests if d["sent_at"] <= msg["at"].strftime("%Y-%m-%d %H:%M:%S")]
         done = [phrase for verb, args in commands
