@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, get, patch, post } from '../api.ts'
+import RecentNotes from '../components/RecentNotes.tsx'
 import { ReminderList } from '../components/RemindersSection.tsx'
 import { daysFromToday, whenText } from '../format.ts'
 import type { DueRow, Reminder, Tag } from '../types.ts'
@@ -86,6 +87,8 @@ export default function ReachOut() {
         )}
         <p className="muted small">Add one from a person’s page.</p>
       </section>
+
+      <RecentNotes />
 
       <section className="stack section-gap">
         <div className="filters toolbar">

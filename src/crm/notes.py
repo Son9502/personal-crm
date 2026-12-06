@@ -81,6 +81,23 @@ def remove_note(conn, note_id: int) -> None:
     conn.commit()
 
 
+def recent_notes(conn, search: str | None = None, limit: int = 20) -> dict:
+    """Notes across everyone, newest first: {total, rows: [{id, contact_id, name, day,
+    body}]}. search keeps notes whose text or person's name has every word in it."""
+    where, params = [], []
+    for word in (search or "").split():
+        like = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        where.append("(n.body LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' "
+                     "OR COALESCE(c.nickname, '') LIKE ? ESCAPE '\\')")
+        params += [like, like, like]
+    sql = ("FROM contact_notes n JOIN contacts c ON c.id = n.contact_id"
+           + (" WHERE " + " AND ".join(where) if where else ""))
+    total = conn.execute(f"SELECT COUNT(*) {sql}", params).fetchone()[0]
+    rows = conn.execute(f"SELECT n.id, n.contact_id, c.name, n.day, n.body {sql} "
+                        "ORDER BY n.day DESC, n.id DESC LIMIT ?", (*params, max(1, limit))).fetchall()
+    return {"total": total, "rows": [dict(r) for r in rows]}
+
+
 def latest_notes(conn) -> dict[int, dict]:
     """Each contact's most recent note: {contact_id: {id, day, body}}."""
     out: dict[int, dict] = {}

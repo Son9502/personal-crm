@@ -971,6 +971,12 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         """Notes and logged calls / catch-ups, newest first (type: note or touch)."""
         return notes.timeline(conn, contact_id)
 
+    @app.get("/notes", dependencies=guarded)
+    def notes_recent(q: str | None = None, limit: int = Query(20, ge=1, le=200),
+                     conn=Depends(get_conn)):
+        """Notes across everyone, newest first; q matches words in the note or the name."""
+        return notes.recent_notes(conn, q, limit)
+
     @app.post("/contacts/{contact_id}/notes", dependencies=guarded, status_code=201)
     def note_add(contact_id: int, payload: NoteIn, today: date | None = None, conn=Depends(get_conn)):
         return {"id": notes.add_note(conn, contact_id, payload.body, today or date.today(), payload.day)}
