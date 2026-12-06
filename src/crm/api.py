@@ -58,6 +58,7 @@ from . import (
     vcard,
     zones,
 )
+from . import today as today_mod
 from .config import Settings
 from .errors import UserError
 
@@ -1002,6 +1003,12 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     def touch_remove(touch_id: int, conn=Depends(get_conn)):
         notes.remove_touch(conn, touch_id)
         return {"removed": touch_id}
+
+    @app.get("/today", dependencies=guarded)
+    def today_view(today: date | None = None, conn=Depends(get_conn)):
+        """The Today page: today's occasions and what's happening about each, drafts
+        waiting, reminders due, who to reach out to first, and the week's dates."""
+        return today_mod.overview(conn, today or date.today())
 
     @app.get("/calendar", dependencies=guarded)
     def calendar_view(start: date, end: date, today: date | None = None, conn=Depends(get_conn)):

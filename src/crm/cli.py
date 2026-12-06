@@ -45,6 +45,7 @@ from . import (
     vcard,
     whatsapp,
 )
+from . import today as today_mod
 
 _RAW = argparse.RawDescriptionHelpFormatter
 
@@ -2541,7 +2542,9 @@ def _run_daily(conn, settings, today) -> int:
                 warnings.append(f"Tidy-up: {made['problem']}.")
         except Exception as exc:
             print(f"tidy-up skipped: {exc}", file=sys.stderr)
-    keep_up = "\n\n".join(filter(None, [onetap.digest(conn, today, reply=texted), tidy_text,
+    on_today = today_mod.occasions(conn, today)
+    today_text = "\n".join(["Today:", *(today_mod.line(o) for o in on_today)]) if on_today else ""
+    keep_up = "\n\n".join(filter(None, [today_text, onetap.digest(conn, today, reply=texted), tidy_text,
                                         reminders.digest(conn, today, reply=texted),
                                         family.digest(conn, today), gifts.digest(conn, today)]))
     done = ("From your replies: " + "; ".join(reply_results)) if reply_results else ""
@@ -2553,7 +2556,9 @@ def _run_daily(conn, settings, today) -> int:
             phone = textdigest.compose(conn, today, new_ids, reply_results=reply_results,
                                        warnings=warnings, with_tidy=bool(tidy_text))
             if phone and _text_me(settings, phone):
-                replies.record_digest(conn, settings.my_handle, new_ids)
+                # today's waiting drafts are shown too, so "y #" can approve them
+                waiting = [o["outbox_id"] for o in on_today if o.get("plan") == "waiting"]
+                replies.record_digest(conn, settings.my_handle, list(dict.fromkeys([*new_ids, *waiting])))
     print(report.summary(settings.dry_run))
     return 1 if (report.failed or report.unknown) else 0
 
