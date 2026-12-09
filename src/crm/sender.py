@@ -33,6 +33,21 @@ end run
 """
 
 
+# A file (a photo): the path is passed as argv too. Messages only really sends files it
+# can read (e.g. in ~/Pictures); see media.stage. The answer here can't be trusted for
+# files, so whether it went is checked in Messages' database afterwards.
+_SEND_FILE_TO_PERSON = """
+on run argv
+    set f to POSIX file (item 1 of argv)
+    set target to item 2 of argv
+    tell application "Messages"
+        set svc to 1st account whose service type = {service}
+        send f to participant target of svc
+    end tell
+end run
+"""
+
+
 class SendError(RuntimeError):
     pass
 
@@ -74,6 +89,31 @@ def send(kind: str, handle: str, body: str, *, dry_run: bool, service: str = "im
     except subprocess.TimeoutExpired:
         raise SendTimeout(
             f"Messages didn't respond within {TIMEOUT_SECONDS}s; it may still have sent"
+        ) from None
+    if result.returncode != 0:
+        raise SendError(result.stderr.strip() or "osascript failed")
+
+
+def send_file(handle: str, path: str, *, dry_run: bool, service: str = "imessage") -> None:
+    """Hand one file (a photo) to Messages for a person. Returning means Messages took it,
+    not that it went: check with chatdb.photo_outcome."""
+    if not dry_run:
+        from .demo import refuse
+        refuse("send messages")
+    if dry_run:
+        print(f"[dry-run] -> person:{handle} via {service}: (photo {path})")
+        return
+    if sys.platform != "darwin":
+        raise SendError("Sending requires macOS with Messages signed in.")
+    if service not in _SERVICE_TYPES:
+        raise SendError(f"Can't send via {service!r}")
+    script = _SEND_FILE_TO_PERSON.replace("{service}", _SERVICE_TYPES[service])
+    try:
+        result = subprocess.run(["osascript", "-", str(path), handle], input=script,
+                                capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise SendTimeout(
+            f"Messages didn't respond within {TIMEOUT_SECONDS}s; the photo may still have sent"
         ) from None
     if result.returncode != 0:
         raise SendError(result.stderr.strip() or "osascript failed")

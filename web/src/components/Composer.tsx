@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { post } from '../api.ts'
+import { ApiError, post, putFile } from '../api.ts'
+import { PHOTO_TYPES, photoProblem } from '../photos.ts'
 import { todayIso } from '../dates.ts'
 import { useSendStatus } from '../status.ts'
 import type { OutboxItem, SendResult } from '../types.ts'
@@ -16,29 +17,48 @@ interface Props {
   onDone: (message: string) => void
   /** One-tap WhatsApp contact: approving puts it in Drafts → WhatsApp; nothing sends from here. */
   whatsapp?: boolean
+  /** A group chat: no photos yet. */
+  group?: boolean
 }
 
 /** Write a one-off message: save it as a draft, approve it for a later date, or send it
  *  now (after confirming the exact text). Nothing is sent without that confirmation. */
-export default function Composer({ contactId, name, callName, onDone, whatsapp = false }: Props) {
+export default function Composer({ contactId, name, callName, onDone, whatsapp = false, group = false }: Props) {
   const { paused, dry_run } = useSendStatus()
   const { run, busy, error } = useAction()
   const [body, setBody] = useState('')
   const [sendOn, setSendOn] = useState(todayIso())
   const [label, setLabel] = useState('')
   const [sendAt, setSendAt] = useState('')     // "HH:MM", or '' for the daily run time
+  const [photo, setPhoto] = useState<File | null>(null)
+  const [photoKey, setPhotoKey] = useState(0)  // clears the file input on reset
+  const canPhoto = !whatsapp && !group
   const today = sendOn === todayIso()
   const at = sendAt && !whatsapp ? sendAt : ''
 
   async function create(): Promise<OutboxItem> {
-    return post<OutboxItem>(`/contacts/${contactId}/messages`,
+    const file = canPhoto ? photo : null
+    const problem = file && photoProblem(file)
+    if (problem) throw new ApiError(400, problem)
+    const made = await post<OutboxItem>(`/contacts/${contactId}/messages`,
       { body, send_on: sendOn, label: label || null, send_at: at || null })
+    if (file) {
+      try {
+        await putFile(`/outbox/${made.id}/photo`, file)
+      } catch (err) {
+        await post(`/outbox/${made.id}/skip`).catch(() => {})   // all or nothing
+        throw err
+      }
+    }
+    return made
   }
 
   function reset() {
     setBody('')
     setLabel('')
     setSendAt('')
+    setPhoto(null)
+    setPhotoKey((k) => k + 1)
     setSendOn(todayIso())
   }
 
@@ -68,7 +88,7 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
   }
 
   async function sendNow() {
-    if (!window.confirm(`Send this to ${name} now?\n\n${body.trim()}`)) return
+    if (!window.confirm(`Send this to ${name} now?${photo && canPhoto ? `\n\n📎 ${photo.name}` : ''}\n\n${body.trim()}`)) return
     const result = await run(async () => {
       const made = await create()
       await post(`/outbox/${made.id}/approve`)
@@ -97,6 +117,13 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
               At (optional)</label>
             <input id="write-at" type="time" value={sendAt} disabled={busy}
               onChange={(e) => setSendAt(e.target.value)} />
+          </div>
+        )}
+        {canPhoto && (
+          <div className="field">
+            <label htmlFor="write-photo" title="Sent before the text, like a caption under it">Photo (optional)</label>
+            <input key={photoKey} id="write-photo" type="file" accept={PHOTO_TYPES} disabled={busy}
+              onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
           </div>
         )}
         <div className="field grow">

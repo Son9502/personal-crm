@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ApiError, patch, post } from '../api.ts'
 import { daysFromToday, friendlyDay } from '../dates.ts'
 import type { OutboxItem } from '../types.ts'
+import PhotoBox from './PhotoBox.tsx'
 import SendNowButton from './SendNowButton.tsx'
 import { fmtClock, fmtDateTime, fmtDay } from '../prefs.ts'
 
@@ -112,6 +113,8 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
       ) : (
         <p className="body">{item.body}</p>
       )}
+
+      {!editing && <PhotoBox item={item} onChanged={onChanged} />}
 
       {timing && (
         <div className="filters">

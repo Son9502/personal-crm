@@ -129,5 +129,8 @@ def factory_reset(settings: Settings, confirm: str | None) -> dict:
     moved = settings.db_path.with_name(f"{settings.db_path.name}.before-reset-{stamp}")
     os.replace(settings.db_path, moved)
     os.chmod(moved, 0o600)
+    photos = settings.home / ("media-dev.db" if settings.insecure_dev else "media.db")
+    if photos.exists():              # the photos belong with the old database (still encrypted)
+        os.replace(photos, photos.with_name(f"{photos.name}.before-reset-{stamp}"))
     db.connect(settings).close()     # a fresh one, migrated and seeded
     return {"contacts": contacts, "backup": str(moved)}

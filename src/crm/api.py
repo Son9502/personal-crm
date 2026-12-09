@@ -41,6 +41,7 @@ from . import (
     holidays,
     maccontacts,
     manage,
+    media,
     merge,
     messages,
     names,
@@ -624,8 +625,10 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
                     # spread out: the end of the window (their time, if they have a time zone)
                     "until": (target + timedelta(minutes=span)).strftime("%H:%M") if span else None,
                     "your_time": target.astimezone().isoformat(timespec="minutes")}
-        hidden = ("handle", "holiday_send_at", "timed_at", "send_exact")
+        hidden = ("handle", "holiday_send_at", "timed_at", "send_exact", "photo_id", "photo_sent_at")
         return [{**{k: r[k] for k in r.keys() if k not in hidden},
+                 # a photo goes before the text; photo_sent: it went, only the text is left
+                 "photo": bool(r["photo_id"]), "photo_sent": bool(r["photo_sent_at"]),
                  "note": service.show_note(r["note"], r["id"]) if r["note"] else None,
                  # someone with a time zone: when it goes out there, and here
                  "local_send": service.local_send(r["send_on"], r["timezone"], at, minutes)
@@ -778,6 +781,29 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         if not service.edit_body(conn, outbox_id, payload.body):
             raise HTTPException(409, "not editable")
         return {"ok": True}
+
+    @app.put("/outbox/{outbox_id}/photo", dependencies=guarded)
+    async def photo_put(outbox_id: int, request: Request, name: str | None = None,
+                        conn=Depends(get_conn)):
+        """The photo as the request body (JPEG, PNG, GIF or HEIC, at most 20 MB); replaces
+        any it had. An approved message goes back to draft."""
+        if int(request.headers.get("content-length") or 0) > media.MAX_BYTES:
+            raise UserError(f"The photo is too big: the most is {media.MAX_BYTES // 2**20} MB")
+        data = await request.body()
+        service.attach_photo(conn, settings, outbox_id, data, name)
+        return {"ok": True, **(media.info(settings, service.get_message(conn, outbox_id)["photo_id"]) or {})}
+
+    @app.get("/outbox/{outbox_id}/photo", dependencies=guarded)
+    def photo_get(outbox_id: int, conn=Depends(get_conn)):
+        row = service.get_message(conn, outbox_id)
+        got = media.get(settings, row["photo_id"]) if row and row["photo_id"] else None
+        if got is None:
+            raise HTTPException(404, "no photo")
+        return Response(got[1], media_type=got[0], headers={"Cache-Control": "private, no-store"})
+
+    @app.delete("/outbox/{outbox_id}/photo", dependencies=guarded)
+    def photo_delete(outbox_id: int, conn=Depends(get_conn)):
+        return {"removed": service.remove_photo(conn, settings, outbox_id)}
 
     @app.patch("/outbox/{outbox_id}/send-time", dependencies=guarded)
     def edit_send_time(outbox_id: int, payload: SendTimeEdit, conn=Depends(get_conn)):

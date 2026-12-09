@@ -27,6 +27,10 @@ export interface OutboxItem {
   sent_via: 'whatsapp' | null
   /** The contact's time zone, if they have one. */
   timezone?: string | null
+  /** It has a photo, sent before the text (GET /outbox/{id}/photo). */
+  photo?: boolean
+  /** The photo went; only the text is left to send. */
+  photo_sent?: boolean
   /** Its own send time ("HH:MM"), if you gave it one. */
   send_at?: string | null
   /** A send time of its own (own) or its holiday's: when it goes (their clock, and here). */

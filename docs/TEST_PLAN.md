@@ -73,6 +73,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M45 | A message's own send time | Two or three messages to you |
 | M46 | Time zones for people abroad, in one go | No |
 | M47 | A holiday's send time, spread out | A few messages to you |
+| M48 | Photos on messages | Two or three photos to you |
 
 ### M1. Setup and encryption
 
@@ -1059,6 +1060,30 @@ over 30 minutes (Settings) for these steps.
 | 47.9 | `crm holiday edit "Test Day" --spread` | "sent <time>–<time + 30 min>" again | |
 | 47.10 | Settings → spread Off, then Holidays → Test Day | "at <time> on the day, all at once"; the Edit form has no **All at exactly** box | |
 | 47.11 | Put the spread back to 30 minutes; `crm holiday remove "Test Day" --force` | Gone; your sent message stays in your history | |
+
+### M48. Photos on messages
+
+About 15 minutes. Merge, then `make restart` (schema v29; a backup is made first). Photos
+go only to you. Have a JPEG on your Desktop and, if you can, a HEIC from your iPhone
+(AirDrop one over).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 48.1 | Your contact → Write a message "photo test 1", **Photo**: the JPEG → Save as draft | "Saved as draft #…"; in Drafts its card shows the photo, "Goes before the text.", **Change photo** and **Remove photo** | |
+| 48.2 | Click the photo | It opens full size in a new tab | |
+| 48.3 | `ls -l ~/.personal-crm/media.db` and `head -c 16 ~/.personal-crm/media.db \| xxd` | `-rw-------`; the first bytes are random, not "SQLite format 3" | |
+| 48.4 | Approve it, then **Send now** | In your chat with yourself: the photo, then the text under it | |
+| 48.5 | `ls -la ~/Pictures/Carmen` | Empty (Messages has its own copy) | |
+| 48.6 | `crm outbox --status sent` | That message ends with "📎 sent" | |
+| 48.7 | `crm write <your id> "photo test 2" --photo ~/Desktop/<the JPEG>`, `crm approve <id>`, `crm send-now <id>` | Photo, then text, in your chat | |
+| 48.8 | Write "photo test 3" with the HEIC, approve, Send now | It arrives (in Chrome the preview on the card may not show: browsers other than Safari can't show HEIC; the photo still sends) | |
+| 48.9 | Write a draft, approve it, then **Add photo** on its card | "Photo added: approve it again to send."; it's a draft again | |
+| 48.10 | **Remove photo** | "Photo removed."; the card shows **Add photo** again | |
+| 48.11 | **Change photo** → pick a PDF | "Use a JPEG, PNG, GIF or HEIC photo"; nothing changed | |
+| 48.12 | A WhatsApp contact's page, and a group chat's page | No **Photo** field when writing; their drafts have no **Add photo** | |
+| 48.13 | `CRM_DRY_RUN=1 crm run-daily` while a draft with a photo is new | Its digest line ends with "· 📎 photo" | |
+| 48.14 | Optional: a contact set to SMS (with a phone that gets your SMS), a photo over 1 MB | It arrives, smaller | |
+| 48.15 | Skip or remove the test drafts you didn't send | — | |
 
 ## 3. When to run what
 
