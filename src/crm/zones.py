@@ -126,3 +126,40 @@ def choices(handles) -> dict:
     and the common ones."""
     return {"suggested": suggest(handles),
             "common": [{"zone": z, "label": label} for z, label in COMMON]}
+
+
+def fill_plan(conn) -> dict:
+    """People with no time zone whose main number is from another country. Countries with
+    one time zone can be set for them safely ("fill": [{id, name, handle, country, zone,
+    label}]); countries with several need you to pick ("choose": [{id, name, handle,
+    country}]). Only the main number counts: it's where their messages go. Archived
+    contacts and group chats are left out."""
+    mine = default_country()
+    fill, choose = [], []
+    for r in conn.execute("""SELECT id, name, handle FROM contacts
+                             WHERE timezone IS NULL AND kind = 'person' AND archived_at IS NULL
+                             ORDER BY name COLLATE NOCASE"""):
+        cc = country_of(r["handle"])
+        if not cc or cc == mine:
+            continue
+        country, zones = COUNTRY_ZONES[cc]
+        row = {"id": r["id"], "name": r["name"], "handle": r["handle"], "country": country}
+        if len(zones) == 1:
+            fill.append({**row, "zone": zones[0][0], "label": zones[0][1]})
+        else:
+            choose.append(row)
+    return {"fill": fill, "choose": choose}
+
+
+def fill(conn, ids=None) -> int:
+    """Set the time zone fill_plan suggests, for everyone in it or only these ids. Anyone
+    not in the plan (a time zone set meanwhile, a country with several) is left alone.
+    Returns how many were set."""
+    wanted = None if ids is None else set(ids)
+    done = 0
+    for r in fill_plan(conn)["fill"]:
+        if wanted is None or r["id"] in wanted:
+            done += conn.execute("UPDATE contacts SET timezone = ? WHERE id = ? AND timezone IS NULL",
+                                 (r["zone"], r["id"])).rowcount
+    conn.commit()
+    return done

@@ -26,6 +26,10 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   `crm send-at 12 6pm`. It goes at that time on its day (their time, if they have a time
   zone), even after 9 PM, instead of with the daily run, and stays approved. The digest,
   Today and the outbox show the time.
+- **Time zones for people abroad, in one go:** Contacts offers to set them for people whose
+  number is from a country with one time zone (Nigeria: Lagos, UK: London, …), so their
+  messages stop arriving at your time; or `crm contact zones`. Countries with several time
+  zones are listed to set on each person's page.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

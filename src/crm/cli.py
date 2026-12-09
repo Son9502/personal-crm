@@ -44,6 +44,7 @@ from . import (
     tidy,
     vcard,
     whatsapp,
+    zones,
 )
 from . import today as today_mod
 
@@ -358,6 +359,14 @@ def build_parser() -> argparse.ArgumentParser:
     cm.add_argument("keep", type=int, help="the contact to keep")
     cm.add_argument("other", type=int, help="the contact to merge into it (deleted after)")
     cm.add_argument("--yes", action="store_true", help="don't ask for confirmation")
+    cz = _command(csub, "zones", "set time zones for people abroad, from their number's country",
+                  "For people with no time zone whose main number is from another country with "
+                  "one time zone (Nigeria: Lagos, UK: London, ...). Without a time zone they get "
+                  "messages at your time, which can be the middle of the night there. Shows who "
+                  "and asks first, unless --yes. Countries with several time zones (Australia, "
+                  "Brazil, Mexico, ...) are listed for you to set on their page.",
+                  ["crm contact zones", "crm contact zones --yes"])
+    cz.add_argument("--yes", action="store_true", help="don't ask for confirmation")
     cnd = _command(csub, "not-duplicates", "two people aren't the same: stop suggesting them",
                    examples=["crm contact not-duplicates 4 9", "crm contact not-duplicates 4 9 --undo"])
     cnd.add_argument("a", type=int)
@@ -1399,6 +1408,26 @@ def _contact(args, conn, settings, today) -> int:
         print(f"Merged into #{args.keep} {p['keep']['name']}")
         if note := service.refresh_messages(conn, settings, today):
             print(f"Note: {note}", file=sys.stderr)
+    elif args.action == "zones":
+        plan = zones.fill_plan(conn)
+        for r in plan["fill"]:
+            print(f"#{r['id']:<4} {r['name']:<28} {r['handle']:<16} {r['country']} -> {r['zone']}")
+        if plan["choose"]:
+            print("\nSeveral time zones, so set these on their page "
+                  "(crm contact edit <id> --timezone ...):")
+            for r in plan["choose"]:
+                print(f"#{r['id']:<4} {r['name']:<28} {r['handle']:<16} {r['country']}")
+        if not plan["fill"]:
+            if not plan["choose"]:
+                print("Everyone abroad has a time zone.")
+            return 0
+        if not args.yes:
+            if not sys.stdin.isatty():
+                raise manage.UserError("Not a terminal: add --yes to set these")
+            if input(f"Set these {len(plan['fill'])} time zone(s)? [y/N] ").strip().lower() not in ("y", "yes"):
+                print("Cancelled")
+                return 1
+        print(f"Set {zones.fill(conn, [r['id'] for r in plan['fill']])} time zone(s)")
     elif args.action == "not-duplicates":
         merge.not_duplicates(conn, args.a, args.b, undo=args.undo)
         print("They'll be suggested again." if args.undo else "Won't suggest them again.")
