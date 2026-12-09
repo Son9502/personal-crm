@@ -5,7 +5,7 @@ import { useSendStatus } from '../status.ts'
 import type { OutboxItem, SendResult } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import { describeSend } from '../format.ts'
-import { fmtDay } from '../prefs.ts'
+import { fmtClock, fmtDay } from '../prefs.ts'
 
 interface Props {
   contactId: number
@@ -26,16 +26,19 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
   const [body, setBody] = useState('')
   const [sendOn, setSendOn] = useState(todayIso())
   const [label, setLabel] = useState('')
+  const [sendAt, setSendAt] = useState('')     // "HH:MM", or '' for the daily run time
   const today = sendOn === todayIso()
+  const at = sendAt && !whatsapp ? sendAt : ''
 
   async function create(): Promise<OutboxItem> {
     return post<OutboxItem>(`/contacts/${contactId}/messages`,
-      { body, send_on: sendOn, label: label || null })
+      { body, send_on: sendOn, label: label || null, send_at: at || null })
   }
 
   function reset() {
     setBody('')
     setLabel('')
+    setSendAt('')
     setSendOn(todayIso())
   }
 
@@ -58,7 +61,9 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
       reset()
       onDone(whatsapp
         ? `Approved #${done.id}: on ${fmtDay(done.send_on)} it waits in Drafts → WhatsApp for you to send.`
-        : `Approved #${done.id}: it goes out on ${fmtDay(done.send_on)} with the daily run.`)
+        : at
+          ? `Approved #${done.id}: it goes out on ${fmtDay(done.send_on)} at ${fmtClock(at)}.`
+          : `Approved #${done.id}: it goes out on ${fmtDay(done.send_on)} with the daily run.`)
     }
   }
 
@@ -86,6 +91,14 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
           <input id="write-on" type="date" min={todayIso()} value={sendOn} disabled={busy}
             onChange={(e) => setSendOn(e.target.value)} />
         </div>
+        {!whatsapp && (
+          <div className="field">
+            <label htmlFor="write-at" title="Empty: with the daily run. Their time, if they have a time zone">
+              At (optional)</label>
+            <input id="write-at" type="time" value={sendAt} disabled={busy}
+              onChange={(e) => setSendAt(e.target.value)} />
+          </div>
+        )}
         <div className="field grow">
           <label htmlFor="write-label">What it's for (optional)</label>
           <input id="write-label" value={label} disabled={busy} onChange={(e) => setLabel(e.target.value)}
@@ -99,12 +112,13 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
       {error && <p className="error">{error}</p>}
       <div className="actions">
         <button disabled={busy || !body.trim()}>Save as draft</button>
-        {today && !whatsapp ? (
+        {today && !whatsapp && !at ? (
           <button type="button" className="primary" disabled={busy || !body.trim() || paused}
             onClick={sendNow}>Send now…</button>
         ) : (
           <button type="button" className="primary" disabled={busy || !body.trim() || !sendOn}
-            onClick={approveForLater}>{whatsapp && today ? 'Approve, to send on WhatsApp' : `Approve for ${sendOn}`}</button>
+            onClick={approveForLater}>{whatsapp && today ? 'Approve, to send on WhatsApp'
+              : `Approve for ${today ? 'today' : sendOn}${at ? ` at ${fmtClock(at)}` : ''}`}</button>
         )}
       </div>
     </form>

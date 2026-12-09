@@ -25,8 +25,12 @@ export interface OutboxItem {
   send_via: 'messages' | 'whatsapp'
   /** Sent from WhatsApp by you (one-tap send); null for Messages. */
   sent_via: 'whatsapp' | null
-  /** A holiday with its own send time: when it goes (their clock, and here). */
-  holiday_time?: { at: string; timezone: string | null; your_time: string } | null
+  /** The contact's time zone, if they have one. */
+  timezone?: string | null
+  /** Its own send time ("HH:MM"), if you gave it one. */
+  send_at?: string | null
+  /** A send time of its own (own) or its holiday's: when it goes (their clock, and here). */
+  send_time?: { at: string; timezone: string | null; your_time: string; own: boolean } | null
   /** One-tap send: links that open WhatsApp with the message filled in. */
   whatsapp?: { app_link: string | null; web_link: string | null; due: boolean } | null
 }

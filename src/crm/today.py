@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from . import agenda, onetap, reminders
+from . import agenda, onetap, prefs, reminders
 
 # What the text for an occasion is doing, from its outbox status. "act" marks the ones
 # that may need you: nothing will go out unless you do something.
@@ -28,8 +28,13 @@ _NONE = ("none", "nothing planned", True)
 
 def _message_for(conn, occasion_id: int, day: date):
     """The occasion's message for that day, if one was made (there's at most one)."""
-    return conn.execute("SELECT id, status FROM outbox WHERE occasion_id = ? AND send_on = ?",
-                        (occasion_id, day.isoformat())).fetchone()
+    return conn.execute(
+        """SELECT x.id, x.status, CASE WHEN c.send_via = 'whatsapp' THEN NULL
+                                       ELSE COALESCE(x.send_at, h.send_at) END AS timed_at
+           FROM outbox x JOIN contacts c ON c.id = x.contact_id
+           JOIN occasions o ON o.id = x.occasion_id LEFT JOIN holidays h ON h.id = o.holiday_id
+           WHERE x.occasion_id = ? AND x.send_on = ?""",
+        (occasion_id, day.isoformat())).fetchone()
 
 
 def _holiday_counts(conn, holiday_id: int, day: date) -> dict[str, int]:
@@ -60,6 +65,8 @@ def occasions(conn, day: date) -> list[dict]:
         if e["kind"] in ("birthday", "anniversary", "occasion"):
             msg = _message_for(conn, e["occasion_id"], day) if "occasion_id" in e else None
             plan, text, act = _PLAN.get(msg["status"], _NONE) if msg else _NONE
+            if plan == "sending" and msg["timed_at"] and msg["status"] == "approved":
+                text = f"text sends at {prefs.clock(conn, msg['timed_at'])}"
             if plan == "waiting":
                 text += f": y {msg['id']}"
             people.append({"kind": e["kind"], "title": e["title"], "name": e["name"],

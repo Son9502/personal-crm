@@ -145,3 +145,11 @@ def run_due(conn, now: datetime) -> bool:
 def last_scheduled_run(conn) -> str | None:
     row = conn.execute("SELECT MAX(started_at) FROM daily_runs").fetchone()
     return row[0] if row else None
+
+
+def clock(conn, hhmm: str) -> str:
+    """ "18:00" the way Settings says: "6:00 PM" or "18:00"."""
+    h, m = map(int, hhmm.split(":"))
+    if load(conn)["time_format"] == "24h":
+        return f"{h:02d}:{m:02d}"
+    return f"{h % 12 or 12}:{m:02d} {'AM' if h < 12 else 'PM'}"

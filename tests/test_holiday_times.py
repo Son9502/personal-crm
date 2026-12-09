@@ -111,11 +111,11 @@ def test_wake_command_and_api(env):
     assert client.patch("/holidays/New Year", json={"send_at": "soon"}, headers=H).status_code == 400
     _approved_new_year(conn)
     [row] = client.get("/outbox", headers=H).json()
-    assert row["holiday_time"]["at"] == "00:00" and row["send_window"] is None and row["local_send"] is None
+    assert row["send_time"]["at"] == "00:00" and row["send_window"] is None and row["local_send"] is None
     assert "holiday_send_at" not in row
     h = client.patch("/holidays/New Year", json={"send_at": "default"}, headers=H).json()
     assert (h["send_at"], h["wake_command"]) == (None, None)
-    assert client.get("/outbox", headers=H).json()[0]["holiday_time"] is None
+    assert client.get("/outbox", headers=H).json()[0]["send_time"] is None
 
 
 def test_cli(env, capsys):
