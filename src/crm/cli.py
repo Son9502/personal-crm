@@ -667,6 +667,11 @@ def build_parser() -> argparse.ArgumentParser:
     he.add_argument("--send-at", metavar="TIME",
                     help='send its messages at this time on the day, e.g. midnight, 00:00, "8:30 AM" '
                          '(in their time zone if they have one); "default" = the daily run time')
+    hexact = he.add_mutually_exclusive_group()
+    hexact.add_argument("--exact", dest="send_exact", action="store_true", default=None,
+                        help="send everyone's at exactly --send-at (e.g. New Year's at midnight)")
+    hexact.add_argument("--spread", dest="send_exact", action="store_false",
+                        help="spread them out after --send-at, like the daily run (the default)")
     hwhen = he.add_mutually_exclusive_group()
     hwhen.add_argument("--date", metavar="MM-DD", help="switch to the same date every year")
     hwhen.add_argument("--rule", metavar='"4th thu nov"', help="switch to a weekday rule")
@@ -1510,10 +1515,11 @@ def _holiday(args, conn, today) -> int:
             conn, args.holiday, name=args.name, greeting=args.greeting, date_value=args.date,
             rule=args.rule, listed=args.listed, add_dates=args.add_date,
             remove_years=args.remove_year, lead_days=args.lead_days, send_at=args.send_at,
+            send_exact=args.send_exact,
         )
         h = manage.get_holiday(conn, args.name or args.holiday)
         extra = f"; {retired} pending message(s) skipped, run `crm plan` to redraft" if retired else ""
-        at = f", sent at {h.send_at}" if h.send_at else ""
+        at = f", sent {service.timed_slot(conn, None, h.send_at, h.send_exact)}" if h.send_at else ""
         print(f"{h.name}: updated ({h.describe()}{at}){extra}")
     elif args.action == "show":
         h = manage.get_holiday(conn, args.holiday)
@@ -1521,7 +1527,9 @@ def _holiday(args, conn, today) -> int:
         print(f"#{h.id} {h.name}: {h.describe()}, next {when or 'none listed'}")
         print(f"  greeting: {h.greeting or 'Happy ' + h.name}   lead days: {h.lead_days}")
         if h.send_at:
-            print(f"  sent at {h.send_at} on the day (in their time zone if they have one), not at the daily run")
+            how = "all at exactly that time" if h.send_exact or not service.spread(conn) else "spread out"
+            print(f"  sent {service.timed_slot(conn, None, h.send_at, h.send_exact)} on the day ({how}; "
+                  "in their time zone if they have one), not at the daily run")
             if wake := service.wake_command(h, today):
                 print(f"  to have the Mac awake then (asks your password once): {wake}")
         if h.rule == "listed" and h.dates:
@@ -2522,11 +2530,31 @@ def _text_me(settings, message: str) -> bool:
         return False
 
 
+# Each check keeps the Mac awake a little past the next one (every 5 minutes), so a
+# holiday's spread-out sends finish even if the Mac was only woken for the start.
+AWAKE_FOR = timedelta(minutes=6)
+
+
+def _stay_awake(report) -> None:
+    """While a holiday's spread-out sends are under way (report.awake_until), keep the Mac
+    from sleeping until the next check, or until the last one is due if that's sooner.
+    caffeinate -i: the display may still sleep. Nothing to do on a Mac without caffeinate."""
+    if not report.awake_until or not shutil.which("caffeinate"):
+        return
+    left = report.awake_until - datetime.now().astimezone() + timedelta(minutes=1)
+    seconds = int(min(left, AWAKE_FOR).total_seconds())
+    if seconds > 0:
+        import subprocess
+        subprocess.Popen(["caffeinate", "-i", "-t", str(seconds)], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def _send_local(conn, settings, today) -> int:
     """Between daily runs (the 5-minute check): send what's come due since: messages to
     people with a time zone whose time has come there, and spread-out messages whose
     minute has come. Prints (to daily.log) only when something happened."""
     report = service.send_due(conn, settings, today, only_local=True)
+    _stay_awake(report)
     if report.sent or report.failed or report.unknown:
         mode = "dry run" if settings.dry_run else "live"
         print(f"=== scheduled send {datetime.now():%Y-%m-%d %H:%M} ({mode}) ===")
@@ -2563,6 +2591,7 @@ def _run_daily(conn, settings, today) -> int:
             print(f"replies skipped: {exc}", file=sys.stderr)
     new_ids = service.plan_drafts(conn, settings, today)
     report = service.send_due(conn, settings, today)
+    _stay_awake(report)
 
     warnings = list(manage.holiday_warnings(conn, today))
     if problem := drafts.llm_problem(settings):

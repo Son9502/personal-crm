@@ -30,7 +30,7 @@ export interface OutboxItem {
   /** Its own send time ("HH:MM"), if you gave it one. */
   send_at?: string | null
   /** A send time of its own (own) or its holiday's: when it goes (their clock, and here). */
-  send_time?: { at: string; timezone: string | null; your_time: string; own: boolean } | null
+  send_time?: { at: string; until: string | null; timezone: string | null; your_time: string; own: boolean } | null
   /** One-tap send: links that open WhatsApp with the message filled in. */
   whatsapp?: { app_link: string | null; web_link: string | null; due: boolean } | null
 }
@@ -72,6 +72,8 @@ export interface Holiday {
   contacts?: number
   /** "HH:MM": its messages go at this time on the day, not at the daily run. */
   send_at?: string | null
+  /** All at exactly send_at, not spread out over the send_spread setting. */
+  send_exact?: boolean
   /** The one-off command that wakes the Mac 5 minutes before (you run it). */
   wake_command?: string | null
 }

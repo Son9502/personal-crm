@@ -50,7 +50,9 @@ def _drafts(conn, rows, day, today, title: str) -> str:
     lines = [f"✏️ {title} ({len(rows)})"]
     for r in rows:
         label = f" · {r['label']}" if r["label"] else ""
-        at = f" at {prefs.clock(conn, r['timed_at'])}" if r["timed_at"] else ""
+        from .service import timed_slot
+        slot = timed_slot(conn, r["send_at"], r["holiday_at"], r["send_exact"]) if r["timed_at"] else None
+        at = f" {slot}" if slot else ""
         lines += ["", f"#{r['id']} {r['name']}{label} · {day(r['send_on'], today)}{at}", f"“{r['body']}”"]
         if r["note"]:
             from .service import show_note
@@ -59,6 +61,8 @@ def _drafts(conn, rows, day, today, title: str) -> str:
 
 
 _DRAFT_SQL = """SELECT x.id, x.send_on, x.body, x.note, c.name, COALESCE(o.label, x.label) AS label,
+                       x.send_at, h.send_exact,
+                       CASE WHEN c.send_via = 'whatsapp' THEN NULL ELSE h.send_at END AS holiday_at,
                        CASE WHEN c.send_via = 'whatsapp' THEN NULL
                             ELSE COALESCE(x.send_at, h.send_at) END AS timed_at
                 FROM outbox x JOIN contacts c ON c.id = x.contact_id

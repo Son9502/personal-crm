@@ -39,6 +39,7 @@ class Holiday:
     lead_days: int = 3  # default for contacts who get this holiday
     dates: dict[int, date] = field(default_factory=dict)  # listed rule: year -> date
     send_at: str | None = None   # "HH:MM": its messages go at this time, not the daily run
+    send_exact: bool = False     # all at exactly send_at, not spread out (send_spread)
 
     def on(self, year: int) -> date | None:
         """The holiday's date in `year`, or None if no date is listed for that year."""
@@ -122,7 +123,8 @@ def load(conn) -> list[Holiday]:
         dates.setdefault(hid, {})[year] = date(year, month, day)
     return [
         Holiday(r["id"], r["name"], r["rule"], r["month"], r["day"], r["weekday"], r["nth"],
-                r["greeting"], r["lead_days"], dates.get(r["id"], {}), r["send_at"])
+                r["greeting"], r["lead_days"], dates.get(r["id"], {}), r["send_at"],
+                bool(r["send_exact"]))
         for r in conn.execute("SELECT * FROM holidays ORDER BY name")
     ]
 

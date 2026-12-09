@@ -134,7 +134,7 @@ def list_outbox(conn, status: str | None = None):
     sql = """SELECT x.id, x.send_on, x.status, x.body, x.error, x.attempted_at, x.sent_at,
                     x.source, x.note, x.contact_id, x.occasion_id, c.name, c.kind, c.timezone,
                     COALESCE(o.label, x.label) AS label, o.holiday_id, c.handle, c.send_via, x.sent_via,
-                    x.send_at, h.send_at AS holiday_send_at,
+                    x.send_at, h.send_at AS holiday_send_at, h.send_exact,
                     COALESCE(x.send_at, h.send_at) AS timed_at
              FROM outbox x
              JOIN contacts c ON c.id = x.contact_id
@@ -318,6 +318,7 @@ class SendReport(NamedTuple):
     deferred: int = 0   # over the per-run cap; they go out on the next run
     paused: bool = False
     later: int = 0      # waiting for the daily run time where the contact lives
+    awake_until: datetime | None = None   # a holiday's spread-out sends are under way: keep the Mac up
 
     def summary(self, dry_run: bool) -> str:
         if self.paused:
@@ -338,7 +339,7 @@ def _service_for(row) -> str:
 
 
 _SEND_SQL = """SELECT x.id, x.body, x.send_on, x.status, c.name, c.kind, c.handle, c.service, c.timezone,
-                     c.send_via, s.service AS detected_service,
+                     c.send_via, s.service AS detected_service, x.send_at, hs.send_exact,
                      COALESCE(x.send_at, hs.send_at) AS timed_at
               FROM outbox x
               JOIN contacts c ON c.id = x.contact_id
@@ -372,6 +373,26 @@ def timed_target(send_on: str, send_at: str | None, timezone: str | None) -> dat
     naive = datetime.combine(date.fromisoformat(send_on), time.fromisoformat(send_at))
     tz = _zone(timezone)
     return naive.replace(tzinfo=tz) if tz else naive.astimezone()
+
+
+def timed_spread(own_at: str | None, holiday_at: str | None, exact, minutes: int) -> int:
+    """How many minutes a timed message's sends are spread over: a holiday's send time
+    uses the send_spread setting unless the holiday is set to exact; a message's own time
+    is always exact (0)."""
+    return minutes if holiday_at and not own_at and not exact else 0
+
+
+def timed_slot(conn, own_at: str | None, holiday_at: str | None, exact) -> str | None:
+    """ "at 6:00 PM" or "6:00 PM–6:30 PM" (spread), in your time format; None without a
+    send time of its own or its holiday's."""
+    from . import prefs
+    at = own_at or holiday_at
+    if not at:
+        return None
+    span = timed_spread(own_at, holiday_at, exact, spread(conn))
+    if not span:
+        return f"at {prefs.clock(conn, at)}"
+    return f"{prefs.clock(conn, at)}–{prefs.clock(conn, _plus(time.fromisoformat(at), span).strftime('%H:%M'))}"
 
 
 def _send_one(conn, settings: Settings, row) -> str:
@@ -526,6 +547,11 @@ def send_due(conn, settings: Settings, today: date, now: datetime | None = None,
     - With sends spread out (the send_spread setting, in minutes), each message gets its
       own minute in that window after the daily run time (here, or theirs), so people
       don't all get theirs at once. Late ones (from earlier days) don't wait.
+    - A message with its own send time goes at exactly that time; one with its holiday's
+      send time gets its own minute in the spread window after it, unless the holiday is
+      set to exact. Either way, in their time zone if they have one, even after 9 PM;
+      missed by more than 3 hours, it goes the normal way. While a holiday's window is
+      under way, awake_until says until when to keep the Mac awake.
     - The 5-minute check (only_local=True) sends what has come due between daily runs:
       messages to people with a time zone, and spread-out ones; never after 9 PM.
     - Messages more than SEND_GRACE_DAYS late (in their time zone, if they have one) are
@@ -544,12 +570,16 @@ def send_due(conn, settings: Settings, today: date, now: datetime | None = None,
                     " ORDER BY x.send_on, x.id",   # WhatsApp ones wait for you (onetap)
         ((today + timedelta(days=1)).isoformat(),),
     ).fetchall()
-    rows, later = [], 0
+    rows, later, awake_until = [], 0, None
     for row in candidates:
         target = timed_target(row["send_on"], row["timed_at"], row["timezone"])
         if target is not None:          # its own time, or the holiday's (New Year's at midnight)
+            span = timed_spread(row["send_at"], row["timed_at"], row["send_exact"], window)
+            start, target = target, target + timedelta(minutes=offset(row["id"], row["send_on"], span))
             if now < target:
                 later += 1
+                if span and now >= start:   # its holiday's window is under way
+                    awake_until = max(awake_until or target, target)
                 continue
             if now - target <= TIMED_GRACE:
                 rows.append((row, 0))   # a time you chose: the 9 PM cutoff doesn't apply
@@ -600,4 +630,4 @@ def send_due(conn, settings: Settings, today: date, now: datetime | None = None,
         sent += outcome == "sent"
         failed += outcome == "failed"
         unknown += outcome == "unknown"
-    return SendReport(sent, failed, unknown, deferred, later=later)
+    return SendReport(sent, failed, unknown, deferred, later=later, awake_until=awake_until)

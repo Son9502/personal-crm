@@ -30,6 +30,11 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   number is from a country with one time zone (Nigeria: Lagos, UK: London, …), so their
   messages stop arriving at your time; or `crm contact zones`. Countries with several time
   zones are listed to set on each person's page.
+- **A holiday's send time is spread out** like the daily run: with Christmas at 6 PM and
+  a 30-minute spread, each person gets theirs at their own minute between 6:00 and 6:30
+  (their time, if they have a time zone), and the Mac is kept awake while they go. Tick
+  **All at exactly** (or `--exact`) for New Year's at midnight; holidays that already had
+  a time stay exact.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

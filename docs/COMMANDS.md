@@ -68,6 +68,8 @@ crm holiday add Diwali --listed 2026-11-08 2027-10-29
 crm holiday edit Easter --add-date 2036-04-13   # crm plan warns when dates run out
 crm holiday edit Christmas --greeting "Happy holidays"
 crm holiday edit Christmas --lead-days 7    # default for everyone who gets it
+crm holiday edit Christmas --send-at 6pm    # spread out after 6 PM, like the daily run
+crm holiday edit "New Year" --send-at midnight --exact   # everyone at exactly midnight
 
 crm plan                     # draft anything coming up within each occasion's lead_days
 crm outbox --status draft    # review

@@ -35,7 +35,7 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | **oxlint** | Node 22 | Any warning in `web/src` (React rules, hooks, purity) |
 | **TypeScript + Vite build** | Node 22 | Type errors in the web app, or a build that doesn't finish |
 
-## What the tests cover (981 tests)
+## What the tests cover (990 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -88,6 +88,7 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | Today | `test_today.py` | 4 | **Each occasion says what's happening** (texted, sends today, draft waiting with `y #`, skipped or nothing planned with `called #`), birthdays then anniversaries then the rest, and the digest section's lines; nothing today is empty. **A holiday is one line of counts**, a holiday nobody gets isn't listed, and **relatives' birthdays** are. **The daily run leads with Today** and records a waiting draft so `y #` approves it. `GET /today` (auth and its parts). |
 | A message's own send time | `test_send_times.py` | 9 | **It waits for its time**, not the daily run; **after 9 PM** when you chose it; **at their time in their time zone**; **missed by more than 3 hours it goes the normal way**; **its own time wins over its holiday's**. Setting and clearing it keeps the status (no re-approving), bad times refused, sent or skipped refused, a missing id. **The digest, Today and the outbox show it**, in the 12- or 24-hour setting. API (one-off with a time, `PATCH /outbox/{id}/send-time`, `send_time.own`, no internal fields) and CLI (`write --at`, `send-at`, `outbox`). |
 | Time zones for people abroad | `test_zone_fill.py` | 5 | **Only people with no time zone whose main number is from another country with one time zone** (Nigeria, the UK); several-zone countries (Brazil) listed to pick, never set; your own country, emails, people who already have one, archived contacts and a foreign *extra* number left out; **another home country** (CRM_DEFAULT_COUNTRY). Setting only who's picked and still in the plan. API (auth, plan, set) and CLI (`crm contact zones`: shows, asks, cancel changes nothing, `--yes`). |
+| A holiday's send time, spread out | `test_holiday_spread.py` | 9 | **Each person at their own minute** in the window after the holiday's time (none before it, all within it, not all at once); **exact sends them all at once**; **a message's own time stays exact**; **their time zone**; missed by more than 3 hours it goes the normal way. **Keeping the Mac awake:** `awake_until` only while a window is under way (not before, not after, not when exact), and `caffeinate -i -t` until the next check (capped at 6 minutes), nothing without caffeinate. The window in the digest and the outbox API (`until`). Holiday API (`send_exact`) and CLI (`--exact`, `--spread`, `show`). |
 
 Keep this table in step with the tests: when a file gains or loses tests, update its
 count and what it checks. `pytest --collect-only -q | grep :: | cut -d: -f1 | sort | uniq -c`
