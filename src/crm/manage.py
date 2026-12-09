@@ -576,9 +576,10 @@ def add_holiday(conn, name: str, *, date_value: str | None = None, rule: str | N
 def edit_holiday(conn, key: str, *, name: str | None = None, greeting: str | None = None,
                  date_value: str | None = None, rule: str | None = None, listed: bool = False,
                  add_dates=(), remove_years=(), lead_days: int | None = None,
-                 send_at: str | None = None) -> int:
+                 send_at: str | None = None, send_exact: bool | None = None) -> int:
     """Change a holiday for everyone who has it. Pass greeting="" for the default greeting,
-    send_at="" (or "default") to go back to the daily run time.
+    send_at="" (or "default") to go back to the daily run time. send_exact: its messages
+    all go at exactly send_at (True), or spread out like the daily run (False).
     A new lead_days applies to everyone still on the old default (not to people whose
     lead days were changed with `crm occasion edit`).
 
@@ -593,11 +594,13 @@ def edit_holiday(conn, key: str, *, name: str | None = None, greeting: str | Non
                         "only apply to holidays with a date per year")
     by_year = _parse_listed(add_dates)
     if not (name is not None or greeting is not None or columns or by_year or remove_years
-            or lead_days is not None or send_at is not None):
+            or lead_days is not None or send_at is not None or send_exact is not None):
         raise UserError("Nothing to change")
     if send_at is not None:
         conn.execute("UPDATE holidays SET send_at = ? WHERE id = ?",
                      (holidays.parse_send_at(send_at), holiday.id))
+    if send_exact is not None:
+        conn.execute("UPDATE holidays SET send_exact = ? WHERE id = ?", (int(send_exact), holiday.id))
     if lead_days is not None:
         _check_lead_days(lead_days)
         conn.execute("UPDATE holidays SET lead_days = ? WHERE id = ?", (lead_days, holiday.id))

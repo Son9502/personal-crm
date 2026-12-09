@@ -90,9 +90,12 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
           {onWhatsApp && <div>on WhatsApp: you send it (one tap)</div>}
           {item.send_time && (
             <div title={item.send_time.timezone ?? undefined}>
-              at {fmtClock(item.send_time.at)}{item.send_time.timezone
-                ? <> their time ({localWhen(item.send_time.your_time)} here)</> : null}
-              {item.send_time.own ? '' : " · the holiday's own time"}
+              {item.send_time.until
+                ? <>between {fmtClock(item.send_time.at)} and {fmtClock(item.send_time.until)}</>
+                : <>at {fmtClock(item.send_time.at)}</>}
+              {item.send_time.timezone
+                ? <> their time ({item.send_time.until ? 'from ' : ''}{localWhen(item.send_time.your_time)} here)</> : null}
+              {item.send_time.own ? '' : " · the holiday's time"}
             </div>
           )}
         </div>

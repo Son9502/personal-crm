@@ -95,6 +95,13 @@ export function fmtDay(day: string | null | undefined, withYear = true, empty = 
   }
 }
 
+/** "HH:MM" plus some minutes, as "HH:MM" (past midnight wraps around). */
+export function addMinutes(hhmm: string, minutes: number): string {
+  const [h, m] = hhmm.split(':').map(Number)
+  const total = h * 60 + m + minutes
+  return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
 /** "HH:MM" in your time format: "9:05 AM" or "09:05". */
 export function fmtClock(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number)

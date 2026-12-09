@@ -120,9 +120,9 @@ def test_wake_command_and_api(env):
 
 def test_cli(env, capsys):
     assert cli.main(["holiday", "edit", "New Year", "--send-at", "midnight"]) == 0
-    assert "sent at 00:00" in capsys.readouterr().out
+    assert "sent at 12:00 AM" in capsys.readouterr().out          # in your time format
     assert cli.main(["holiday", "show", "New Year"]) == 0
     out = capsys.readouterr().out
-    assert "sent at 00:00 on the day" in out and "sudo pmset schedule wake" in out
+    assert "sent at 12:00 AM on the day (all at exactly that time" in out and "sudo pmset schedule wake" in out
     assert cli.main(["holiday", "edit", "New Year", "--send-at", "default"]) == 0
     assert "sent at" not in capsys.readouterr().out

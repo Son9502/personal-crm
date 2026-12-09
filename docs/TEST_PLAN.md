@@ -72,6 +72,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M44 | Today: the daily text and the Today page | Digest to you |
 | M45 | A message's own send time | Two or three messages to you |
 | M46 | Time zones for people abroad, in one go | No |
+| M47 | A holiday's send time, spread out | A few messages to you |
 
 ### M1. Setup and encryption
 
@@ -1039,6 +1040,25 @@ About 5 minutes. Merge, then `make restart` (no schema change).
 | 46.6 | Drafts, for someone you set who has an approved message | "at 9:05 AM their time (… here)" instead of your time | |
 | 46.7 | `crm contact zones --yes` | "Set 1 time zone(s)" (the one you unticked); then the card is gone from Contacts | |
 | 46.8 | If you have someone with a number from Australia, Brazil, Mexico or Indonesia | They're listed under "several time zones" with a link, and never set automatically | |
+### M47. A holiday's send time, spread out
+
+About 45 minutes, mostly waiting. Merge, then `make restart` (schema v28; a backup is made
+first). Uses a test holiday with only you on it, so messages go only to you. Sends spread
+over 30 minutes (Settings) for these steps.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 47.1 | Holidays → New Year | "Sent at 12:00 AM on the day, all at once…" (holidays that already had a time stay exact) | |
+| 47.2 | `crm holiday add "Test Day" --date <today, MM-DD>`, then `crm occasion add <your id> holiday "Test Day"` and `crm plan` | A Test Day draft for you, for today | |
+| 47.3 | Holidays → Test Day → Edit → **Send at** about 10 minutes from now → Save | "Sent between <time> and <time + 30 min> on the day, each person at their own minute…"; the **All at exactly** box was unticked | |
+| 47.4 | Drafts: the Test Day draft | "between <time> and <time + 30 min> · the holiday's time" | |
+| 47.5 | `CRM_DRY_RUN=1 crm run-daily` | Its digest line ends with "<time>–<time + 30 min>" | |
+| 47.6 | Approve it and wait | It arrives inside the window (not before its start), within 5 minutes of its minute | |
+| 47.7 | During the window, before it arrives: `pmset -g assertions` | A `caffeinate` assertion ("PreventUserIdleSystemSleep") is listed; it's gone a few minutes after the message went | |
+| 47.8 | `crm holiday edit "Test Day" --exact`, then `crm holiday show "Test Day"` | "sent at <time> … (all at exactly that time; …)"; the page and drafts say "at <time>", no window | |
+| 47.9 | `crm holiday edit "Test Day" --spread` | "sent <time>–<time + 30 min>" again | |
+| 47.10 | Settings → spread Off, then Holidays → Test Day | "at <time> on the day, all at once"; the Edit form has no **All at exactly** box | |
+| 47.11 | Put the spread back to 30 minutes; `crm holiday remove "Test Day" --force` | Gone; your sent message stays in your history | |
 
 ## 3. When to run what
 

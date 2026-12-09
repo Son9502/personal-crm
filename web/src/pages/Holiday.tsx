@@ -4,11 +4,16 @@ import { ApiError, del, get, patch, post } from '../api.ts'
 import MessagesSection from '../components/MessagesSection.tsx'
 import { friendlyDay } from '../dates.ts'
 import { describeChanges, enc } from '../format.ts'
-import { fmtClock } from '../prefs.ts'
+import { addMinutes, fmtClock, prefs } from '../prefs.ts'
 import type { HolidayDetail, Tag, TagChanges } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
+
+/** Minutes a holiday's send time is spread over (0: all at once). */
+function spreadOf(h: { send_at?: string | null; send_exact?: boolean }): number {
+  return h.send_at && !h.send_exact ? Number(prefs().send_spread) || 0 : 0
+}
 
 export default function Holiday() {
   const id = Number(useParams().id)
@@ -72,7 +77,10 @@ export default function Holiday() {
             {!h.greeting && <span className="muted"> (default)</span>}</div>
           <div><span className="muted">Drafted</span> {h.lead_days} day(s) ahead</div>
           <div><span className="muted">Sent</span> {h.send_at
-            ? <>at {fmtClock(h.send_at)} on the day (their time, for people with a time zone)</>
+            ? spreadOf(h)
+              ? <>between {fmtClock(h.send_at)} and {fmtClock(addMinutes(h.send_at, spreadOf(h)))} on the day,
+                each person at their own minute (their time, for people with a time zone)</>
+              : <>at {fmtClock(h.send_at)} on the day, all at once (their time, for people with a time zone)</>
             : 'at your daily run time'}</div>
           {h.wake_command && (
             <div className="stack">
@@ -220,6 +228,8 @@ function EditHoliday({ h, onSaved }: { h: HolidayDetail; onSaved: (m?: string) =
   const [greeting, setGreeting] = useState(h.greeting ?? '')
   const [lead, setLead] = useState(String(h.lead_days))
   const [sendAt, setSendAt] = useState(h.send_at ?? '')
+  const [exact, setExact] = useState(Boolean(h.send_exact))
+  const spread = Number(prefs().send_spread) || 0
   const [newDate, setNewDate] = useState('')
   const [addDates, setAddDates] = useState('')
   const [removeYears, setRemoveYears] = useState<number[]>([])
@@ -231,6 +241,7 @@ function EditHoliday({ h, onSaved }: { h: HolidayDetail; onSaved: (m?: string) =
     if (greeting !== (h.greeting ?? '')) body.greeting = greeting
     if (Number(lead) !== h.lead_days) body.lead_days = Number(lead)
     if (sendAt !== (h.send_at ?? '')) body.send_at = sendAt || 'default'
+    if (exact !== Boolean(h.send_exact)) body.send_exact = exact
     const when = newDate.trim()
     if (when) {
       if (/^\d{1,2}-\d{1,2}$/.test(when)) body.date = when
@@ -263,9 +274,16 @@ function EditHoliday({ h, onSaved }: { h: HolidayDetail; onSaved: (m?: string) =
           <input id="eh-at" type="time" value={sendAt} onChange={(e) => setSendAt(e.target.value)} />
         </div>
       </div>
-      <p className="muted small">A send time is for holidays where the moment matters, like New Year's at midnight.
-        It goes then even late at night; if the Mac was asleep and misses it by over 3 hours, it goes at the next
-        daily run instead.</p>
+      {sendAt && spread > 0 && (
+        <label className="check">
+          <input type="checkbox" checked={exact} onChange={(e) => setExact(e.target.checked)} />
+          All at exactly {fmtClock(sendAt)} (otherwise spread over {spread} minutes, like the daily run)
+        </label>
+      )}
+      <p className="muted small">A send time is for holidays where the moment matters, like New Year's at midnight
+        or Christmas in the evening. It goes then even late at night, and the Mac is kept awake while the messages
+        go out. If the Mac was asleep and misses its time by over 3 hours, a message goes at the next daily run
+        instead.</p>
       <div className="field">
         <label htmlFor="eh-greet">Greeting (empty = “Happy {h.name}”)</label>
         <input id="eh-greet" value={greeting} onChange={(e) => setGreeting(e.target.value)} />

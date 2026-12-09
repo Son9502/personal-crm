@@ -201,6 +201,7 @@ class HolidayEdit(BaseModel):
     remove_years: list[int] = []
     lead_days: int | None = None
     send_at: str | None = None    # "00:00", "8:30 AM", "midnight"; "" = the daily run time
+    send_exact: bool | None = None    # all at exactly send_at, not spread out
 
 
 class TagList(BaseModel):
@@ -366,6 +367,7 @@ def _holiday_dict(h, count=None, tag_names=(), today=None) -> dict:
     out = {"id": h.id, "name": h.name, "rule": h.rule, "when": h.describe(),
            "next": nxt.isoformat() if nxt else None, "greeting": h.greeting,
            "lead_days": h.lead_days, "tags": list(tag_names), "send_at": h.send_at,
+           "send_exact": h.send_exact,
            "wake_command": service.wake_command(h, today or date.today()),
            "listed_dates": [d.isoformat() for _, d in sorted(h.dates.items())]}
     if count is not None:
@@ -617,9 +619,13 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
             target = service.timed_target(r["send_on"], r["timed_at"], r["timezone"])
             if target is None or r["status"] not in pending or r["send_via"] == "whatsapp":
                 return None
+            span = service.timed_spread(r["send_at"], r["timed_at"], r["send_exact"], minutes)
             return {"at": r["timed_at"], "timezone": r["timezone"], "own": bool(r["send_at"]),
+                    # spread out: the end of the window (their time, if they have a time zone)
+                    "until": (target + timedelta(minutes=span)).strftime("%H:%M") if span else None,
                     "your_time": target.astimezone().isoformat(timespec="minutes")}
-        return [{**{k: r[k] for k in r.keys() if k not in ("handle", "holiday_send_at", "timed_at")},
+        hidden = ("handle", "holiday_send_at", "timed_at", "send_exact")
+        return [{**{k: r[k] for k in r.keys() if k not in hidden},
                  "note": service.show_note(r["note"], r["id"]) if r["note"] else None,
                  # someone with a time zone: when it goes out there, and here
                  "local_send": service.local_send(r["send_on"], r["timezone"], at, minutes)
@@ -1300,7 +1306,7 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
             conn, str(hid), name=payload.name, greeting=payload.greeting,
             date_value=payload.date, rule=payload.rule, listed=payload.listed,
             add_dates=payload.add_dates, remove_years=payload.remove_years,
-            lead_days=payload.lead_days, send_at=payload.send_at)
+            lead_days=payload.lead_days, send_at=payload.send_at, send_exact=payload.send_exact)
         return {**_holiday_dict(manage.get_holiday(conn, str(hid))), "skipped_messages": retired}
 
     @app.delete("/holidays/{key}", dependencies=guarded)

@@ -1,7 +1,7 @@
 import { useContext, useState } from 'react'
 import { Link } from 'react-router'
 import { todayIso } from '../dates.ts'
-import { fmtClock, fmtDateTime, fmtDay, type Prefs } from '../prefs.ts'
+import { addMinutes, fmtClock, fmtDateTime, fmtDay, type Prefs } from '../prefs.ts'
 import { PrefsContext } from '../prefsContext.ts'
 import { useAction } from '../useAction.ts'
 import PhoneSection from '../components/PhoneSection.tsx'
@@ -47,12 +47,6 @@ function runTimes(earliest: string, latest: string, current: string): string[] {
   for (let n = mins(earliest); n <= mins(latest); n += 5) out.push(hhmm(n))
   if (!out.includes(current)) out.push(current)
   return out.sort()
-}
-
-function addMinutes(hhmm: string, minutes: number): string {
-  const [h, m] = hhmm.split(':').map(Number)
-  const total = h * 60 + m + minutes
-  return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
 }
 
 function clearSavedPageSizes(): void {
