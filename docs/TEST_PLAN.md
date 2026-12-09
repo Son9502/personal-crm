@@ -69,6 +69,8 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M41 | The texted digest and list replies | Texts to you |
 | M42 | Report: sorting, averages, graph | No |
 | M43 | Where messages go | One message to you (optional) |
+| M44 | Today: the daily text and the Today page | Digest to you |
+| M45 | A message's own send time | Two or three messages to you |
 
 ### M1. Setup and encryption
 
@@ -981,6 +983,46 @@ About 5 minutes. Use your own contact (or someone with a number and an email).
 | 43.2 | Pick the email | "Messages to … now go to …"; the header shows the email first, the number under "also" | |
 | 43.3 | Optional: write yourself a message, Send now | It arrives in your iMessage thread with that email | |
 | 43.4 | `crm contact edit <your id> --send-to <your number>` | "messages go to <number>"; the page shows it again | |
+
+### M44. Today: the daily text and the Today page
+
+About 15 minutes. Merge, then `make restart`. Use your own contact for the test occasion,
+and remove it at the end.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 44.1 | Open the web app | It opens on **Today**, and Today is first in the nav | |
+| 44.2 | Compare **On today** with Calendar for today | The same birthdays, anniversaries and occasions, each saying what's happening (texted ✓, sends today, draft waiting, skipped, nothing planned). Holidays are one line of counts; a holiday nobody gets isn't listed | |
+| 44.3 | Your contact → add an occasion "Test" (custom) dated today → back to Today | "Test" is listed with "nothing planned" highlighted and a **Called** button | |
+| 44.4 | Click **Called** | "<you>: logged a call today."; the call is on your page | |
+| 44.5 | **Needs you** | The counts match Drafts, Drafts → WhatsApp and Reach out, and each links there. Ticking a reminder done here removes it, and it shows as done on Reach out | |
+| 44.6 | **Coming up this week** | The same dates as Calendar for the next 7 days; names link to their pages | |
+| 44.7 | `CRM_DRY_RUN=1 crm run-daily` (it plans drafts like the real run, but sends nothing) | The phone version starts with the header, then "🎂 Today" with "• <you> · Test · nothing planned · call or text? called <id>"; the footer mentions `called #` | |
+| 44.8 | On the next real digest with an occasion, reply `called <id>` | Within 15 minutes, a reply confirming the call; it's on their page | |
+| 44.9 | When a draft for today's occasion is waiting, reply `y <id>` (the number in its Today line) | "approved #…", even if the draft wasn't new in that digest | |
+| 44.10 | Remove the "Test" occasion | Today no longer lists it | |
+
+### M45. A message's own send time
+
+About 25 minutes, mostly waiting. Merge, then `make restart` (schema v27; a backup is made
+first). Messages go only to you.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 45.1 | Your contact → Write a message "send time test 1", **At** about 10 minutes from now | The button reads "Approve for today at <time>" instead of Send now | |
+| 45.2 | Click it | "Approved #…: it goes out on <today> at <time>."; Drafts shows it approved, "at <time>" | |
+| 45.3 | `crm outbox --status approved` | Its line shows the date and the time | |
+| 45.4 | Wait | It arrives within 5 minutes after that time, not before | |
+| 45.5 | Write "send time test 2" for tomorrow, Save as draft. On its card: **Set time** → 6:00 PM → **Save time** | It still says draft, now "at 6:00 PM"; the button reads **Change time** | |
+| 45.6 | Approve it, then **Change time** → 7:00 PM | It stays approved (no re-approving), "at 7:00 PM" | |
+| 45.7 | **Change time** → **Clear time** | The time is gone; it goes with the daily run again | |
+| 45.8 | `crm send-at <id> 6pm`, then `crm send-at <id> soon` | "#…: goes at 18:00 on its day…"; then an error about the time, and it's still 18:00 | |
+| 45.9 | `CRM_DRY_RUN=1 crm run-daily` while that draft is new or waiting | Its digest line reads "#… <you> · Message · <day> at 6:00 PM" | |
+| 45.10 | Settings → time format 24-hour | Drafts and the digest show 18:00 | |
+| 45.11 | `crm send-at <id> default`, then skip it | Back to the daily run; once skipped, `crm send-at <id> 6pm` refuses ("already been sent or skipped") | |
+| 45.12 | A contact set to WhatsApp: their page and their drafts | No **At** field and no **Set time** button | |
+| 45.13 | Optional, in the evening: write yourself "send time test 3" for 9:30 PM and approve it | It arrives at about 9:30 PM, despite the 9 PM cutoff | |
+| 45.14 | If someone has a time zone: give their draft a time | The card shows "at <time> their time (<your time> here)" | |
 
 ## 3. When to run what
 

@@ -33,6 +33,8 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [opened, setOpened] = useState(false)   // tapped "Send on WhatsApp": ask whether it went
+  const [timing, setTiming] = useState(false)   // choosing its own send time
+  const [sendAt, setSendAt] = useState(item.send_at ?? '')
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true)
@@ -40,6 +42,7 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
     try {
       await action()
       setEditing(false)
+      setTiming(false)
       onChanged()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong')
@@ -85,10 +88,11 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
             <div>between {fmtClock(item.send_window.from)} and {fmtClock(item.send_window.until)}</div>
           )}
           {onWhatsApp && <div>on WhatsApp: you send it (one tap)</div>}
-          {item.holiday_time && (
-            <div title={item.holiday_time.timezone ?? undefined}>
-              at {fmtClock(item.holiday_time.at)}{item.holiday_time.timezone
-                ? <> their time ({localWhen(item.holiday_time.your_time)} here)</> : null} · the holiday's own time
+          {item.send_time && (
+            <div title={item.send_time.timezone ?? undefined}>
+              at {fmtClock(item.send_time.at)}{item.send_time.timezone
+                ? <> their time ({localWhen(item.send_time.your_time)} here)</> : null}
+              {item.send_time.own ? '' : " · the holiday's own time"}
             </div>
           )}
         </div>
@@ -104,6 +108,20 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
         </div>
       ) : (
         <p className="body">{item.body}</p>
+      )}
+
+      {timing && (
+        <div className="filters">
+          <div className="field">
+            <label htmlFor={`at-${item.id}`}>Send at</label>
+            <input id={`at-${item.id}`} type="time" value={sendAt} disabled={busy} autoFocus
+              onChange={(e) => setSendAt(e.target.value)} />
+          </div>
+          <p className="muted small grow">
+            On {friendlyDay(item.send_on)}{item.timezone ? ', their time' : ''}, instead of with the daily
+            run, even after 9 PM. It stays {item.status}. If the Mac is asleep then, it goes when it wakes.
+          </p>
+        </div>
       )}
 
       <div className="meta small">
@@ -130,7 +148,19 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
       {error && <p className="error">{error}</p>}
 
       <div className="actions">
-        {editing ? (
+        {timing ? (
+          <>
+            <button className="primary" disabled={busy || !sendAt || sendAt === item.send_at}
+              onClick={() => run(() => patch(`${path}/send-time`, { send_at: sendAt }))}>Save time</button>
+            {item.send_at && (
+              <button disabled={busy} title="Back to the holiday's time or the daily run time"
+                onClick={() => run(() => patch(`${path}/send-time`, { send_at: '' }))}>Clear time</button>
+            )}
+            <button disabled={busy} onClick={() => { setTiming(false); setSendAt(item.send_at ?? '') }}>
+              Cancel
+            </button>
+          </>
+        ) : editing ? (
           <>
             <button className="primary" disabled={busy || !text.trim() || !changedText}
               onClick={() => run(() => patch(path, { body: text }))}>Save</button>
@@ -173,6 +203,10 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
                 onDone={onChanged} />
             )}
             {unsent && <button disabled={busy} onClick={() => setEditing(true)}>Edit</button>}
+            {unsent && !onWhatsApp && (
+              <button disabled={busy} title="Send it at a time of your choosing on its day"
+                onClick={() => setTiming(true)}>{item.send_at ? 'Change time' : 'Set time'}</button>
+            )}
             {unsent && item.occasion_id !== null && (
               <button disabled={busy} title="Write it again from its message source"
                 onClick={() => run(() => post(`${path}/redraft`))}>Redraft</button>

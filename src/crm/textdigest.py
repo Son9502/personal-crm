@@ -50,16 +50,20 @@ def _drafts(conn, rows, day, today, title: str) -> str:
     lines = [f"✏️ {title} ({len(rows)})"]
     for r in rows:
         label = f" · {r['label']}" if r["label"] else ""
-        lines += ["", f"#{r['id']} {r['name']}{label} · {day(r['send_on'], today)}", f"“{r['body']}”"]
+        at = f" at {prefs.clock(conn, r['timed_at'])}" if r["timed_at"] else ""
+        lines += ["", f"#{r['id']} {r['name']}{label} · {day(r['send_on'], today)}{at}", f"“{r['body']}”"]
         if r["note"]:
             from .service import show_note
             lines.append(f"(⚑ {show_note(r['note'], r['id'])})")
     return "\n".join(lines)
 
 
-_DRAFT_SQL = """SELECT x.id, x.send_on, x.body, x.note, c.name, COALESCE(o.label, x.label) AS label
+_DRAFT_SQL = """SELECT x.id, x.send_on, x.body, x.note, c.name, COALESCE(o.label, x.label) AS label,
+                       CASE WHEN c.send_via = 'whatsapp' THEN NULL
+                            ELSE COALESCE(x.send_at, h.send_at) END AS timed_at
                 FROM outbox x JOIN contacts c ON c.id = x.contact_id
-                LEFT JOIN occasions o ON o.id = x.occasion_id"""
+                LEFT JOIN occasions o ON o.id = x.occasion_id
+                LEFT JOIN holidays h ON h.id = o.holiday_id"""
 
 
 def drafts_section(conn, ids, day, today, title="New drafts to review") -> str:

@@ -135,6 +135,7 @@ class WriteIn(BaseModel):
     body: str
     send_on: date | None = None
     label: str | None = None
+    send_at: str | None = None    # "6pm", "18:00", "midnight"; none: the daily run time
 
 
 class VcardPreview(BaseModel):
@@ -170,6 +171,10 @@ class PlanIn(BaseModel):
 
 class BodyEdit(BaseModel):
     body: str
+
+
+class SendTimeEdit(BaseModel):
+    send_at: str    # "6pm", "18:00", "midnight"; "" = the holiday's time or the daily run time
 
 
 class HolidayIn(BaseModel):
@@ -602,23 +607,23 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         pending = ("draft", "approved", "failed")
 
         def by_messages(r) -> bool:   # goes at the daily run (here or their time), maybe spread
-            return r["status"] in pending and r["send_via"] != "whatsapp" and not r["holiday_send_at"]
+            return r["status"] in pending and r["send_via"] != "whatsapp" and not r["timed_at"]
 
-        def holiday_time(r):
-            target = service.timed_target(r["send_on"], r["holiday_send_at"], r["timezone"])
+        def send_time(r):
+            target = service.timed_target(r["send_on"], r["timed_at"], r["timezone"])
             if target is None or r["status"] not in pending or r["send_via"] == "whatsapp":
                 return None
-            return {"at": r["holiday_send_at"], "timezone": r["timezone"],
+            return {"at": r["timed_at"], "timezone": r["timezone"], "own": bool(r["send_at"]),
                     "your_time": target.astimezone().isoformat(timespec="minutes")}
-        return [{**{k: r[k] for k in r.keys() if k not in ("handle", "holiday_send_at")},
+        return [{**{k: r[k] for k in r.keys() if k not in ("handle", "holiday_send_at", "timed_at")},
                  "note": service.show_note(r["note"], r["id"]) if r["note"] else None,
                  # someone with a time zone: when it goes out there, and here
                  "local_send": service.local_send(r["send_on"], r["timezone"], at, minutes)
                  if by_messages(r) else None,
                  # sends spread out: the window here (people without a time zone)
                  "send_window": window if by_messages(r) and not r["timezone"] else None,
-                 # a holiday with its own send time (e.g. New Year's at midnight)
-                 "holiday_time": holiday_time(r),
+                 # its own send time (own: true), or its holiday's (e.g. New Year's at midnight)
+                 "send_time": send_time(r),
                  # one-tap send: links that open WhatsApp with the message filled in
                  "whatsapp": {"app_link": onetap.app_link(r["handle"], r["body"]),
                               "web_link": onetap.web_link(r["handle"], r["body"]),
@@ -764,6 +769,12 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
             raise HTTPException(409, "not editable")
         return {"ok": True}
 
+    @app.patch("/outbox/{outbox_id}/send-time", dependencies=guarded)
+    def edit_send_time(outbox_id: int, payload: SendTimeEdit, conn=Depends(get_conn)):
+        """Its own send time, or "" to go back to the holiday's time or the daily run time.
+        Doesn't need approving again: the text hasn't changed."""
+        return {"send_at": service.set_send_time(conn, outbox_id, payload.send_at)}
+
     @app.post("/outbox/{outbox_id}/redraft", dependencies=guarded)
     def redraft(outbox_id: int, conn=Depends(get_conn)):
         return {"body": messages.redraft(conn, outbox_id, settings)}
@@ -893,7 +904,8 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     def write(contact_id: int, payload: WriteIn, conn=Depends(get_conn)):
         today = date.today()
         new_id = service.write_message(conn, contact_id, payload.body,
-                                       payload.send_on or today, today, payload.label)
+                                       payload.send_on or today, today, payload.label,
+                                       payload.send_at)
         return next(dict(r) for r in service.list_outbox(conn) if r["id"] == new_id)
 
     @app.get("/status", dependencies=guarded)

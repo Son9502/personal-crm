@@ -22,6 +22,10 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   page) or one person; someone's own interval keeps theirs on.
 - **A holiday's own send time:** e.g. New Year's at midnight, in each person's time zone;
   the holiday page offers a one-off command to wake the Mac beforehand (you run it).
+- **A message's own send time:** "Set time" on a draft, a time on a new message, or
+  `crm send-at 12 6pm`. It goes at that time on its day (their time, if they have a time
+  zone), even after 9 PM, instead of with the daily run, and stays approved. The digest,
+  Today and the outbox show the time.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

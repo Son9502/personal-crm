@@ -134,7 +134,8 @@ def list_outbox(conn, status: str | None = None):
     sql = """SELECT x.id, x.send_on, x.status, x.body, x.error, x.attempted_at, x.sent_at,
                     x.source, x.note, x.contact_id, x.occasion_id, c.name, c.kind, c.timezone,
                     COALESCE(o.label, x.label) AS label, o.holiday_id, c.handle, c.send_via, x.sent_via,
-                    h.send_at AS holiday_send_at
+                    x.send_at, h.send_at AS holiday_send_at,
+                    COALESCE(x.send_at, h.send_at) AS timed_at
              FROM outbox x
              JOIN contacts c ON c.id = x.contact_id
              LEFT JOIN occasions o ON o.id = x.occasion_id
@@ -237,6 +238,22 @@ def resolve_unknown(conn, outbox_id: int, outcome: str) -> bool:
     return cur.rowcount == 1
 
 
+def set_send_time(conn, outbox_id: int, text: str) -> str | None:
+    """Give a message its own send time ("6pm", "00:00", "midnight"), or "" / "default" to
+    go back to the holiday's time or the daily run time. Only before it's sent; it doesn't
+    need approving again (the text hasn't changed). Returns the stored "HH:MM" or None."""
+    at = holidays.parse_send_at(text)
+    cur = conn.execute(
+        """UPDATE outbox SET send_at = ?, updated_at = datetime('now')
+           WHERE id = ? AND status IN ('draft', 'approved', 'failed')""", (at, outbox_id))
+    conn.commit()
+    if cur.rowcount != 1:
+        if not get_message(conn, outbox_id):
+            raise UserError(f"No message #{outbox_id}")
+        raise UserError(f"#{outbox_id} has already been sent or skipped: its time can't change")
+    return at
+
+
 def edit_body(conn, outbox_id: int, body: str) -> bool:
     """Editing an approved message sends it back to draft so you re-approve what's actually sent."""
     cur = conn.execute(
@@ -321,7 +338,8 @@ def _service_for(row) -> str:
 
 
 _SEND_SQL = """SELECT x.id, x.body, x.send_on, x.status, c.name, c.kind, c.handle, c.service, c.timezone,
-                     c.send_via, s.service AS detected_service, hs.send_at AS holiday_send_at
+                     c.send_via, s.service AS detected_service,
+                     COALESCE(x.send_at, hs.send_at) AS timed_at
               FROM outbox x
               JOIN contacts c ON c.id = x.contact_id
               LEFT JOIN contact_stats s ON s.contact_id = c.id
@@ -347,8 +365,8 @@ TIMED_GRACE = timedelta(hours=3)
 
 
 def timed_target(send_on: str, send_at: str | None, timezone: str | None) -> datetime | None:
-    """When a message for a holiday with its own send time goes: that time on its day, in
-    the person's time zone if they have one, else here. None: no holiday send time."""
+    """When a message with its own send time (or its holiday's) goes: that time on its day,
+    in the person's time zone if they have one, else here. None: no send time of its own."""
     if not send_at:
         return None
     naive = datetime.combine(date.fromisoformat(send_on), time.fromisoformat(send_at))
@@ -420,9 +438,10 @@ def send_now(conn, settings: Settings, outbox_id: int, today: date) -> str:
 
 
 def write_message(conn, contact_id: int, body: str, send_on: date, today: date,
-                  label: str | None = None) -> int:
+                  label: str | None = None, send_at: str | None = None) -> int:
     """A one-off message you wrote, not tied to an occasion. Starts as a draft; once
-    approved it goes out on send_on like any other message."""
+    approved it goes out on send_on like any other message (at send_at, e.g. "6pm", if
+    given; else at the daily run time)."""
     from . import manage
     manage.get_contact(conn, contact_id)
     body = body.strip()
@@ -432,9 +451,9 @@ def write_message(conn, contact_id: int, body: str, send_on: date, today: date,
         raise UserError("The send date can't be in the past")
     label = " ".join((label or "").split()) or "Message"
     cur = conn.execute(
-        """INSERT INTO outbox (contact_id, send_on, body, status, source, label)
-           VALUES (?, ?, ?, 'draft', 'personal', ?)""",
-        (contact_id, send_on.isoformat(), body, label),
+        """INSERT INTO outbox (contact_id, send_on, body, status, source, label, send_at)
+           VALUES (?, ?, ?, 'draft', 'personal', ?, ?)""",
+        (contact_id, send_on.isoformat(), body, label, holidays.parse_send_at(send_at or "")),
     )
     conn.commit()
     return cur.lastrowid
@@ -527,8 +546,8 @@ def send_due(conn, settings: Settings, today: date, now: datetime | None = None,
     ).fetchall()
     rows, later = [], 0
     for row in candidates:
-        target = timed_target(row["send_on"], row["holiday_send_at"], row["timezone"])
-        if target is not None:          # the holiday's own time, e.g. New Year's at midnight
+        target = timed_target(row["send_on"], row["timed_at"], row["timezone"])
+        if target is not None:          # its own time, or the holiday's (New Year's at midnight)
             if now < target:
                 later += 1
                 continue

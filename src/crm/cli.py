@@ -55,7 +55,7 @@ _GROUPS = [
     ("People and dates", ["contact", "family", "gift", "tag", "occasion", "holiday", "report", "patterns",
                           "stale", "sync-stats"]),
     ("Keeping in touch", ["due", "calendar", "note", "remind", "touched", "snooze", "tidy"]),
-    ("Messages", ["message", "plan", "write", "outbox", "edit", "redraft", "reroll", "approve",
+    ("Messages", ["message", "plan", "write", "outbox", "edit", "send-at", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now", "whatsapp"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
     ("Automation and API", ["demo", "run-daily", "replies", "serve", "open", "api-token", "menubar", "phone",
@@ -846,6 +846,14 @@ def build_parser() -> argparse.ArgumentParser:
              ['crm edit 4 "Merry Christmas, Alex! Miss you"'])
     ed.add_argument("id", type=int, help="message id (from crm outbox)")
     ed.add_argument("body", help="the new text, in quotes")
+    sa = top("send-at", "give a message its own send time on its day",
+             "Instead of the daily run time it goes at this time (in their time zone if they "
+             "have one), even after 9 PM. If the Mac is asleep then, it goes when it wakes, or "
+             "the normal way if that's more than 3 hours late. It stays approved. "
+             "\"default\" goes back to the holiday's time or the daily run time.",
+             ["crm send-at 12 6pm", "crm send-at 12 midnight", "crm send-at 12 default"])
+    sa.add_argument("id", type=int, help="message id (from crm outbox)")
+    sa.add_argument("time", help="5pm, 18:30, midnight, noon, or default")
     for name, summary, details, examples in (
         ("approve", "approve messages so they send on their date",
          "Only approved messages are ever sent. By id: works on drafts and failed messages. "
@@ -881,11 +889,14 @@ def build_parser() -> argparse.ArgumentParser:
              "with the next send (the daily run, crm send-due, or crm send-now). The text is "
              "sent as written; placeholders like {first} aren't filled in.",
              ["crm write 4 \"Congrats on the new job!\"",
-              "crm write 4 \"Good luck tomorrow\" --on 2026-12-03 --label \"Interview\""])
+              "crm write 4 \"Good luck tomorrow\" --on 2026-12-03 --label \"Interview\"",
+              "crm write 4 \"Break a leg tonight!\" --at 5pm"])
     wr.add_argument("contact_id", type=int, help="contact id (from crm contact list)")
     wr.add_argument("text", help="the message")
     wr.add_argument("--on", metavar="YYYY-MM-DD", help="send date (default today)")
     wr.add_argument("--label", help='what it\'s for, shown in the outbox (default "Message")')
+    wr.add_argument("--at", metavar="TIME", help='send time on the day, e.g. 5pm, 18:30 or midnight '
+                    '(default: the daily run time)')
     sn = top("send-now", "send one approved message now instead of at the next run",
              "Only for messages due today (or yesterday). Follows CRM_PAUSE and CRM_DRY_RUN "
              "like every send, and never sends a message twice.",
@@ -1107,7 +1118,8 @@ def _dispatch(args, conn, settings, today) -> int:
     elif args.cmd == "outbox":
         for r in service.list_outbox(conn, args.status):
             source = f" ({r['source']})" if r["source"] else ""
-            print(f"#{r['id']:<4} {r['send_on']}  {r['status']:<8} {r['name']} [{r['label']}]"
+            at = f" {r['timed_at']}" if r["timed_at"] else ""
+            print(f"#{r['id']:<4} {r['send_on']}{at}  {r['status']:<8} {r['name']} [{r['label']}]"
                   f"{source}\n      {r['body']}")
             if r["note"] and r["status"] in ("draft", "approved", "failed"):
                 print(f"      * {service.show_note(r['note'], r['id'])}")
@@ -1135,14 +1147,20 @@ def _dispatch(args, conn, settings, today) -> int:
     elif args.cmd == "edit":
         ok = service.edit_body(conn, args.id, args.body)
         print(f"#{args.id}: {'updated, re-approve to send' if ok else 'not editable'}")
+    elif args.cmd == "send-at":
+        at = service.set_send_time(conn, args.id, args.time)
+        print(f"#{args.id}: goes at {at} on its day (their time, if they have a time zone)" if at
+              else f"#{args.id}: back to the holiday's time or the daily run time")
     elif args.cmd == "write":
         try:
             when = date.fromisoformat(args.on) if args.on else today
         except ValueError:
             raise manage.UserError(f"Bad date {args.on!r}: use YYYY-MM-DD") from None
-        new_id = service.write_message(conn, args.contact_id, args.text, when, today, args.label)
+        new_id = service.write_message(conn, args.contact_id, args.text, when, today, args.label,
+                                       args.at)
         name = manage.get_contact(conn, args.contact_id)["name"]
-        print(f"Draft #{new_id} for {name} on {when}. Approve it with crm approve {new_id}; "
+        at = service.get_message(conn, new_id)["send_at"]
+        print(f"Draft #{new_id} for {name} on {when}{f' at {at}' if at else ''}. Approve it with crm approve {new_id}; "
               f"it goes out with the next send, or now with crm send-now {new_id}")
     elif args.cmd == "send-now":
         outcome = service.send_now(conn, settings, args.id, today)

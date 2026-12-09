@@ -80,8 +80,11 @@ crm send-due                 # sends approved messages whose date has arrived
 # a one-off message, not for an occasion (still needs approval)
 crm write 4 "Congrats on the new job!"            # draft for today; prints its id
 crm write 4 "Good luck tomorrow" --on 2026-12-03 --label Interview
+crm write 4 "Break a leg tonight!" --at 5pm          # at 5 PM, not with the daily run
 crm approve 12
 crm send-now 12              # send it now instead of at the next run
+crm send-at 12 midnight      # any message: its own time on its day (their time zone, if set)
+crm send-at 12 default       # back to the holiday's time or the daily run time
 
 # WhatsApp, one tap at a time (see the Guide)
 crm contact edit 4 --send-via whatsapp   # their approved messages wait for you to send
