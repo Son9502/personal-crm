@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import random
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import NamedTuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -135,7 +135,7 @@ def list_outbox(conn, status: str | None = None):
                     x.source, x.note, x.contact_id, x.occasion_id, c.name, c.kind, c.timezone,
                     COALESCE(o.label, x.label) AS label, o.holiday_id, c.handle, c.send_via, x.sent_via,
                     x.send_at, h.send_at AS holiday_send_at, h.send_exact,
-                    x.photo_id, x.photo_sent_at,
+                    x.photo_id, x.photo_sent_at, x.attachment_kind,
                     COALESCE(x.send_at, h.send_at) AS timed_at
              FROM outbox x
              JOIN contacts c ON c.id = x.contact_id
@@ -255,42 +255,50 @@ def set_send_time(conn, outbox_id: int, text: str) -> str | None:
     return at
 
 
-def _photo_target(conn, outbox_id: int):
-    row = conn.execute("""SELECT x.status, x.photo_id, x.photo_sent_at, c.kind, c.send_via
-                          FROM outbox x JOIN contacts c ON c.id = x.contact_id WHERE x.id = ?""",
+def _attachment_target(conn, outbox_id: int):
+    row = conn.execute("""SELECT x.status, x.photo_id, x.photo_sent_at, c.kind, c.send_via, c.service,
+                                 s.service AS detected_service
+                          FROM outbox x JOIN contacts c ON c.id = x.contact_id
+                          LEFT JOIN contact_stats s ON s.contact_id = c.id WHERE x.id = ?""",
                        (outbox_id,)).fetchone()
     if row is None:
         raise UserError(f"No message #{outbox_id}")
     if row["status"] not in ("draft", "approved", "failed"):
-        raise UserError(f"#{outbox_id} has already been sent or skipped: its photo can't change")
+        raise UserError(f"#{outbox_id} has already been sent or skipped: its attachment can't change")
     if row["photo_sent_at"]:
-        raise UserError(f"#{outbox_id}'s photo has already gone: only the text is left to send")
+        raise UserError(f"#{outbox_id}'s attachment has already gone: only the text is left to send")
     return row
 
 
-def attach_photo(conn, settings: Settings, outbox_id: int, data: bytes, name: str | None = None) -> None:
-    """Put a photo on a message (replacing any it had). Like editing the text, an approved
-    message goes back to draft so you approve what's actually sent."""
-    row = _photo_target(conn, outbox_id)
+def attach_file(conn, settings: Settings, outbox_id: int, data: bytes, name: str | None = None) -> str:
+    """Put a photo, video, audio file or PDF on a message (replacing any it had). Like
+    editing the text, an approved message goes back to draft so you approve what's
+    actually sent. Returns its kind."""
+    row = _attachment_target(conn, outbox_id)
     if row["kind"] == "group":
-        raise UserError("Photos can't go to group chats yet")
+        raise UserError("Attachments can't go to group chats yet")
     if row["send_via"] == "whatsapp":
-        raise UserError("On WhatsApp, add the photo yourself when you send: Carmen can only fill in the text")
+        raise UserError("On WhatsApp, add it yourself when you send: Carmen can only fill in the text")
+    kind = media.kind_of(media.check(data))
+    if _service_for(row) == "sms" and (problem := media.sms_problem(kind, len(data))):
+        raise UserError(problem)
     new = media.add(settings, data, name)
-    conn.execute("""UPDATE outbox SET photo_id = ?, photo_name = NULL, status = 'draft', error = NULL,
-                      updated_at = datetime('now') WHERE id = ?""", (new, outbox_id))
+    conn.execute("""UPDATE outbox SET photo_id = ?, attachment_kind = ?, photo_name = NULL, status = 'draft',
+                      error = NULL, updated_at = datetime('now') WHERE id = ?""", (new, kind, outbox_id))
     conn.commit()
     if row["photo_id"]:
         media.remove(settings, row["photo_id"])
+    return kind
 
 
-def remove_photo(conn, settings: Settings, outbox_id: int) -> bool:
-    """Take the photo off a message (back to draft, like an edit). False if it had none."""
-    row = _photo_target(conn, outbox_id)
+def remove_file(conn, settings: Settings, outbox_id: int) -> bool:
+    """Take the attachment off a message (back to draft, like an edit). False if it had none."""
+    row = _attachment_target(conn, outbox_id)
     if not row["photo_id"]:
         return False
-    conn.execute("""UPDATE outbox SET photo_id = NULL, photo_name = NULL, status = 'draft', error = NULL,
-                      updated_at = datetime('now') WHERE id = ?""", (outbox_id,))
+    conn.execute("""UPDATE outbox SET photo_id = NULL, attachment_kind = NULL, photo_name = NULL,
+                      status = 'draft', error = NULL, updated_at = datetime('now') WHERE id = ?""",
+                 (outbox_id,))
     conn.commit()
     media.remove(settings, row["photo_id"])
     return True
@@ -361,6 +369,12 @@ class SendReport(NamedTuple):
     paused: bool = False
     later: int = 0      # waiting for the daily run time where the contact lives
     awake_until: datetime | None = None   # a holiday's spread-out sends are under way: keep the Mac up
+
+    def plus(self, other: SendReport) -> SendReport:
+        """Two passes together: counts added; what's still waiting is the later pass's."""
+        return SendReport(self.sent + other.sent, self.failed + other.failed,
+                          self.unknown + other.unknown, other.deferred, self.paused or other.paused,
+                          other.later, other.awake_until)
 
     def summary(self, dry_run: bool) -> str:
         if self.paused:
@@ -439,9 +453,29 @@ def timed_slot(conn, own_at: str | None, holiday_at: str | None, exact) -> str |
 
 
 # How long to wait for Messages to confirm a photo went, checking every PHOTO_POLL seconds.
-PHOTO_WAIT = 45
+# Seen on macOS 26: 29 and 44 seconds for a photo from an iPhone.
+PHOTO_WAIT = 90
 PHOTO_POLL = 2
-PHOTO_PENDING = "The photo was handed to Messages but not confirmed yet; the text goes once it is"
+PHOTO_PENDING = "The attachment was handed to Messages but not confirmed yet; the text goes once it is"
+
+
+# A send still under way after this long is treated as one that really timed out.
+SENDING_FOR = timedelta(minutes=10)
+
+
+def progress(status: str, error: str | None, attempted_at: str | None, now: datetime | None = None) -> str | None:
+    """For an 'unknown' message, what's actually going on: 'sending' (being sent right now:
+    a photo can take a minute), 'photo_pending' (its photo is with Messages, the text
+    follows once Messages confirms it), or None (it really may or may not have gone)."""
+    if status != "unknown":
+        return None
+    if error and error.startswith(PHOTO_PENDING):
+        return "photo_pending"
+    if error == "send in progress" and attempted_at:
+        started = datetime.strptime(attempted_at, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
+        if (now or datetime.now(UTC)) - started < SENDING_FOR:
+            return "sending"
+    return None
 
 
 def _wait_for_photo(settings: Settings, row, name: str) -> tuple[str | None, int]:
@@ -458,11 +492,11 @@ def _wait_for_photo(settings: Settings, row, name: str) -> tuple[str | None, int
 
 
 def _send_photo(conn, settings: Settings, row) -> str:
-    """The photo, before the text. 'sent' only once Messages' database shows it went;
+    """The attachment, before the text. 'sent' only once Messages' database shows it went;
     'failed' (nothing went: a retry sends both); 'unknown' (not confirmed: chatdb's verify
     settles it later, and the text waits, so neither can go twice)."""
     if settings.dry_run:
-        print(f"[dry-run] -> {row['kind']}:{row['handle']}: (photo for #{row['id']})")
+        print(f"[dry-run] -> {row['kind']}:{row['handle']}: (attachment for #{row['id']})")
         return "sent"
     path = None
     try:
@@ -478,7 +512,7 @@ def _send_photo(conn, settings: Settings, row) -> str:
         media.unstage(path)
         conn.execute("""UPDATE outbox SET status = 'failed', photo_name = NULL, updated_at = datetime('now'),
                           error = ? WHERE id = ?""",
-                     (f"The photo couldn't be sent ({exc}); the text wasn't sent either", row["id"]))
+                     (f"The attachment couldn't be sent ({exc}); the text wasn't sent either", row["id"]))
         return "failed"
     outcome, code = _wait_for_photo(settings, row, path.name)
     if outcome == "sent":
@@ -489,7 +523,7 @@ def _send_photo(conn, settings: Settings, row) -> str:
         media.unstage(path)
         conn.execute("""UPDATE outbox SET status = 'failed', updated_at = datetime('now'),
                           error = ? WHERE id = ?""",
-                     (f"The photo didn't send (Messages error {code}); the text wasn't sent either. "
+                     (f"The attachment didn't send (Messages error {code}); the text wasn't sent either. "
                       "Retry sends both.", row["id"]))
         return "failed"
     conn.execute("UPDATE outbox SET error = ?, updated_at = datetime('now') WHERE id = ?",
@@ -541,6 +575,45 @@ def _send_one(conn, settings: Settings, row) -> str:
         outcome = "sent"
     conn.commit()
     return outcome
+
+
+def finish_photo_sends(conn, settings: Settings, ids, today: date) -> SendReport:
+    """The texts of messages whose photo was just confirmed (chatdb.settle_photos): right
+    away, so the text follows its photo, whatever the time (the photo already went).
+    Not when paused, and not if it's past the grace days (send_due marks those failed)."""
+    report = SendReport()
+    for i in ids:
+        row = conn.execute(_SEND_SQL + " WHERE x.id = ? AND x.status = 'approved'", (i,)).fetchone()
+        if row is None or (today - date.fromisoformat(row["send_on"])).days > SEND_GRACE_DAYS:
+            continue
+        if settings.paused:
+            report = report.plus(SendReport(deferred=1, paused=True))
+            continue
+        outcome = _send_one(conn, settings, row)
+        report = report.plus(SendReport(sent=outcome == "sent", failed=outcome == "failed",
+                                        unknown=outcome == "unknown"))
+    return report
+
+
+# Photos make a run slow (each waits for Messages). If a pass took this long, go round
+# again so messages whose minute came meanwhile don't wait for the next check (the
+# 5-minute job doesn't start again while one is still running).
+CATCH_UP_AFTER = timedelta(seconds=60)
+MAX_PASSES = 10
+
+
+def send_all_due(conn, settings: Settings, today: date, *, only_local: bool = False,
+                 clock=None) -> SendReport:
+    """send_due, then again while sending took long enough for more to come due."""
+    clock = clock or (lambda: datetime.combine(today, datetime.now().time()).astimezone())
+    total = None
+    for _ in range(MAX_PASSES):
+        started = clock()
+        report = send_due(conn, settings, today, started, only_local=only_local)
+        total = report if total is None else total.plus(report)
+        if not (report.sent or report.failed or report.unknown) or clock() - started < CATCH_UP_AFTER:
+            break
+    return total
 
 
 def send_now(conn, settings: Settings, outbox_id: int, today: date) -> str:

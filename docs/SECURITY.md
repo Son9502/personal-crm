@@ -6,12 +6,14 @@ What the app reads, what it stores, and how it's locked down.
 
 - **Encrypted at rest:** SQLCipher with a random 256-bit key stored in the macOS Keychain
   (`personal-crm` / `db-key`). The DB file is `chmod 600` and its folder `700`.
-- **Photos are encrypted too:** a photo on a message is kept in `media.db`, a second
+- **Attachments are encrypted too:** a photo, video, audio file or PDF on a message is kept in `media.db`, a second
   SQLCipher database with the same key (`chmod 600`), not as a file. For a send it's written
   to `~/Pictures/Carmen` (folder `700`, file `600`) because Messages only sends files it can
   read there, and deleted once Messages' database shows it went (Messages keeps its own
-  copy, like any photo you send). A copy whose send was never confirmed is deleted after a
-  day. Photos are checked by their bytes (JPEG, PNG, GIF, HEIC; at most 20 MB).
+  copy, like any file you send). A copy whose send was never confirmed is deleted after a
+  day. Files are checked by their bytes, not their name: photos (JPEG, PNG, GIF, HEIC; at
+  most 20 MB), videos (MP4, MOV; 100 MB), audio (M4A, MP3, WAV, AAC, CAF, AMR; 25 MB) and
+  PDFs (25 MB). The web app serves them back only with the session or token, `no-store`.
 - **Stores less:** dates, notes and last-contacted timestamps only. Message text from
   chat.db is never selected, let alone stored.
 - **chat.db is opened read-only** (`mode=ro`), so bugs can't touch your Messages history.

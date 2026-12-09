@@ -10,7 +10,9 @@ export function describeSend(r: SendResult): string {
   switch (r.outcome) {
     case 'sent': return 'Sent.'
     case 'dry run': return 'Dry run (CRM_DRY_RUN=1): only printed in the crm serve terminal, not sent.'
-    case 'unknown': return 'The send timed out, so it may or may not have gone out. Check Messages.'
+    case 'unknown': return r.error?.startsWith('The attachment was handed to Messages')
+      ? 'The attachment is with Messages but not confirmed yet. The text goes as soon as it is (checked every 5 minutes).'
+      : 'The send timed out, so it may or may not have gone out. Check Messages.'
     case 'failed': return `Not sent: ${r.error ?? 'unknown error'}`
   }
 }

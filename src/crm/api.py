@@ -625,10 +625,16 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
                     # spread out: the end of the window (their time, if they have a time zone)
                     "until": (target + timedelta(minutes=span)).strftime("%H:%M") if span else None,
                     "your_time": target.astimezone().isoformat(timespec="minutes")}
-        hidden = ("handle", "holiday_send_at", "timed_at", "send_exact", "photo_id", "photo_sent_at")
+        hidden = ("handle", "holiday_send_at", "timed_at", "send_exact", "photo_id", "photo_sent_at",
+                  "attachment_kind")
         return [{**{k: r[k] for k in r.keys() if k not in hidden},
                  # a photo goes before the text; photo_sent: it went, only the text is left
-                 "photo": bool(r["photo_id"]), "photo_sent": bool(r["photo_sent_at"]),
+                 # photo, video, audio or pdf (sent before the text); attachment_sent: it went,
+                 # only the text is left
+                 "attachment": r["attachment_kind"] if r["photo_id"] else None,
+                 "attachment_sent": bool(r["photo_sent_at"]),
+                 # 'unknown' that's really still going: sending, or the attachment waiting to confirm
+                 "progress": service.progress(r["status"], r["error"], r["attempted_at"]),
                  "note": service.show_note(r["note"], r["id"]) if r["note"] else None,
                  # someone with a time zone: when it goes out there, and here
                  "local_send": service.local_send(r["send_on"], r["timezone"], at, minutes)
@@ -782,28 +788,51 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
             raise HTTPException(409, "not editable")
         return {"ok": True}
 
-    @app.put("/outbox/{outbox_id}/photo", dependencies=guarded)
-    async def photo_put(outbox_id: int, request: Request, name: str | None = None,
-                        conn=Depends(get_conn)):
-        """The photo as the request body (JPEG, PNG, GIF or HEIC, at most 20 MB); replaces
-        any it had. An approved message goes back to draft."""
-        if int(request.headers.get("content-length") or 0) > media.MAX_BYTES:
-            raise UserError(f"The photo is too big: the most is {media.MAX_BYTES // 2**20} MB")
+    # /photo: its first name, when only photos could be attached; same thing.
+    @app.put("/outbox/{outbox_id}/attachment", dependencies=guarded)
+    @app.put("/outbox/{outbox_id}/photo", dependencies=guarded, include_in_schema=False)
+    async def attachment_put(outbox_id: int, request: Request, name: str | None = None,
+                             conn=Depends(get_conn)):
+        """The file as the request body: a photo (JPEG, PNG, GIF, HEIC; 20 MB), video (MP4,
+        MOV; 100 MB), audio (M4A, MP3, WAV, AAC; 25 MB) or PDF (25 MB). Replaces any it had;
+        an approved message goes back to draft."""
+        if int(request.headers.get("content-length") or 0) > media.LARGEST:
+            raise UserError(f"The file is too big: the most is {media.LARGEST // media.MB} MB (a video)")
         data = await request.body()
-        service.attach_photo(conn, settings, outbox_id, data, name)
+        service.attach_file(conn, settings, outbox_id, data, name)
         return {"ok": True, **(media.info(settings, service.get_message(conn, outbox_id)["photo_id"]) or {})}
 
-    @app.get("/outbox/{outbox_id}/photo", dependencies=guarded)
-    def photo_get(outbox_id: int, conn=Depends(get_conn)):
+    @app.get("/outbox/{outbox_id}/attachment", dependencies=guarded)
+    @app.get("/outbox/{outbox_id}/photo", dependencies=guarded, include_in_schema=False)
+    def attachment_get(outbox_id: int, request: Request, conn=Depends(get_conn)):
+        """The file, for the preview. Byte ranges too: Safari only plays a video that way."""
         row = service.get_message(conn, outbox_id)
         got = media.get(settings, row["photo_id"]) if row and row["photo_id"] else None
         if got is None:
-            raise HTTPException(404, "no photo")
-        return Response(got[1], media_type=got[0], headers={"Cache-Control": "private, no-store"})
+            raise HTTPException(404, "no attachment")
+        mime, data = got
+        about = media.info(settings, row["photo_id"]) or {}
+        name = (about.get("name") or f"attachment.{media.TYPES[mime][1]}").replace('"', "")
+        headers = {"Cache-Control": "private, no-store", "Accept-Ranges": "bytes",
+                   "Content-Disposition": f'inline; filename="{name}"'}
+        wanted = re.fullmatch(r"bytes=(\d*)-(\d*)", request.headers.get("range") or "")
+        if wanted and (wanted.group(1) or wanted.group(2)):
+            size = len(data)
+            if wanted.group(1):
+                first = int(wanted.group(1))
+                last = min(int(wanted.group(2)), size - 1) if wanted.group(2) else size - 1
+            else:                                   # "bytes=-500": the last 500
+                first, last = max(size - int(wanted.group(2)), 0), size - 1
+            if first >= size or first > last:
+                return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
+            return Response(data[first:last + 1], status_code=206, media_type=mime,
+                            headers={**headers, "Content-Range": f"bytes {first}-{last}/{size}"})
+        return Response(data, media_type=mime, headers=headers)
 
-    @app.delete("/outbox/{outbox_id}/photo", dependencies=guarded)
-    def photo_delete(outbox_id: int, conn=Depends(get_conn)):
-        return {"removed": service.remove_photo(conn, settings, outbox_id)}
+    @app.delete("/outbox/{outbox_id}/attachment", dependencies=guarded)
+    @app.delete("/outbox/{outbox_id}/photo", dependencies=guarded, include_in_schema=False)
+    def attachment_delete(outbox_id: int, conn=Depends(get_conn)):
+        return {"removed": service.remove_file(conn, settings, outbox_id)}
 
     @app.patch("/outbox/{outbox_id}/send-time", dependencies=guarded)
     def edit_send_time(outbox_id: int, payload: SendTimeEdit, conn=Depends(get_conn)):

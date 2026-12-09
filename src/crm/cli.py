@@ -57,7 +57,7 @@ _GROUPS = [
     ("People and dates", ["contact", "family", "gift", "tag", "occasion", "holiday", "report", "patterns",
                           "stale", "sync-stats"]),
     ("Keeping in touch", ["due", "calendar", "note", "remind", "touched", "snooze", "tidy"]),
-    ("Messages", ["message", "plan", "write", "outbox", "edit", "send-at", "photo", "redraft", "reroll", "approve",
+    ("Messages", ["message", "plan", "write", "outbox", "edit", "send-at", "attach", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now", "whatsapp"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
     ("Automation and API", ["demo", "run-daily", "replies", "serve", "open", "api-token", "menubar", "phone",
@@ -861,15 +861,18 @@ def build_parser() -> argparse.ArgumentParser:
              ['crm edit 4 "Merry Christmas, Alex! Miss you"'])
     ed.add_argument("id", type=int, help="message id (from crm outbox)")
     ed.add_argument("body", help="the new text, in quotes")
-    ph = top("photo", "put a photo on a message (iMessage and SMS), or take it off",
-             "The photo goes first, then the text, like a caption. JPEG, PNG, GIF or HEIC, at "
-             "most 20 MB; it's kept encrypted. An approved message goes back to draft, so you "
-             "approve what's sent. For SMS a big photo is shrunk. Not for group chats or "
-             "WhatsApp (there you add it yourself when you send).",
-             ["crm photo 12 ~/Desktop/card.jpg", "crm photo 12 --remove"])
+    attach_help = ("The file goes first, then the text, like a caption: a photo (JPEG, PNG, GIF, "
+                   "HEIC; 20 MB), video (MP4, MOV; 100 MB), audio (M4A, MP3, WAV, AAC; 25 MB; a "
+                   "recording arrives as an audio file, not a voice note) or PDF (25 MB). Kept "
+                   "encrypted. An approved message goes back to draft, so you approve what's sent. "
+                   "For SMS a big photo is shrunk; other files must be under about 1 MB, and PDFs "
+                   "can't go. Not for group chats or WhatsApp (there you add it yourself).")
+    ph = top("attach", "put a photo, video, audio file or PDF on a message, or take it off", attach_help,
+             ["crm attach 12 ~/Desktop/card.jpg", "crm attach 12 ~/Desktop/invite.pdf",
+              "crm attach 12 --remove"])
     ph.add_argument("id", type=int, help="message id (from crm outbox)")
-    ph.add_argument("file", nargs="?", help="the photo")
-    ph.add_argument("--remove", action="store_true", help="take its photo off")
+    ph.add_argument("file", nargs="?", help="the file")
+    ph.add_argument("--remove", action="store_true", help="take its attachment off")
     sa = top("send-at", "give a message its own send time on its day",
              "Instead of the daily run time it goes at this time (in their time zone if they "
              "have one), even after 9 PM. If the Mac is asleep then, it goes when it wakes, or "
@@ -919,7 +922,8 @@ def build_parser() -> argparse.ArgumentParser:
     wr.add_argument("text", help="the message")
     wr.add_argument("--on", metavar="YYYY-MM-DD", help="send date (default today)")
     wr.add_argument("--label", help='what it\'s for, shown in the outbox (default "Message")')
-    wr.add_argument("--photo", metavar="FILE", help="a photo to send before the text")
+    wr.add_argument("--attach", "--photo", dest="attach", metavar="FILE",
+                    help="a photo, video, audio file or PDF to send before the text")
     wr.add_argument("--at", metavar="TIME", help='send time on the day, e.g. 5pm, 18:30 or midnight '
                     '(default: the daily run time)')
     sn = top("send-now", "send one approved message now instead of at the next run",
@@ -1144,7 +1148,8 @@ def _dispatch(args, conn, settings, today) -> int:
         for r in service.list_outbox(conn, args.status):
             source = f" ({r['source']})" if r["source"] else ""
             at = f" {r['timed_at']}" if r["timed_at"] else ""
-            pic = " 📎" + (" sent" if r["photo_sent_at"] else "") if r["photo_id"] else ""
+            pic = (f" 📎 {media.WORDS[r['attachment_kind'] or 'photo']}" + (" sent" if r["photo_sent_at"] else "")
+                   if r["photo_id"] else "")
             print(f"#{r['id']:<4} {r['send_on']}{at}  {r['status']:<8} {r['name']} [{r['label']}]{pic}"
                   f"{source}\n      {r['body']}")
             if r["note"] and r["status"] in ("draft", "approved", "failed"):
@@ -1170,15 +1175,16 @@ def _dispatch(args, conn, settings, today) -> int:
         c = chatdb.verify_outbox(conn, settings)
         print(f"Confirmed sent {c['sent']}, marked failed {c['failed']}, delivery verified "
               f"{c['verified']}, still unknown {c['still_unknown']}")
-    elif args.cmd == "photo":
+    elif args.cmd == "attach":
         if args.remove == bool(args.file):
-            raise manage.UserError("Give a photo file, or --remove")
+            raise manage.UserError("Give a file, or --remove")
         if args.remove:
-            gone = service.remove_photo(conn, settings, args.id)
-            print(f"#{args.id}: photo removed, re-approve to send" if gone else f"#{args.id} has no photo")
+            gone = service.remove_file(conn, settings, args.id)
+            print(f"#{args.id}: attachment removed, re-approve to send" if gone
+                  else f"#{args.id} has no attachment")
         else:
-            service.attach_photo(conn, settings, args.id, _read_photo(args.file), Path(args.file).name)
-            print(f"#{args.id}: photo added (it goes before the text); re-approve to send")
+            kind = service.attach_file(conn, settings, args.id, _read_file(args.file), Path(args.file).name)
+            print(f"#{args.id}: {media.WORDS[kind]} added (it goes before the text); re-approve to send")
     elif args.cmd == "edit":
         ok = service.edit_body(conn, args.id, args.body)
         print(f"#{args.id}: {'updated, re-approve to send' if ok else 'not editable'}")
@@ -1191,12 +1197,12 @@ def _dispatch(args, conn, settings, today) -> int:
             when = date.fromisoformat(args.on) if args.on else today
         except ValueError:
             raise manage.UserError(f"Bad date {args.on!r}: use YYYY-MM-DD") from None
-        photo = _read_photo(args.photo) if args.photo else None
+        photo = _read_file(args.attach) if args.attach else None
         new_id = service.write_message(conn, args.contact_id, args.text, when, today, args.label,
                                        args.at)
         if photo is not None:
             try:
-                service.attach_photo(conn, settings, new_id, photo, Path(args.photo).name)
+                service.attach_file(conn, settings, new_id, photo, Path(args.attach).name)
             except manage.UserError:
                 conn.execute("DELETE FROM outbox WHERE id = ?", (new_id,))   # all or nothing
                 conn.commit()
@@ -2547,12 +2553,12 @@ def _menubar() -> int:
     return 0
 
 
-def _read_photo(path: str) -> bytes:
+def _read_file(path: str) -> bytes:
     p = Path(path).expanduser()
     if not p.is_file():
         raise manage.UserError(f"No file {path!r}")
-    if p.stat().st_size > media.MAX_BYTES:
-        raise manage.UserError(f"{p.name} is too big: the most is {media.MAX_BYTES // 2**20} MB")
+    if p.stat().st_size > media.LARGEST:
+        raise manage.UserError(f"{p.name} is too big: the most is {media.LARGEST // media.MB} MB (a video)")
     return p.read_bytes()
 
 
@@ -2587,11 +2593,24 @@ def _stay_awake(report) -> None:
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def _finish_photos(conn, settings, today, ids=None):
+    """Photos Messages has confirmed since: send their texts now. ids: already settled
+    (the daily run's verify did it); else settle here. Nothing if chat.db can't be read."""
+    if ids is None:
+        try:
+            ids = chatdb.settle_photos(conn, settings)["photo_sent_ids"]
+        except Exception as exc:
+            print(f"photo check skipped: {exc}", file=sys.stderr)
+            ids = []
+    return service.finish_photo_sends(conn, settings, ids, today)
+
+
 def _send_local(conn, settings, today) -> int:
     """Between daily runs (the 5-minute check): send what's come due since: messages to
     people with a time zone whose time has come there, and spread-out messages whose
     minute has come. Prints (to daily.log) only when something happened."""
-    report = service.send_due(conn, settings, today, only_local=True)
+    report = _finish_photos(conn, settings, today).plus(
+        service.send_all_due(conn, settings, today, only_local=True))
     _stay_awake(report)
     if report.sent or report.failed or report.unknown:
         mode = "dry run" if settings.dry_run else "live"
@@ -2632,7 +2651,8 @@ def _run_daily(conn, settings, today) -> int:
         media.prune(settings, conn)       # photos of deleted messages, stale staged copies
     except Exception as exc:
         print(f"photo clean-up skipped: {exc}", file=sys.stderr)
-    report = service.send_due(conn, settings, today)
+    report = _finish_photos(conn, settings, today, (checked or {}).get("photo_sent_ids", [])).plus(
+        service.send_all_due(conn, settings, today))
     _stay_awake(report)
 
     warnings = list(manage.holiday_warnings(conn, today))

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError, post, putFile } from '../api.ts'
-import { PHOTO_TYPES, photoProblem } from '../photos.ts'
+import { ATTACHMENT_TYPES, attachmentProblem } from '../attachments.ts'
 import { todayIso } from '../dates.ts'
 import { useSendStatus } from '../status.ts'
 import type { OutboxItem, SendResult } from '../types.ts'
@@ -17,7 +17,7 @@ interface Props {
   onDone: (message: string) => void
   /** One-tap WhatsApp contact: approving puts it in Drafts → WhatsApp; nothing sends from here. */
   whatsapp?: boolean
-  /** A group chat: no photos yet. */
+  /** A group chat: no attachments yet. */
   group?: boolean
 }
 
@@ -30,21 +30,21 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
   const [sendOn, setSendOn] = useState(todayIso())
   const [label, setLabel] = useState('')
   const [sendAt, setSendAt] = useState('')     // "HH:MM", or '' for the daily run time
-  const [photo, setPhoto] = useState<File | null>(null)
-  const [photoKey, setPhotoKey] = useState(0)  // clears the file input on reset
-  const canPhoto = !whatsapp && !group
+  const [file, setFile] = useState<File | null>(null)
+  const [fileKey, setFileKey] = useState(0)  // clears the file input on reset
+  const canAttach = !whatsapp && !group
   const today = sendOn === todayIso()
   const at = sendAt && !whatsapp ? sendAt : ''
 
   async function create(): Promise<OutboxItem> {
-    const file = canPhoto ? photo : null
-    const problem = file && photoProblem(file)
+    const attached = canAttach ? file : null
+    const problem = attached && attachmentProblem(attached)
     if (problem) throw new ApiError(400, problem)
     const made = await post<OutboxItem>(`/contacts/${contactId}/messages`,
       { body, send_on: sendOn, label: label || null, send_at: at || null })
-    if (file) {
+    if (attached) {
       try {
-        await putFile(`/outbox/${made.id}/photo`, file)
+        await putFile(`/outbox/${made.id}/attachment`, attached)
       } catch (err) {
         await post(`/outbox/${made.id}/skip`).catch(() => {})   // all or nothing
         throw err
@@ -57,8 +57,8 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
     setBody('')
     setLabel('')
     setSendAt('')
-    setPhoto(null)
-    setPhotoKey((k) => k + 1)
+    setFile(null)
+    setFileKey((k) => k + 1)
     setSendOn(todayIso())
   }
 
@@ -88,7 +88,7 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
   }
 
   async function sendNow() {
-    if (!window.confirm(`Send this to ${name} now?${photo && canPhoto ? `\n\n📎 ${photo.name}` : ''}\n\n${body.trim()}`)) return
+    if (!window.confirm(`Send this to ${name} now?${file && canAttach ? `\n\n📎 ${file.name}` : ''}\n\n${body.trim()}`)) return
     const result = await run(async () => {
       const made = await create()
       await post(`/outbox/${made.id}/approve`)
@@ -119,11 +119,11 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
               onChange={(e) => setSendAt(e.target.value)} />
           </div>
         )}
-        {canPhoto && (
+        {canAttach && (
           <div className="field">
-            <label htmlFor="write-photo" title="Sent before the text, like a caption under it">Photo (optional)</label>
-            <input key={photoKey} id="write-photo" type="file" accept={PHOTO_TYPES} disabled={busy}
-              onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
+            <label htmlFor="write-attach" title="A photo, video, audio file or PDF, sent before the text">Attachment (optional)</label>
+            <input key={fileKey} id="write-attach" type="file" accept={ATTACHMENT_TYPES} disabled={busy}
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </div>
         )}
         <div className="field grow">

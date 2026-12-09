@@ -53,7 +53,8 @@ def _drafts(conn, rows, day, today, title: str) -> str:
         from .service import timed_slot
         slot = timed_slot(conn, r["send_at"], r["holiday_at"], r["send_exact"]) if r["timed_at"] else None
         at = f" {slot}" if slot else ""
-        pic = " · 📎 photo" if r["photo_id"] else ""
+        from .media import WORDS
+        pic = f" · 📎 {WORDS[r['attachment_kind'] or 'photo']}" if r["photo_id"] else ""
         lines += ["", f"#{r['id']} {r['name']}{label} · {day(r['send_on'], today)}{at}{pic}", f"“{r['body']}”"]
         if r["note"]:
             from .service import show_note
@@ -62,7 +63,7 @@ def _drafts(conn, rows, day, today, title: str) -> str:
 
 
 _DRAFT_SQL = """SELECT x.id, x.send_on, x.body, x.note, c.name, COALESCE(o.label, x.label) AS label,
-                       x.send_at, h.send_exact, x.photo_id,
+                       x.send_at, h.send_exact, x.photo_id, x.attachment_kind,
                        CASE WHEN c.send_via = 'whatsapp' THEN NULL ELSE h.send_at END AS holiday_at,
                        CASE WHEN c.send_via = 'whatsapp' THEN NULL
                             ELSE COALESCE(x.send_at, h.send_at) END AS timed_at

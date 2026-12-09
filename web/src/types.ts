@@ -1,5 +1,6 @@
 export type Status = 'draft' | 'approved' | 'sent' | 'skipped' | 'failed' | 'unknown'
 export type Source = 'personal' | 'tag' | 'pool' | 'default'
+export type AttachmentKind = 'photo' | 'video' | 'audio' | 'pdf'
 
 export interface OutboxItem {
   id: number
@@ -27,10 +28,13 @@ export interface OutboxItem {
   sent_via: 'whatsapp' | null
   /** The contact's time zone, if they have one. */
   timezone?: string | null
-  /** It has a photo, sent before the text (GET /outbox/{id}/photo). */
-  photo?: boolean
-  /** The photo went; only the text is left to send. */
-  photo_sent?: boolean
+  /** What's attached, sent before the text (GET /outbox/{id}/attachment), or null. */
+  attachment?: AttachmentKind | null
+  /** The attachment went; only the text is left to send. */
+  attachment_sent?: boolean
+  /** status 'unknown' that's really still going: being sent now (an attachment can take a
+   *  minute), or its attachment is with Messages and the text follows once it's confirmed. */
+  progress?: 'sending' | 'photo_pending' | null
   /** Its own send time ("HH:MM"), if you gave it one. */
   send_at?: string | null
   /** A send time of its own (own) or its holiday's: when it goes (their clock, and here). */

@@ -74,6 +74,8 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M46 | Time zones for people abroad, in one go | No |
 | M47 | A holiday's send time, spread out | A few messages to you |
 | M48 | Photos on messages | Two or three photos to you |
+| M49 | Photo sends that take a while | Two or three photos to you |
+| M50 | Videos, audio files and PDFs | A video, a voice memo and a PDF to you |
 
 ### M1. Setup and encryption
 
@@ -1084,6 +1086,43 @@ go only to you. Have a JPEG on your Desktop and, if you can, a HEIC from your iP
 | 48.13 | `CRM_DRY_RUN=1 crm run-daily` while a draft with a photo is new | Its digest line ends with "· 📎 photo" | |
 | 48.14 | Optional: a contact set to SMS (with a phone that gets your SMS), a photo over 1 MB | It arrives, smaller | |
 | 48.15 | Skip or remove the test drafts you didn't send | — | |
+
+### M49. Photo sends that take a while
+
+About 20 minutes, mostly waiting. Merge, then `make restart` (no schema change). Photos go
+only to you; use a big photo from your iPhone (a few MB), since those take longest.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 49.1 | Write yourself a message with the big photo, approve it, **Send now**, OK | The button says "Sending…", with "a photo can take up to a minute and a half" beside it | |
+| 49.2 | While it's sending, open Drafts in another tab | Its card says **sending** and "Sending now: a photo can take up to a minute and a half…", not "timed out"; no **It was sent** / **It wasn't sent** buttons | |
+| 49.3 | Wait | Within about a minute and a half: "Sent."; the photo then the text arrive; the other tab's card turns **sent** by itself | |
+| 49.4 | Approve another message with a photo for a few minutes from now (**Set time**), and leave Drafts open | At its time the card turns **sending**, then **sent**, without reloading | |
+| 49.5 | Optional, to see the slow path: turn Wi-Fi off just after 49.4's time, back on after 2 minutes | The card says **photo sent, text next** ("The photo is with Messages but not confirmed yet…"); within 5 minutes of Messages sending the photo, the text follows and the card turns **sent** | |
+| 49.6 | `grep "scheduled send" ~/.personal-crm/daily.log \| tail -3` | The sends are logged; nothing went twice in your chat | |
+
+### M50. Videos, audio files and PDFs
+
+About 15 minutes. Merge, then `make restart` (schema v30; a backup is made first). Send
+only to yourself. Have a short video from your iPhone (MOV or MP4, under 100 MB), a voice
+memo (M4A: Voice Memos → Share → Save to Files, or AirDrop it) and a PDF on your Desktop.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 50.1 | Your contact → Write a message "pdf test", **Attachment**: the PDF → Save as draft | Its card shows "📄 Open the PDF", "Goes before the text.", **Change PDF** and **Remove PDF** | |
+| 50.2 | Click **Open the PDF** | It opens in a new tab | |
+| 50.3 | Approve it, **Send now**, OK | The confirm says "📎 with its PDF (first)"; in your chat: the PDF, then the text | |
+| 50.4 | Write "audio test" with the voice memo, Save as draft | The card has an audio player that plays it | |
+| 50.5 | Approve, Send now | The audio, then the text, arrive in your chat; the card turns **sent** | |
+| 50.6 | Write "video test" with the video, Save as draft | The card shows the video with play controls (in Safari too) | |
+| 50.7 | Approve, Send now | "a video can take up to a minute and a half"; the video, then the text, arrive | |
+| 50.8 | `ls -la ~/Pictures/Carmen` | Empty | |
+| 50.9 | `crm outbox --status sent` | The three end with "📎 PDF sent", "📎 audio file sent", "📎 video sent" | |
+| 50.10 | `crm write <your id> "cli test" --attach ~/Desktop/<the PDF>`, `crm outbox`, then `crm attach <id> --remove`, then `crm attach <id> ~/Desktop/<the voice memo>` | The outbox line ends with "📎 PDF"; "attachment removed, re-approve to send"; "audio file added (it goes before the text)…" | |
+| 50.11 | On a draft, **Attach a file** → pick a .txt or .zip | "Use a photo (JPEG, PNG, GIF, HEIC), video (MP4, MOV), audio (M4A, MP3, WAV, AAC) or PDF"; nothing changed | |
+| 50.12 | `CRM_DRY_RUN=1 crm run-daily` while a draft with a PDF is new | Its digest line ends with "· 📎 PDF" | |
+| 50.13 | Optional: a contact set to SMS → **Attach a file** → the PDF | "A PDF can't go by SMS…"; nothing changed | |
+| 50.14 | Skip or remove the test drafts you didn't send | — | |
 
 ## 3. When to run what
 
