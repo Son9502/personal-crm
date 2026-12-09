@@ -478,6 +478,68 @@ def _matches(kind: str, handle: str, guid: str, chat_identifier: str) -> bool:
     return normalize_handle(chat_identifier) == normalize_handle(handle)
 
 
+_PHOTO_SQL = """
+SELECT m.is_sent, m.error, a.transfer_state, c.guid, c.chat_identifier
+FROM attachment a
+JOIN message_attachment_join j ON j.attachment_id = a.ROWID
+JOIN message m ON m.ROWID = j.message_id
+JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
+JOIN chat c ON c.ROWID = cmj.chat_id
+WHERE m.is_from_me = 1 AND a.transfer_name = ?
+ORDER BY m.date DESC
+"""
+# attachment.transfer_state: 5 = done, 6 = failed (others: still going).
+_PHOTO_DONE, _PHOTO_FAILED = 5, 6
+
+
+def photo_outcome(settings: Settings, kind: str, handle: str, name: str) -> tuple[str | None, int]:
+    """Whether the photo sent under this file name (unique to one attempt) went to them:
+    ("sent", 0), ("failed", Messages' error code), or (None, 0) if it isn't there yet or
+    chat.db can't be read. Metadata only."""
+    try:
+        src = _open(settings)
+    except (FileNotFoundError, sqlite3.Error):
+        return None, 0
+    try:
+        rows = src.execute(_PHOTO_SQL, (name,)).fetchall()
+    except sqlite3.Error:
+        return None, 0
+    finally:
+        src.close()
+    for is_sent, error, state, guid, identifier in rows:
+        if not _matches(kind, handle, guid, identifier):
+            continue
+        if error or state == _PHOTO_FAILED:
+            return "failed", error or 0
+        if is_sent and state == _PHOTO_DONE:
+            return "sent", 0
+        return None, 0
+    return None, 0
+
+
+def _settle_photos(conn, settings: Settings, rows) -> dict:
+    """Messages whose photo went out but wasn't confirmed yet (still 'unknown', text not
+    sent): the photo sent -> approved again, so the text goes with the next send (it was
+    never sent, so this can't send it twice); failed -> failed (a retry sends both)."""
+    counts = {"photo_sent": 0, "failed": 0, "still_unknown": 0}
+    for r in rows:
+        outcome, code = photo_outcome(settings, r["kind"], r["handle"], r["photo_name"])
+        if outcome == "sent":
+            conn.execute("""UPDATE outbox SET status = 'approved', photo_sent_at = datetime('now'),
+                              error = NULL, updated_at = datetime('now') WHERE id = ?""", (r["id"],))
+            counts["photo_sent"] += 1
+        elif outcome == "failed":
+            conn.execute("""UPDATE outbox SET status = 'failed', updated_at = datetime('now'),
+                              error = ? WHERE id = ?""",
+                         (f"The photo didn't send (Messages error {code}); the text wasn't sent "
+                          "either. Retry sends both.", r["id"]))
+            counts["failed"] += 1
+        else:
+            counts["still_unknown"] += 1
+    conn.commit()
+    return counts
+
+
 def verify_outbox(conn, settings: Settings, now: datetime | None = None) -> dict:
     """Settle 'unknown' sends and check recent 'sent' ones for delivery errors.
 
@@ -490,7 +552,7 @@ def verify_outbox(conn, settings: Settings, now: datetime | None = None) -> dict
     now = now or datetime.now(UTC)
     candidates = conn.execute(
         """SELECT x.id, x.status, COALESCE(x.attempted_at, x.sent_at) AS anchor,
-                  c.kind, c.handle
+                  c.kind, c.handle, x.photo_id, x.photo_name, x.photo_sent_at
            FROM outbox x JOIN contacts c ON c.id = x.contact_id
            WHERE COALESCE(x.attempted_at, x.sent_at) IS NOT NULL
              AND x.sent_via IS NULL                -- not ones you sent on WhatsApp
@@ -501,6 +563,15 @@ def verify_outbox(conn, settings: Settings, now: datetime | None = None) -> dict
         ((now - VERIFY_FOR).strftime("%Y-%m-%d %H:%M:%S"),),
     ).fetchall()
     counts = {"sent": 0, "failed": 0, "verified": 0, "still_unknown": 0}
+    # Photo sent, text not yet: settled by the photo, not matched against texts.
+    waiting = [r for r in candidates if r["status"] == "unknown" and r["photo_name"]
+               and not r["photo_sent_at"]]
+    if waiting:
+        done = _settle_photos(conn, settings, waiting)
+        counts["failed"] += done["failed"]
+        counts["still_unknown"] += done["still_unknown"]
+        counts["photo_sent"] = done["photo_sent"]
+    candidates = [r for r in candidates if r not in waiting]
     if not candidates:
         return counts
 
@@ -510,7 +581,12 @@ def verify_outbox(conn, settings: Settings, now: datetime | None = None) -> dict
         nanoseconds = newest > 1e12
         earliest = min(_parse_iso(r["anchor"]) for r in candidates) - timedelta(seconds=5)
         src.row_factory = sqlite3.Row
-        outgoing = src.execute(_OUTGOING_SQL, (_to_apple(earliest, nanoseconds),)).fetchall()
+        sql = _OUTGOING_SQL
+        if src.execute("SELECT 1 FROM sqlite_master WHERE name = 'message_attachment_join'").fetchone():
+            # a photo sent just before a text is its own message: never take it for the text
+            sql = sql.replace("ORDER BY m.date", "AND m.ROWID NOT IN (SELECT message_id FROM "
+                              "message_attachment_join)\nORDER BY m.date")
+        outgoing = src.execute(sql, (_to_apple(earliest, nanoseconds),)).fetchall()
     finally:
         src.close()
 

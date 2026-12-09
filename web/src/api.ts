@@ -38,6 +38,21 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   return data as T
 }
 
+/** Upload a file as the request body (e.g. a photo), not JSON. */
+export async function putFile<T>(path: string, file: File): Promise<T> {
+  const url = `${path}${path.includes('?') ? '&' : '?'}name=${encodeURIComponent(file.name)}`
+  const res = await fetch(url, {
+    method: 'PUT', credentials: 'same-origin',
+    headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file,
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok) {
+    if (res.status === 401) onUnauthorized()
+    throw new ApiError(res.status, detail(data, res.status))
+  }
+  return data as T
+}
+
 export const get = <T,>(path: string) => api<T>('GET', path)
 export const post = <T,>(path: string, body?: unknown) => api<T>('POST', path, body ?? {})
 export const patch = <T,>(path: string, body: unknown) => api<T>('PATCH', path, body)

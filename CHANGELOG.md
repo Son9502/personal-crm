@@ -35,6 +35,11 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   (their time, if they have a time zone), and the Mac is kept awake while they go. Tick
   **All at exactly** (or `--exact`) for New Year's at midnight; holidays that already had
   a time stay exact.
+- **Photos on messages:** add a photo when writing a message or on any draft (or
+  `crm photo 12 card.jpg`). It goes before the text, like a caption, for iMessage and SMS
+  (big photos are shrunk for SMS). Photos are kept encrypted, and a photo only counts as
+  sent once Messages shows it went: if it fails, nothing is sent; if the text fails after
+  it, a retry sends only the text.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

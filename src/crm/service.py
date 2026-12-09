@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import NamedTuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import family, holidays, messages, occasions, sender, tags
+from . import family, holidays, media, messages, occasions, sender, tags
 from .config import Settings
 from .errors import UserError
 
@@ -135,6 +135,7 @@ def list_outbox(conn, status: str | None = None):
                     x.source, x.note, x.contact_id, x.occasion_id, c.name, c.kind, c.timezone,
                     COALESCE(o.label, x.label) AS label, o.holiday_id, c.handle, c.send_via, x.sent_via,
                     x.send_at, h.send_at AS holiday_send_at, h.send_exact,
+                    x.photo_id, x.photo_sent_at,
                     COALESCE(x.send_at, h.send_at) AS timed_at
              FROM outbox x
              JOIN contacts c ON c.id = x.contact_id
@@ -254,6 +255,47 @@ def set_send_time(conn, outbox_id: int, text: str) -> str | None:
     return at
 
 
+def _photo_target(conn, outbox_id: int):
+    row = conn.execute("""SELECT x.status, x.photo_id, x.photo_sent_at, c.kind, c.send_via
+                          FROM outbox x JOIN contacts c ON c.id = x.contact_id WHERE x.id = ?""",
+                       (outbox_id,)).fetchone()
+    if row is None:
+        raise UserError(f"No message #{outbox_id}")
+    if row["status"] not in ("draft", "approved", "failed"):
+        raise UserError(f"#{outbox_id} has already been sent or skipped: its photo can't change")
+    if row["photo_sent_at"]:
+        raise UserError(f"#{outbox_id}'s photo has already gone: only the text is left to send")
+    return row
+
+
+def attach_photo(conn, settings: Settings, outbox_id: int, data: bytes, name: str | None = None) -> None:
+    """Put a photo on a message (replacing any it had). Like editing the text, an approved
+    message goes back to draft so you approve what's actually sent."""
+    row = _photo_target(conn, outbox_id)
+    if row["kind"] == "group":
+        raise UserError("Photos can't go to group chats yet")
+    if row["send_via"] == "whatsapp":
+        raise UserError("On WhatsApp, add the photo yourself when you send: Carmen can only fill in the text")
+    new = media.add(settings, data, name)
+    conn.execute("""UPDATE outbox SET photo_id = ?, photo_name = NULL, status = 'draft', error = NULL,
+                      updated_at = datetime('now') WHERE id = ?""", (new, outbox_id))
+    conn.commit()
+    if row["photo_id"]:
+        media.remove(settings, row["photo_id"])
+
+
+def remove_photo(conn, settings: Settings, outbox_id: int) -> bool:
+    """Take the photo off a message (back to draft, like an edit). False if it had none."""
+    row = _photo_target(conn, outbox_id)
+    if not row["photo_id"]:
+        return False
+    conn.execute("""UPDATE outbox SET photo_id = NULL, photo_name = NULL, status = 'draft', error = NULL,
+                      updated_at = datetime('now') WHERE id = ?""", (outbox_id,))
+    conn.commit()
+    media.remove(settings, row["photo_id"])
+    return True
+
+
 def edit_body(conn, outbox_id: int, body: str) -> bool:
     """Editing an approved message sends it back to draft so you re-approve what's actually sent."""
     cur = conn.execute(
@@ -340,6 +382,7 @@ def _service_for(row) -> str:
 
 _SEND_SQL = """SELECT x.id, x.body, x.send_on, x.status, c.name, c.kind, c.handle, c.service, c.timezone,
                      c.send_via, s.service AS detected_service, x.send_at, hs.send_exact,
+                     x.photo_id, x.photo_sent_at,
                      COALESCE(x.send_at, hs.send_at) AS timed_at
               FROM outbox x
               JOIN contacts c ON c.id = x.contact_id
@@ -395,10 +438,71 @@ def timed_slot(conn, own_at: str | None, holiday_at: str | None, exact) -> str |
     return f"{prefs.clock(conn, at)}–{prefs.clock(conn, _plus(time.fromisoformat(at), span).strftime('%H:%M'))}"
 
 
+# How long to wait for Messages to confirm a photo went, checking every PHOTO_POLL seconds.
+PHOTO_WAIT = 45
+PHOTO_POLL = 2
+PHOTO_PENDING = "The photo was handed to Messages but not confirmed yet; the text goes once it is"
+
+
+def _wait_for_photo(settings: Settings, row, name: str) -> tuple[str | None, int]:
+    import time as clock
+
+    from . import chatdb
+    waited = 0.0
+    while True:
+        outcome, code = chatdb.photo_outcome(settings, row["kind"], row["handle"], name)
+        if outcome or waited >= PHOTO_WAIT:
+            return outcome, code
+        clock.sleep(PHOTO_POLL)
+        waited += PHOTO_POLL
+
+
+def _send_photo(conn, settings: Settings, row) -> str:
+    """The photo, before the text. 'sent' only once Messages' database shows it went;
+    'failed' (nothing went: a retry sends both); 'unknown' (not confirmed: chatdb's verify
+    settles it later, and the text waits, so neither can go twice)."""
+    if settings.dry_run:
+        print(f"[dry-run] -> {row['kind']}:{row['handle']}: (photo for #{row['id']})")
+        return "sent"
+    path = None
+    try:
+        path = media.stage(settings, row["photo_id"], row["id"], sms=_service_for(row) == "sms")
+        conn.execute("UPDATE outbox SET photo_name = ? WHERE id = ?", (path.name, row["id"]))
+        conn.commit()
+        sender.send_file(row["handle"], str(path), dry_run=False, service=_service_for(row))
+    except sender.SendTimeout as exc:
+        conn.execute("UPDATE outbox SET error = ?, updated_at = datetime('now') WHERE id = ?",
+                     (f"{PHOTO_PENDING} ({exc})", row["id"]))
+        return "unknown"
+    except Exception as exc:
+        media.unstage(path)
+        conn.execute("""UPDATE outbox SET status = 'failed', photo_name = NULL, updated_at = datetime('now'),
+                          error = ? WHERE id = ?""",
+                     (f"The photo couldn't be sent ({exc}); the text wasn't sent either", row["id"]))
+        return "failed"
+    outcome, code = _wait_for_photo(settings, row, path.name)
+    if outcome == "sent":
+        media.unstage(path)       # Messages has its own copy now
+        conn.execute("UPDATE outbox SET photo_sent_at = datetime('now') WHERE id = ?", (row["id"],))
+        return "sent"
+    if outcome == "failed":
+        media.unstage(path)
+        conn.execute("""UPDATE outbox SET status = 'failed', updated_at = datetime('now'),
+                          error = ? WHERE id = ?""",
+                     (f"The photo didn't send (Messages error {code}); the text wasn't sent either. "
+                      "Retry sends both.", row["id"]))
+        return "failed"
+    conn.execute("UPDATE outbox SET error = ?, updated_at = datetime('now') WHERE id = ?",
+                 (PHOTO_PENDING, row["id"]))
+    return "unknown"
+
+
 def _send_one(conn, settings: Settings, row) -> str:
     """Send one approved message. Returns 'sent', 'failed', 'unknown' or 'skipped' (someone
     else already claimed it). A real send is claimed as 'unknown' first, only if it's still
-    approved, so a timeout, crash or a second sender can never send it twice."""
+    approved, so a timeout, crash or a second sender can never send it twice. A photo goes
+    first, and the text only once the photo is confirmed (a retry after the photo went
+    sends only the text)."""
     if not settings.dry_run:
         claimed = conn.execute(
             """UPDATE outbox SET status = 'unknown', error = 'send in progress',
@@ -409,6 +513,11 @@ def _send_one(conn, settings: Settings, row) -> str:
         conn.commit()
         if not claimed:
             return "skipped"
+    if row["photo_id"] and not row["photo_sent_at"]:
+        photo = _send_photo(conn, settings, row)
+        if photo != "sent":
+            conn.commit()
+            return photo
     try:
         sender.send(row["kind"], row["handle"], row["body"],
                     dry_run=settings.dry_run, service=_service_for(row))

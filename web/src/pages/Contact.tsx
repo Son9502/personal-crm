@@ -231,6 +231,7 @@ export default function Contact() {
             )}
 
             <Composer contactId={id} name={contact.name} whatsapp={contact.send_via === 'whatsapp'}
+              group={contact.kind === 'group'}
               callName={contact.nickname ?? contact.name.split(' ')[0]} onDone={changed} />
 
             <KeepInTouch contact={contact} onChanged={changed} />
