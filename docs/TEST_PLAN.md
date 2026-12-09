@@ -71,6 +71,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M43 | Where messages go | One message to you (optional) |
 | M44 | Today: the daily text and the Today page | Digest to you |
 | M45 | A message's own send time | Two or three messages to you |
+| M46 | Time zones for people abroad, in one go | No |
 
 ### M1. Setup and encryption
 
@@ -1023,6 +1024,21 @@ first). Messages go only to you.
 | 45.12 | A contact set to WhatsApp: their page and their drafts | No **At** field and no **Set time** button | |
 | 45.13 | Optional, in the evening: write yourself "send time test 3" for 9:30 PM and approve it | It arrives at about 9:30 PM, despite the 9 PM cutoff | |
 | 45.14 | If someone has a time zone: give their draft a time | The card shows "at <time> their time (<your time> here)" | |
+
+### M46. Time zones for people abroad, in one go
+
+About 5 minutes. Merge, then `make restart` (no schema change).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 46.1 | `crm contact zones`, then answer `n` | Each person abroad with no time zone, e.g. "#… <name> +234… Nigeria -> Africa/Lagos"; "Cancelled", nothing changed | |
+| 46.2 | Open Contacts in the web app | A card: "<n> people abroad have no time zone, so they get messages at your time…", with **Review and set** | |
+| 46.3 | **Review and set** | The same people as 46.1, all ticked, each with their number, country and city | |
+| 46.4 | Untick one, then **Set <n−1> time zones** | "Set <n−1> time zones. Their messages now go at their time."; the card now lists only the one you unticked | |
+| 46.5 | Open one of the people you set | Their page shows the time zone (e.g. Lagos), and their local time | |
+| 46.6 | Drafts, for someone you set who has an approved message | "at 9:05 AM their time (… here)" instead of your time | |
+| 46.7 | `crm contact zones --yes` | "Set 1 time zone(s)" (the one you unticked); then the card is gone from Contacts | |
+| 46.8 | If you have someone with a number from Australia, Brazil, Mexico or Indonesia | They're listed under "several time zones" with a link, and never set automatically | |
 
 ## 3. When to run what
 

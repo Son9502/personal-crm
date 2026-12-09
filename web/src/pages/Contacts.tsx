@@ -6,6 +6,7 @@ import ChatPicker from '../components/ChatPicker.tsx'
 import { splitTags } from '../format.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
+import ZoneFill from '../components/ZoneFill.tsx'
 import { usePaged } from '../usePaged.ts'
 import { fmtUtcDay } from '../prefs.ts'
 
@@ -74,6 +75,7 @@ export default function Contacts() {
       </div>
 
       {adding && <AddContact />}
+      <ZoneFill />
 
       <div className="filters toolbar">
         <div className="field grow">

@@ -173,6 +173,10 @@ class BodyEdit(BaseModel):
     body: str
 
 
+class ZoneFill(BaseModel):
+    ids: list[int]    # who to set, from GET /time-zones/fill
+
+
 class SendTimeEdit(BaseModel):
     send_at: str    # "6pm", "18:00", "midnight"; "" = the holiday's time or the daily run time
 
@@ -800,6 +804,17 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
                 "changed": changed}
 
     # ----- contacts -----
+
+    @app.get("/time-zones/fill", dependencies=guarded)
+    def zone_fill_plan(conn=Depends(get_conn)):
+        """People abroad with no time zone: "fill" (their country has one, safe to set) and
+        "choose" (several: set it on their page)."""
+        return zones.fill_plan(conn)
+
+    @app.post("/time-zones/fill", dependencies=guarded)
+    def zone_fill(payload: ZoneFill, conn=Depends(get_conn)):
+        """Set the suggested time zone for these people (only those still in the plan)."""
+        return {"set": zones.fill(conn, payload.ids)}
 
     @app.get("/contacts", dependencies=guarded)
     def contacts(days: int | None = None, months: int | None = None,

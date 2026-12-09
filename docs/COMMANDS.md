@@ -89,6 +89,7 @@ crm send-at 12 default       # back to the holiday's time or the daily run time
 # WhatsApp, one tap at a time (see the Guide)
 crm contact edit 4 --send-via whatsapp   # their approved messages wait for you to send
 crm contact edit 4 --send-to maya@example.com   # which of their numbers/emails messages go to
+crm contact zones            # time zones for people abroad, from their number's country (asks first)
 crm whatsapp                 # what to send today, each with a link that opens WhatsApp
 crm whatsapp sent 12         # you sent it; crm whatsapp undo 12 if not
 crm send-test                # really texts you (CRM_MY_HANDLE) to check Messages works

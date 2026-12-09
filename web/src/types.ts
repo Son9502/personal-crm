@@ -482,3 +482,11 @@ export interface TodayOverview {
   reach_out_total: number
   coming_up: CalendarEvent[]
 }
+
+/** GET /time-zones/fill: people abroad with no time zone. */
+export interface ZoneFillPlan {
+  /** Their country has one time zone: safe to set. */
+  fill: { id: number; name: string; handle: string; country: string; zone: string; label: string }[]
+  /** Several time zones: set it on their page. */
+  choose: { id: number; name: string; handle: string; country: string }[]
+}
