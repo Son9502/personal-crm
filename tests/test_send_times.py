@@ -3,7 +3,8 @@ on a one-off message): it goes then on its day, in the person's time zone if the
 even after 9 PM, and over its holiday's time; missed by more than 3 hours, it goes the
 normal way. It stays approved, and the digest, Today and the outbox show the time."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,7 +22,6 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("CRM_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("CRM_INSECURE_DEV", "1")
     monkeypatch.setenv("CRM_DRY_RUN", "1")
-    monkeypatch.setenv("TZ", "America/Los_Angeles")
     settings = config.load()
     conn = db.connect(settings)
     yield settings, conn
@@ -57,9 +57,11 @@ def test_late_at_night_is_fine_when_you_chose_it(env):
 
 def test_their_time_zone(env):
     settings, conn = env
-    _approved(conn, "midnight", zone="Europe/London")   # 00:00 Dec 10 London = 16:00 Dec 9 here
-    assert service.send_due(conn, settings, date(2026, 12, 9), _here(15, 55, d=9), only_local=True).sent == 0
-    assert service.send_due(conn, settings, date(2026, 12, 9), _here(16, 1, d=9), only_local=True).sent == 1
+    _approved(conn, "midnight", zone="Europe/London")
+    their_midnight = datetime(2026, 12, 10, tzinfo=ZoneInfo("Europe/London"))
+    for minutes, want in ((-5, 0), (1, 1)):          # just before, then just after, on this Mac's clock
+        now = (their_midnight + timedelta(minutes=minutes)).astimezone()
+        assert service.send_due(conn, settings, now.date(), now, only_local=True).sent == want
 
 
 def test_missed_by_hours_it_goes_the_normal_way(env):
