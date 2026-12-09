@@ -38,7 +38,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   return data as T
 }
 
-/** Upload a file as the request body (e.g. a photo), not JSON. */
+/** Upload a file as the request body (e.g. an attachment), not JSON. */
 export async function putFile<T>(path: string, file: File): Promise<T> {
   const url = `${path}${path.includes('?') ? '&' : '?'}name=${encodeURIComponent(file.name)}`
   const res = await fetch(url, {

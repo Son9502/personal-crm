@@ -83,9 +83,11 @@ crm send-due                 # sends approved messages whose date has arrived
 crm write 4 "Congrats on the new job!"            # draft for today; prints its id
 crm write 4 "Good luck tomorrow" --on 2026-12-03 --label Interview
 crm write 4 "Break a leg tonight!" --at 5pm          # at 5 PM, not with the daily run
-crm write 4 "Merry Christmas!" --photo ~/Desktop/card.jpg   # the photo goes first, then the text
-crm photo 12 ~/Desktop/card.jpg    # put a photo on any unsent message (back to draft)
-crm photo 12 --remove
+crm write 4 "Merry Christmas!" --attach ~/Desktop/card.jpg   # the attachment goes first, then the text
+crm attach 12 ~/Desktop/card.jpg   # a photo, video, audio file or PDF on any unsent message (back to draft)
+crm attach 12 ~/Desktop/invite.pdf
+crm attach 12 ~/Desktop/voice.m4a
+crm attach 12 --remove
 crm approve 12
 crm send-now 12              # send it now instead of at the next run
 crm send-at 12 midnight      # any message: its own time on its day (their time zone, if set)

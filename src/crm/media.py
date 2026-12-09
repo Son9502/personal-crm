@@ -1,15 +1,17 @@
-"""Photos on messages, kept encrypted.
+"""Attachments on messages (a photo, video, audio file or PDF), kept encrypted.
 
-Photos live in their own database, media.db next to crm.db, encrypted with the same
+They live in their own database, media.db next to crm.db, encrypted with the same
 Keychain key (SQLCipher), so they're never on disk in the clear and don't bloat crm.db's
-backups. A message points at its photo with outbox.photo_id.
+backups. A message points at its attachment with outbox.photo_id (named when only photos
+existed) and says which kind it is in outbox.attachment_kind.
 
 Sending (service._send_one): Messages only sends a file it can read, which on current
 macOS means somewhere like ~/Pictures. A file anywhere else "sends" without an error but
-never goes (found by testing on macOS 26). So the photo is written to ~/Pictures/Carmen
-just for the send, under a unique name, and deleted once Messages has its own copy.
-AppleScript's answer can't be trusted for files either, so whether it went is read from
-Messages' database (chatdb.photo_outcome) by that name.
+never goes (found by testing on macOS 26; PDFs and audio from ~/Pictures go too). So the
+file is written to ~/Pictures/Carmen just for the send, under a unique name, and deleted
+once Messages has its own copy. AppleScript's answer can't be trusted for files either,
+so whether it went is read from Messages' database (chatdb.photo_outcome) by that name.
+A voice recording goes as an audio file (Messages can't be made to send a voice note).
 """
 
 from __future__ import annotations
@@ -27,9 +29,23 @@ from pathlib import Path
 from .config import Settings
 from .errors import UserError
 
-MAX_BYTES = 20 * 1024 * 1024        # iMessage takes more, but a greeting photo needn't
-SMS_MAX_BYTES = 900 * 1024          # carriers cap picture messages around 1 MB
-TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/heic": "heic"}
+MB = 1024 * 1024
+# mime -> (kind, file extension). Known by the file's bytes, never its name.
+TYPES = {
+    "image/jpeg": ("photo", "jpg"), "image/png": ("photo", "png"), "image/gif": ("photo", "gif"),
+    "image/heic": ("photo", "heic"),
+    "video/mp4": ("video", "mp4"), "video/quicktime": ("video", "mov"), "video/x-m4v": ("video", "m4v"),
+    "audio/mp4": ("audio", "m4a"), "audio/mpeg": ("audio", "mp3"), "audio/wav": ("audio", "wav"),
+    "audio/aac": ("audio", "aac"), "audio/x-caf": ("audio", "caf"), "audio/amr": ("audio", "amr"),
+    "application/pdf": ("pdf", "pdf"),
+}
+KINDS = ("photo", "video", "audio", "pdf")
+WORDS = {"photo": "photo", "video": "video", "audio": "audio file", "pdf": "PDF"}
+# iMessage takes up to about 100 MB; a greeting doesn't need more than this.
+MAX_BYTES = {"photo": 20 * MB, "video": 100 * MB, "audio": 25 * MB, "pdf": 25 * MB}
+LARGEST = max(MAX_BYTES.values())
+SMS_MAX_BYTES = 900 * 1024          # carriers cap picture messages (MMS) around 1 MB
+FORMATS = "a photo (JPEG, PNG, GIF, HEIC), video (MP4, MOV), audio (M4A, MP3, WAV, AAC) or PDF"
 STAGE_KEEP = timedelta(days=1)      # a staged copy whose send was never confirmed
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS photos (
@@ -43,17 +59,48 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS photos (
 )"""
 
 
+_HEIC = (b"heic", b"heix", b"mif1", b"msf1", b"heim", b"heis")
+_M4A = (b"M4A ", b"M4B ")
+_M4V = (b"M4V ", b"M4VH", b"M4VP")
+
+
 def sniff(data: bytes) -> str | None:
-    """The image type from the file's first bytes (not its name), or None."""
-    if data[:3] == b"\xff\xd8\xff":
+    """The file's type from its first bytes (not its name), or None if Carmen can't send it."""
+    head, box = data[:12], data[4:8]
+    if head[:3] == b"\xff\xd8\xff":
         return "image/jpeg"
-    if data[:8] == b"\x89PNG\r\n\x1a\n":
+    if head[:8] == b"\x89PNG\r\n\x1a\n":
         return "image/png"
-    if data[:6] in (b"GIF87a", b"GIF89a"):
+    if head[:6] in (b"GIF87a", b"GIF89a"):
         return "image/gif"
-    if data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"mif1", b"msf1", b"heim", b"heis"):
-        return "image/heic"
+    if box == b"ftyp":
+        brand = data[8:12]
+        if brand in _HEIC:
+            return "image/heic"
+        if brand in _M4A:
+            return "audio/mp4"
+        if brand in _M4V:
+            return "video/x-m4v"
+        return "video/quicktime" if brand == b"qt  " else "video/mp4"
+    if box in (b"moov", b"mdat", b"wide", b"free", b"skip"):    # older QuickTime movies
+        return "video/quicktime"
+    if head[:5] == b"%PDF-":
+        return "application/pdf"
+    if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+        return "audio/wav"
+    if head[:4] == b"caff":
+        return "audio/x-caf"
+    if head[:5] == b"#!AMR":
+        return "audio/amr"
+    if head[:3] == b"ID3":
+        return "audio/mpeg"
+    if len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0:
+        return "audio/aac" if head[1] & 0x06 == 0 else "audio/mpeg"    # ADTS AAC, else an MP3 frame
     return None
+
+
+def kind_of(mime: str) -> str:
+    return TYPES[mime][0]
 
 
 def connect(settings: Settings):
@@ -76,15 +123,27 @@ def connect(settings: Settings):
 
 
 def check(data: bytes) -> str:
-    """The photo's type, or a UserError saying why it can't be used."""
+    """The file's type, or a UserError saying why it can't be used."""
     if not data:
-        raise UserError("The photo is empty")
-    if len(data) > MAX_BYTES:
-        raise UserError(f"The photo is {len(data) / 1e6:.0f} MB: the most is {MAX_BYTES // 2**20} MB")
+        raise UserError("The file is empty")
     mime = sniff(data)
     if mime is None:
-        raise UserError("That isn't a photo Carmen can send: use JPEG, PNG, GIF or HEIC")
+        raise UserError(f"That isn't a file Carmen can send: use {FORMATS}")
+    kind = kind_of(mime)
+    if len(data) > MAX_BYTES[kind]:
+        raise UserError(f"The {WORDS[kind]} is {len(data) / 1e6:.0f} MB: the most is "
+                        f"{MAX_BYTES[kind] // MB} MB")
     return mime
+
+
+def sms_problem(kind: str, size: int) -> str | None:
+    """Why this can't go by SMS, or None. Big photos are shrunk; other files can't be."""
+    if kind == "pdf":
+        return "A PDF can't go by SMS: picture messages don't carry them reliably"
+    if kind != "photo" and size > SMS_MAX_BYTES:
+        return (f"The {WORDS[kind]} is too big for SMS ({size / 1e6:.1f} MB): carriers cap "
+                "picture messages around 1 MB")
+    return None
 
 
 def add(settings: Settings, data: bytes, name: str | None = None) -> int:
@@ -114,7 +173,7 @@ def info(settings: Settings, photo_id: int) -> dict | None:
     m = connect(settings)
     try:
         row = m.execute("SELECT mime, name, bytes FROM photos WHERE id = ?", (photo_id,)).fetchone()
-        return {"mime": row[0], "name": row[1], "bytes": row[2]} if row else None
+        return {"kind": kind_of(row[0]), "mime": row[0], "name": row[1], "bytes": row[2]} if row else None
     finally:
         m.close()
 
@@ -129,7 +188,7 @@ def remove(settings: Settings, photo_id: int) -> None:
 
 
 def prune(settings: Settings, conn) -> int:
-    """Delete photos no message points at any more (a deleted contact or message), and
+    """Delete attachments no message points at any more (a deleted contact or message), and
     staged copies whose send was never confirmed after a day. Returns photos deleted."""
     used = {r[0] for r in conn.execute("SELECT photo_id FROM outbox WHERE photo_id IS NOT NULL")}
     m = connect(settings)
@@ -153,26 +212,30 @@ def prune(settings: Settings, conn) -> int:
 # ---------- staging for a send ----------
 
 def stage_dir() -> Path:
-    """Where a photo is put for Messages to read it (CRM_PHOTO_STAGING for tests)."""
+    """Where an attachment is put for Messages to read it (CRM_PHOTO_STAGING for tests)."""
     return Path(os.environ.get("CRM_PHOTO_STAGING", Path.home() / "Pictures" / "Carmen")).expanduser()
 
 
 def stage(settings: Settings, photo_id: int, outbox_id: int, *, sms: bool = False) -> Path:
-    """Write the photo where Messages can read it, under a name that's unique to this
+    """Write the attachment where Messages can read it, under a name that's unique to this
     attempt (it's how the send is found in Messages' database). For SMS, a big photo is
-    shrunk to a JPEG first (sips, built into macOS), since carriers cap picture messages."""
+    shrunk to a JPEG first (sips, built into macOS), since carriers cap picture messages;
+    other files too big for SMS (or a PDF) are refused."""
     got = get(settings, photo_id)
     if got is None:
-        raise UserError("The photo is missing")
+        raise UserError("The attachment is missing")
     mime, data = got
+    kind, ext = TYPES[mime]
+    if sms and (problem := sms_problem(kind, len(data))):
+        raise UserError(problem)
     folder = stage_dir()
     folder.mkdir(parents=True, exist_ok=True)
     os.chmod(folder, 0o700)
     stem = f"carmen-{outbox_id}-{secrets.token_hex(3)}"
-    path = folder / f"{stem}.{TYPES[mime]}"
+    path = folder / f"{stem}.{ext}"
     path.write_bytes(data)
     os.chmod(path, 0o600)
-    if sms and len(data) > SMS_MAX_BYTES and shutil.which("sips"):
+    if sms and kind == "photo" and len(data) > SMS_MAX_BYTES and shutil.which("sips"):
         path = _shrink(path, folder / f"{stem}.jpg")
     return path
 

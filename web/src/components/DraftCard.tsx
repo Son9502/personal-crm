@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ApiError, patch, post } from '../api.ts'
 import { daysFromToday, friendlyDay } from '../dates.ts'
+import { WORDS } from '../attachments.ts'
 import type { OutboxItem } from '../types.ts'
-import PhotoBox from './PhotoBox.tsx'
+import AttachmentBox from './AttachmentBox.tsx'
 import SendNowButton from './SendNowButton.tsx'
 import { fmtClock, fmtDateTime, fmtDay } from '../prefs.ts'
 
@@ -60,6 +61,14 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
   const tapToSend = item.status === 'approved' && item.whatsapp?.due
   const unsent = item.status === 'draft' || item.status === 'approved' || item.status === 'failed'
   const changedText = text.trim() !== item.body.trim()
+  // Still going: look again until it's done (an attachment waits up to a minute and a half for
+  // Messages; a confirmed attachment's text follows within the 5-minute check).
+  useEffect(() => {
+    if (!item.progress) return
+    const every = item.progress === 'sending' ? 5000 : 30000
+    const timer = window.setInterval(() => onChanged(), every)
+    return () => window.clearInterval(timer)
+  }, [item.progress, onChanged])
   // Notes are written for the terminal. Here the tag dropdown does the switching.
   const note = item.note && item.tag_choices.length > 1
     ? item.note.replace(/\s*To switch: crm message choose \S+ <tag>/, ' Pick another with “Use tag…”.')
@@ -114,7 +123,7 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
         <p className="body">{item.body}</p>
       )}
 
-      {!editing && <PhotoBox item={item} onChanged={onChanged} />}
+      {!editing && <AttachmentBox item={item} onChanged={onChanged} />}
 
       {timing && (
         <div className="filters">
@@ -138,14 +147,25 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
               {item.source}
             </span>
           )}
-        <span className={`badge st-${item.status}`}>{item.status}</span>
+        <span className={`badge st-${item.status}`}>
+          {item.progress === 'sending' ? 'sending' : item.progress === 'photo_pending' ? `${item.attachment ? WORDS[item.attachment] : 'attachment'} sent, text next` : item.status}
+        </span>
         {item.sent_at && <span className="muted">sent {fmtDateTime(item.sent_at)}
           {item.sent_via === 'whatsapp' && ' on WhatsApp'}</span>}
       </div>
 
       {note && unsent && <p className="note">⚑ {note}</p>}
-      {item.error && <p className="error small">{item.error}</p>}
-      {item.status === 'unknown' && (
+      {item.error && !item.progress && <p className="error small">{item.error}</p>}
+      {item.progress === 'sending' && (
+        <p className="note">Sending now{item.attachment ? `: a ${WORDS[item.attachment]} can take up to a minute and a half` : ''}…</p>
+      )}
+      {item.progress === 'photo_pending' && (
+        <p className="note">
+          The {item.attachment ? WORDS[item.attachment] : 'attachment'} is with Messages but not confirmed yet. The text goes as soon as it is
+          (checked every 5 minutes). Nothing is sent twice.
+        </p>
+      )}
+      {item.status === 'unknown' && !item.progress && (
         <p className="note">
           The send timed out, so it may or may not have gone out. Check Messages, then say
           what happened. It is never re-sent on its own.
@@ -205,7 +225,7 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
                 onClick={() => run(() => post(`${path}/whatsapp-undo`))}>Not sent after all</button>
             )}
             {canSendNow && (
-              <SendNowButton outboxId={item.id} name={item.name} body={item.body}
+              <SendNowButton outboxId={item.id} name={item.name} body={item.body} attachment={item.attachment ?? null}
                 onDone={onChanged} />
             )}
             {unsent && <button disabled={busy} onClick={() => setEditing(true)}>Edit</button>}
@@ -238,7 +258,7 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
                 Unskip
               </button>
             )}
-            {item.status === 'unknown' && (
+            {item.status === 'unknown' && !item.progress && (
               <>
                 <button disabled={busy}
                   onClick={() => run(() => post(`${path}/resolve`, { outcome: 'sent' }))}>

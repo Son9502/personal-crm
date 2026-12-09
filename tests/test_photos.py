@@ -8,7 +8,7 @@ import sqlite3
 import struct
 import zlib
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -119,7 +119,7 @@ def _message(conn, settings, status="approved", photo=PNG, handle="+12065550101"
     cid = manage.add_contact(conn, "Sam Lee", handle, **contact)
     mid = service.write_message(conn, cid, "Merry Christmas!", TODAY, TODAY)
     if photo:
-        service.attach_photo(conn, settings, mid, photo, "card.png")
+        service.attach_file(conn, settings, mid, photo, "card.png")
     if status != "draft":
         service.set_status(conn, mid, status)
     return mid
@@ -133,7 +133,8 @@ def _row(conn, mid):
 
 @pytest.mark.parametrize("data,mime", [
     (PNG, "image/png"), (JPEG, "image/jpeg"), (b"GIF89a" + b"\0" * 20, "image/gif"),
-    (b"\0\0\0\x18ftypheic" + b"\0" * 20, "image/heic"), (b"%PDF-1.4", None), (b"hello", None),
+    (b"\0\0\0\x18ftypheic" + b"\0" * 20, "image/heic"), (b"%PDF-1.4", "application/pdf"),
+    (b"hello", None),
 ])
 def test_photos_are_known_by_their_bytes(data, mime):
     assert media.sniff(data) == mime
@@ -141,8 +142,8 @@ def test_photos_are_known_by_their_bytes(data, mime):
 
 def test_what_cant_be_used(env):
     settings, _ = env
-    for bad, why in ((b"", "empty"), (b"%PDF-1.4 ...", "JPEG, PNG, GIF or HEIC"),
-                     (b"\xff\xd8\xff" + b"\0" * media.MAX_BYTES, "the most is 20 MB")):
+    for bad, why in ((b"", "empty"), (b"hello there", "Carmen can send"),
+                     (b"\xff\xd8\xff" + b"\0" * media.MAX_BYTES["photo"], "the most is 20 MB")):
         with pytest.raises(UserError, match=why):
             media.add(settings, bad)
 
@@ -151,7 +152,7 @@ def test_kept_in_its_own_database_owner_only(env):
     settings, conn = env
     pid = media.add(settings, PNG, "/Users/someone/Desktop/card.png")
     assert media.get(settings, pid) == ("image/png", PNG)
-    assert media.info(settings, pid) == {"mime": "image/png", "name": "card.png", "bytes": len(PNG)}
+    assert media.info(settings, pid) == {"kind": "photo", "mime": "image/png", "name": "card.png", "bytes": len(PNG)}
     path = settings.home / "media-dev.db"
     assert oct(path.stat().st_mode & 0o777) == "0o600"
     assert PNG not in settings.db_path.read_bytes()            # not in crm.db
@@ -180,12 +181,12 @@ def test_attach_replace_and_remove(env):
     mid = _message(conn, settings, status="approved")
     assert _row(conn, mid)["status"] == "approved"
     first = _row(conn, mid)["photo_id"]
-    service.attach_photo(conn, settings, mid, JPEG)             # replacing: back to draft, old one gone
+    service.attach_file(conn, settings, mid, JPEG)             # replacing: back to draft, old one gone
     row = _row(conn, mid)
     assert row["status"] == "draft" and row["photo_id"] != first and media.get(settings, first) is None
-    assert service.remove_photo(conn, settings, mid) is True
+    assert service.remove_file(conn, settings, mid) is True
     assert _row(conn, mid)["photo_id"] is None and media.get(settings, row["photo_id"]) is None
-    assert service.remove_photo(conn, settings, mid) is False
+    assert service.remove_file(conn, settings, mid) is False
 
 
 def test_where_photos_cant_go(env):
@@ -193,16 +194,16 @@ def test_where_photos_cant_go(env):
     group = manage.add_contact(conn, "Book club", "iMessage;+;chat123", kind="group")
     g = service.write_message(conn, group, "Hi all", TODAY, TODAY)
     with pytest.raises(UserError, match="group chats"):
-        service.attach_photo(conn, settings, g, PNG)
+        service.attach_file(conn, settings, g, PNG)
     wa = _message(conn, settings, photo=None, handle="+12065550102")
     manage.edit_contact(conn, _row(conn, wa)["contact_id"], send_via="whatsapp")
     with pytest.raises(UserError, match="WhatsApp"):
-        service.attach_photo(conn, settings, wa, PNG)
+        service.attach_file(conn, settings, wa, PNG)
     done = _message(conn, settings, photo=None, handle="+12065550103", status="skipped")
     with pytest.raises(UserError, match="already been sent or skipped"):
-        service.attach_photo(conn, settings, done, PNG)
+        service.attach_file(conn, settings, done, PNG)
     with pytest.raises(UserError, match="No message #999"):
-        service.attach_photo(conn, settings, 999, PNG)
+        service.attach_file(conn, settings, 999, PNG)
 
 
 # ---------- sending ----------
@@ -224,7 +225,7 @@ def test_a_photo_that_fails_sends_nothing_and_a_retry_sends_both(live):
     assert service.send_due(conn, settings, TODAY, NOW).failed == 1
     row = _row(conn, mid)
     assert [c[0] for c in calls] == ["photo"] and row["status"] == "failed" and not row["photo_sent_at"]
-    assert "photo didn't send (Messages error 25)" in row["error"] and "text wasn't sent" in row["error"]
+    assert "attachment didn't send (Messages error 25)" in row["error"] and "text wasn't sent" in row["error"]
     assert list(media.stage_dir().iterdir()) == []
     state["photo"] = "sent"
     service.set_status(conn, mid, "approved")
@@ -239,8 +240,8 @@ def test_photo_went_but_text_failed_a_retry_sends_only_the_text(live):
     state["text"] = "Messages is closed"
     assert service.send_due(conn, settings, TODAY, NOW).failed == 1
     assert _row(conn, mid)["photo_sent_at"] and _row(conn, mid)["status"] == "failed"
-    with pytest.raises(UserError, match="photo has already gone"):
-        service.remove_photo(conn, settings, mid)
+    with pytest.raises(UserError, match="attachment has already gone"):
+        service.remove_file(conn, settings, mid)
     state["text"] = None
     service.set_status(conn, mid, "approved")
     assert service.send_due(conn, settings, TODAY, NOW).sent == 1
@@ -291,7 +292,7 @@ def test_dry_run_prints_and_changes_nothing(env, capsys):
     settings, conn = env
     mid = _message(conn, settings)
     service.send_due(conn, settings, TODAY, NOW)
-    assert "(photo for #" in capsys.readouterr().out
+    assert "(attachment for #" in capsys.readouterr().out
     assert _row(conn, mid)["photo_name"] is None and list(media.stage_dir().glob("*")) == []
 
 
@@ -336,19 +337,19 @@ def test_api(env):
     settings, conn = env
     mid = _message(conn, settings, photo=None, status="approved")
     client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
-    assert client.put(f"/outbox/{mid}/photo", content=PNG).status_code == 401
-    r = client.put(f"/outbox/{mid}/photo", params={"name": "card.png"}, content=PNG,
+    assert client.put(f"/outbox/{mid}/attachment", content=PNG).status_code == 401
+    r = client.put(f"/outbox/{mid}/attachment", params={"name": "card.png"}, content=PNG,
                    headers={**H, "Content-Type": "image/png"})
-    assert r.json() == {"ok": True, "mime": "image/png", "name": "card.png", "bytes": len(PNG)}
+    assert r.json() == {"ok": True, "kind": "photo", "mime": "image/png", "name": "card.png", "bytes": len(PNG)}
     [row] = client.get("/outbox", headers=H).json()
-    assert (row["photo"], row["photo_sent"], row["status"]) == (True, False, "draft")
+    assert (row["attachment"], row["attachment_sent"], row["status"]) == ("photo", False, "draft")
     assert "photo_id" not in row and "photo_name" not in row
-    got = client.get(f"/outbox/{mid}/photo", headers=H)
+    got = client.get(f"/outbox/{mid}/attachment", headers=H)
     assert got.content == PNG and got.headers["content-type"] == "image/png"
     assert "no-store" in got.headers["cache-control"]
-    assert client.put(f"/outbox/{mid}/photo", content=b"%PDF", headers=H).status_code == 400
-    assert client.delete(f"/outbox/{mid}/photo", headers=H).json() == {"removed": True}
-    assert client.get(f"/outbox/{mid}/photo", headers=H).status_code == 404
+    assert client.put(f"/outbox/{mid}/attachment", content=b"hello", headers=H).status_code == 400
+    assert client.delete(f"/outbox/{mid}/attachment", headers=H).json() == {"removed": True}
+    assert client.get(f"/outbox/{mid}/attachment", headers=H).status_code == 404
 
 
 def test_cli(env, tmp_path, capsys):
@@ -362,15 +363,15 @@ def test_cli(env, tmp_path, capsys):
     capsys.readouterr()
     cli.main(["outbox"])
     assert "📎" in capsys.readouterr().out
-    assert cli.main(["photo", str(mid), "--remove"]) == 0
-    assert "photo removed" in capsys.readouterr().out
-    assert cli.main(["photo", str(mid), str(card)]) == 0
+    assert cli.main(["attach", str(mid), "--remove"]) == 0
+    assert "attachment removed" in capsys.readouterr().out
+    assert cli.main(["attach", str(mid), str(card)]) == 0
     assert "photo added" in capsys.readouterr().out
     bad = tmp_path / "notes.txt"
     bad.write_text("hello")
     before = conn.execute("SELECT COUNT(*) FROM outbox").fetchone()[0]
     assert cli.main(["--today", "2026-12-10", "write", str(cid), "Hi", "--photo", str(bad)]) != 0
-    assert "JPEG, PNG, GIF or HEIC" in capsys.readouterr().err
+    assert "Carmen can send" in capsys.readouterr().err
     assert conn.execute("SELECT COUNT(*) FROM outbox").fetchone()[0] == before    # all or nothing
 
 
@@ -383,3 +384,196 @@ def test_starting_over_sets_the_photos_aside_with_the_old_database(env):
     stamp = done["backup"].rsplit("before-reset-", 1)[1]
     assert (settings.home / f"media-dev.db.before-reset-{stamp}").exists()
     assert not (settings.home / "media-dev.db").exists()
+
+
+# ---------- a photo that takes a while (fixes after the first real sends) ----------
+
+def test_the_5_minute_check_sends_the_text_once_the_photo_is_confirmed(live):
+    settings, conn, fake, calls, state = live
+    mid = _message(conn, settings)
+    state["photo"] = None                                       # not confirmed within the wait
+    service.send_due(conn, settings, TODAY, NOW)
+    assert [c[0] for c in calls] == ["photo"]
+    cli._send_local(conn, settings, TODAY)                     # still nothing in Messages: waits
+    assert [c[0] for c in calls] == ["photo"] and _row(conn, mid)["status"] == "unknown"
+    fake.message("+12065550101", name=_row(conn, mid)["photo_name"])
+    cli._send_local(conn, settings, TODAY)                     # confirmed: the text goes right away
+    assert [c[0] for c in calls] == ["photo", "text"] and _row(conn, mid)["status"] == "sent"
+
+
+def test_the_daily_run_sends_the_text_of_photos_its_verify_confirmed(live):
+    settings, conn, fake, calls, state = live
+    mid = _message(conn, settings)
+    state["photo"] = None
+    service.send_due(conn, settings, TODAY, NOW)
+    fake.message("+12065550101", name=_row(conn, mid)["photo_name"])
+    ids = chatdb.verify_outbox(conn, settings)["photo_sent_ids"]
+    assert ids == [mid]
+    assert cli._finish_photos(conn, settings, TODAY, ids).sent == 1
+    assert [c[0] for c in calls] == ["photo", "text"]
+
+
+def test_paused_the_text_waits(live):
+    settings, conn, fake, calls, state = live
+    mid = _message(conn, settings)
+    state["photo"] = None
+    service.send_due(conn, settings, TODAY, NOW)
+    fake.message("+12065550101", name=_row(conn, mid)["photo_name"])
+    ids = chatdb.settle_photos(conn, settings)["photo_sent_ids"]
+    report = service.finish_photo_sends(conn, replace(settings, paused=True), ids, TODAY)
+    assert (report.sent, report.deferred, report.paused) == (0, 1, True)
+    assert _row(conn, mid)["status"] == "approved"              # goes with the next send
+
+
+def test_a_slow_pass_goes_round_again_for_what_came_due_meanwhile(env, monkeypatch):
+    settings, conn = env
+    clock = [datetime(2026, 12, 10, 10, 0, 30).astimezone()]
+    order = []
+
+    def slow_send(conn, settings, row):                         # each send takes 70 seconds
+        clock[0] = clock[0] + timedelta(seconds=70)
+        conn.execute("UPDATE outbox SET status = 'sent' WHERE id = ?", (row["id"],))
+        conn.commit()
+        order.append(row["id"])
+        return "sent"
+    monkeypatch.setattr(service, "_send_one", slow_send)
+    a = _message(conn, settings, photo=None)
+    b = _message(conn, settings, photo=None, handle="+12065550102")
+    service.set_send_time(conn, a, "10:00")
+    service.set_send_time(conn, b, "10:01")                     # due while a was being sent
+    report = service.send_all_due(conn, settings, TODAY, only_local=True, clock=lambda: clock[0])
+    assert order == [a, b] and report.sent == 2
+
+
+@pytest.mark.parametrize("status,error,ago,want", [
+    ("unknown", "send in progress", 1, "sending"),
+    ("unknown", "send in progress", 30, None),                  # stuck that long: really unknown
+    ("unknown", service.PHOTO_PENDING, 60, "photo_pending"),
+    ("unknown", "Messages didn't respond within 30s; it may still have sent", 1, None),
+    ("sent", None, 1, None),
+])
+def test_what_unknown_really_means(status, error, ago, want):
+    now = datetime(2026, 12, 10, 18, 0, tzinfo=UTC)
+    started = (now - timedelta(minutes=ago)).strftime("%Y-%m-%d %H:%M:%S")
+    assert service.progress(status, error, started, now) == want
+
+
+def test_api_says_its_sending(env):
+    settings, conn = env
+    mid = _message(conn, settings)
+    conn.execute("UPDATE outbox SET status = 'unknown', error = 'send in progress', "
+                 "attempted_at = datetime('now') WHERE id = ?", (mid,))
+    conn.commit()
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    assert client.get("/outbox", headers=H).json()[0]["progress"] == "sending"
+
+
+# ---------- videos, audio files and PDFs ----------
+
+MP4 = b"\0\0\0\x18ftypisom" + b"\0" * 40
+MOV = b"\0\0\0\x14ftypqt  " + b"\0" * 40
+M4A = b"\0\0\0\x1cftypM4A " + b"\0" * 40
+MP3 = b"ID3\x04\0" + b"\0" * 40
+WAV = b"RIFF\x24\0\0\0WAVEfmt " + b"\0" * 40
+PDF = b"%PDF-1.7\n" + b"\0" * 40
+
+
+@pytest.mark.parametrize("data,mime,kind", [
+    (MP4, "video/mp4", "video"), (MOV, "video/quicktime", "video"),
+    (b"\0\0\0\x08wide" + b"\0" * 20, "video/quicktime", "video"),
+    (b"\0\0\0\x18ftypM4V " + b"\0" * 20, "video/x-m4v", "video"),
+    (M4A, "audio/mp4", "audio"), (MP3, "audio/mpeg", "audio"), (WAV, "audio/wav", "audio"),
+    (b"\xff\xf1\x50\x80" + b"\0" * 20, "audio/aac", "audio"),
+    (b"\xff\xfb\x90\x00" + b"\0" * 20, "audio/mpeg", "audio"),
+    (b"caff\0\x01" + b"\0" * 20, "audio/x-caf", "audio"),
+    (b"#!AMR\n" + b"\0" * 20, "audio/amr", "audio"),
+    (PDF, "application/pdf", "pdf"),
+])
+def test_other_files_are_known_by_their_bytes(data, mime, kind):
+    assert media.sniff(data) == mime and media.kind_of(mime) == kind
+
+
+def test_each_kind_has_its_own_size_limit(env):
+    settings, _ = env
+    assert media.check(b"\0\0\0\x18ftypisom" + b"\0" * (30 * media.MB)) == "video/mp4"   # 30 MB video: fine
+    with pytest.raises(UserError, match="the most is 25 MB"):
+        media.check(b"ID3" + b"\0" * (30 * media.MB))                                   # 30 MB audio: not
+    with pytest.raises(UserError, match="the most is 100 MB"):
+        media.check(MP4 + b"\0" * (media.MAX_BYTES["video"]))
+
+
+@pytest.mark.parametrize("data,kind,name", [
+    (MP4, "video", "clip.mp4"), (M4A, "audio", "voice.m4a"), (PDF, "pdf", "invite.pdf"),
+])
+def test_attaching_other_kinds(env, data, kind, name):
+    settings, conn = env
+    mid = _message(conn, settings, photo=None)
+    assert service.attach_file(conn, settings, mid, data, name) == kind
+    assert _row(conn, mid)["attachment_kind"] == kind
+    assert media.info(settings, _row(conn, mid)["photo_id"])["kind"] == kind
+    path = media.stage(settings, _row(conn, mid)["photo_id"], mid)
+    assert path.suffix == "." + media.TYPES[media.sniff(data)][1] and path.read_bytes() == data
+    text = textdigest.drafts_section(conn, [mid], textdigest.day_formatter(conn), TODAY)
+    assert f"📎 {media.WORDS[kind]}" in text
+    service.remove_file(conn, settings, mid)
+    assert _row(conn, mid)["attachment_kind"] is None
+
+
+def test_sms_takes_small_audio_and_video_but_not_pdfs_or_big_files(env):
+    settings, conn = env
+    mid = _message(conn, settings, photo=None, service="sms")
+    with pytest.raises(UserError, match="PDF can't go by SMS"):
+        service.attach_file(conn, settings, mid, PDF, "invite.pdf")
+    with pytest.raises(UserError, match="too big for SMS"):
+        service.attach_file(conn, settings, mid, M4A + b"\0" * media.SMS_MAX_BYTES, "voice.m4a")
+    assert service.attach_file(conn, settings, mid, M4A, "voice.m4a") == "audio"   # small is fine
+    assert service.attach_file(conn, settings, mid, png(700, 700, noise=True), "card.png") == "photo"
+    with pytest.raises(UserError, match="PDF can't go by SMS"):                    # and at send time
+        media.stage(settings, media.add(settings, PDF), mid, sms=True)
+    assert list(media.stage_dir().glob("*.pdf")) == []
+
+
+def test_messages_from_before_other_kinds_are_marked_as_photos(env):
+    settings, conn = env
+    mid = _message(conn, settings)
+    conn.execute("UPDATE outbox SET attachment_kind = NULL")
+    sql = (Path(db.__file__).parent / "migrations" / "0030_attachment_kind.sql").read_text()
+    conn.execute(sql[sql.index("UPDATE outbox"):].split(";")[0])   # its backfill
+    assert _row(conn, mid)["attachment_kind"] == "photo"
+    assert _row(conn, _message(conn, settings, photo=None, handle="+12065550102"))["attachment_kind"] is None
+
+
+def test_api_other_kinds_and_byte_ranges(env):
+    settings, conn = env
+    mid = _message(conn, settings, photo=None)
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    r = client.put(f"/outbox/{mid}/attachment", params={"name": "clip.mp4"}, content=MP4, headers=H)
+    assert r.json()["kind"] == "video"
+    [row] = client.get("/outbox", headers=H).json()
+    assert row["attachment"] == "video"
+    full = client.get(f"/outbox/{mid}/attachment", headers=H)
+    assert full.headers["accept-ranges"] == "bytes" and 'filename="clip.mp4"' in full.headers["content-disposition"]
+    part = client.get(f"/outbox/{mid}/attachment", headers={**H, "Range": "bytes=0-3"})
+    assert part.status_code == 206 and part.content == MP4[:4]
+    assert part.headers["content-range"] == f"bytes 0-3/{len(MP4)}"
+    tail = client.get(f"/outbox/{mid}/attachment", headers={**H, "Range": "bytes=-5"})
+    assert tail.status_code == 206 and tail.content == MP4[-5:]
+    assert client.get(f"/outbox/{mid}/attachment",
+                      headers={**H, "Range": f"bytes={len(MP4)}-"}).status_code == 416
+    assert client.get(f"/outbox/{mid}/photo", headers=H).content == MP4          # the old path still works
+    huge = client.put(f"/outbox/{mid}/attachment", content=b"x",
+                      headers={**H, "Content-Length": str(media.LARGEST + 1)})
+    assert huge.status_code == 400
+
+
+def test_cli_attach_a_pdf(env, tmp_path, capsys):
+    settings, conn = env
+    cid = manage.add_contact(conn, "Sam Lee", "+12065550101")
+    invite = tmp_path / "invite.pdf"
+    invite.write_bytes(PDF)
+    assert cli.main(["--today", "2026-12-10", "write", str(cid), "See you there", "--attach", str(invite)]) == 0
+    mid = conn.execute("SELECT MAX(id) FROM outbox").fetchone()[0]
+    assert _row(conn, mid)["attachment_kind"] == "pdf"
+    capsys.readouterr()
+    cli.main(["outbox"])
+    assert "📎 PDF" in capsys.readouterr().out

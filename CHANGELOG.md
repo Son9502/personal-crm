@@ -36,10 +36,20 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   **All at exactly** (or `--exact`) for New Year's at midnight; holidays that already had
   a time stay exact.
 - **Photos on messages:** add a photo when writing a message or on any draft (or
-  `crm photo 12 card.jpg`). It goes before the text, like a caption, for iMessage and SMS
+  `crm attach 12 card.jpg`). It goes before the text, like a caption, for iMessage and SMS
   (big photos are shrunk for SMS). Photos are kept encrypted, and a photo only counts as
   sent once Messages shows it went: if it fails, nothing is sent; if the text fails after
   it, a retry sends only the text.
+- **Photo sends that take a while:** a card being sent says "sending" (not "timed out")
+  and updates itself; Carmen waits up to 90 seconds for Messages to confirm a photo; if it
+  confirms later, the text follows within 5 minutes (it waited for the next day before);
+  and a run slowed by photos goes round again for messages whose minute came meanwhile.
+- **Videos, audio files and PDFs too:** attach a video (MP4, MOV; up to 100 MB), an audio
+  file such as a voice memo (M4A, MP3, WAV, AAC; 25 MB) or a PDF (25 MB) the same way
+  (`crm attach 12 invite.pdf`, or **Attach a file** on a card). The card plays the video or
+  audio, or opens the PDF. Over SMS, a PDF and audio or video over about 1 MB are refused
+  (carriers drop them); photos are still shrunk. `crm photo` is now `crm attach`;
+  `--photo` still works on `crm write`. Schema v30.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

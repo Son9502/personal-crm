@@ -517,21 +517,28 @@ def photo_outcome(settings: Settings, kind: str, handle: str, name: str) -> tupl
     return None, 0
 
 
-def _settle_photos(conn, settings: Settings, rows) -> dict:
-    """Messages whose photo went out but wasn't confirmed yet (still 'unknown', text not
-    sent): the photo sent -> approved again, so the text goes with the next send (it was
-    never sent, so this can't send it twice); failed -> failed (a retry sends both)."""
-    counts = {"photo_sent": 0, "failed": 0, "still_unknown": 0}
+def settle_photos(conn, settings: Settings) -> dict:
+    """Messages whose photo went to Messages but wasn't confirmed yet (still 'unknown',
+    text not sent): the photo sent -> approved again, so its text can go now (it was
+    never sent, so this can't send it twice; photo_sent_ids says which); failed -> failed
+    (a retry sends both). Run by the 5-minute check and the daily run."""
+    rows = conn.execute(
+        """SELECT x.id, x.photo_name, c.kind, c.handle FROM outbox x
+           JOIN contacts c ON c.id = x.contact_id
+           WHERE x.status = 'unknown' AND x.photo_name IS NOT NULL AND x.photo_sent_at IS NULL"""
+    ).fetchall()
+    counts = {"photo_sent": 0, "failed": 0, "still_unknown": 0, "photo_sent_ids": []}
     for r in rows:
         outcome, code = photo_outcome(settings, r["kind"], r["handle"], r["photo_name"])
         if outcome == "sent":
             conn.execute("""UPDATE outbox SET status = 'approved', photo_sent_at = datetime('now'),
                               error = NULL, updated_at = datetime('now') WHERE id = ?""", (r["id"],))
             counts["photo_sent"] += 1
+            counts["photo_sent_ids"].append(r["id"])
         elif outcome == "failed":
             conn.execute("""UPDATE outbox SET status = 'failed', updated_at = datetime('now'),
                               error = ? WHERE id = ?""",
-                         (f"The photo didn't send (Messages error {code}); the text wasn't sent "
+                         (f"The attachment didn't send (Messages error {code}); the text wasn't sent "
                           "either. Retry sends both.", r["id"]))
             counts["failed"] += 1
         else:
@@ -563,15 +570,15 @@ def verify_outbox(conn, settings: Settings, now: datetime | None = None) -> dict
         ((now - VERIFY_FOR).strftime("%Y-%m-%d %H:%M:%S"),),
     ).fetchall()
     counts = {"sent": 0, "failed": 0, "verified": 0, "still_unknown": 0}
-    # Photo sent, text not yet: settled by the photo, not matched against texts.
-    waiting = [r for r in candidates if r["status"] == "unknown" and r["photo_name"]
-               and not r["photo_sent_at"]]
-    if waiting:
-        done = _settle_photos(conn, settings, waiting)
-        counts["failed"] += done["failed"]
-        counts["still_unknown"] += done["still_unknown"]
-        counts["photo_sent"] = done["photo_sent"]
-    candidates = [r for r in candidates if r not in waiting]
+    # Photo handed over, text not sent yet: settled by the photo, never matched to a text.
+    done = settle_photos(conn, settings)
+    counts["failed"] += done["failed"]
+    counts["still_unknown"] += done["still_unknown"]
+    if done["photo_sent"] or done["failed"] or done["still_unknown"]:
+        counts["photo_sent"], counts["photo_sent_ids"] = done["photo_sent"], done["photo_sent_ids"]
+    waiting = {r["id"] for r in candidates if r["status"] == "unknown" and r["photo_name"]
+               and not r["photo_sent_at"]}
+    candidates = [r for r in candidates if r["id"] not in waiting]
     if not candidates:
         return counts
 
