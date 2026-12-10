@@ -76,6 +76,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M48 | Photos on messages | Two or three photos to you |
 | M49 | Photo sends that take a while | Two or three photos to you |
 | M50 | Videos, audio files and PDFs | A video, a voice memo and a PDF to you |
+| M51 | File names, just a file, and the player | A PDF and a video to you |
 
 ### M1. Setup and encryption
 
@@ -1123,6 +1124,25 @@ memo (M4A: Voice Memos → Share → Save to Files, or AirDrop it) and a PDF on 
 | 50.12 | `CRM_DRY_RUN=1 crm run-daily` while a draft with a PDF is new | Its digest line ends with "· 📎 PDF" | |
 | 50.13 | Optional: a contact set to SMS → **Attach a file** → the PDF | "A PDF can't go by SMS…"; nothing changed | |
 | 50.14 | Skip or remove the test drafts you didn't send | — | |
+
+### M51. File names, just a file, and the player
+
+About 10 minutes. Merge, then `make restart` (no schema change). Send only to yourself.
+Have a PDF named something readable (e.g. "Party invite.pdf") and a short video.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 51.1 | Your contact → Write a message "name test", **Attachment**: the PDF → Save as draft | The card's PDF link shows "📄 Party invite.pdf" | |
+| 51.2 | Approve, **Send now** | In your chat the PDF arrives as "Party invite.pdf" (not "carmen-…"), then the text | |
+| 51.3 | `ls -la ~/Pictures/Carmen` | Empty: no files and no `carmen-…` folders | |
+| 51.4 | Write a message, leave the text **empty**, pick the video | **Save as draft** and **Send now…** are on (they're off with no text and no file) | |
+| 51.5 | Save as draft | The card says "Just the video, no text."; **Remove video** is greyed out ("It's all this message has…") | |
+| 51.6 | On the card, try the player: **▶ Play**, **⏸ Pause**, **10 ⏩**, **⏪ 10**, **⏮**, drag the bar, **⛶** | Each does what it says; the time shows e.g. "0:10 / 0:32"; clicking the video itself plays and pauses | |
+| 51.7 | Approve, **Send now** | The confirm says "(no text, just the file)"; only the video arrives, no empty text after it; the card turns **sent** | |
+| 51.8 | `crm write <your id> --attach ~/Desktop/<the PDF>`, then `crm outbox` | "Draft #…"; its line shows "📎 PDF (Party invite.pdf)" and "(just the attachment)" | |
+| 51.9 | `crm write <your id>` (no text, no file) | "The message is empty: write something or attach a file" | |
+| 51.10 | On a draft that has text and a photo, **Edit**, clear the text, **Save** | "Leave it empty to send just the photo." shows while editing; it saves, and the card says "Just the photo, no text." | |
+| 51.11 | Skip the test drafts you didn't send | — | |
 
 ## 3. When to run what
 

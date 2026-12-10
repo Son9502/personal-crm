@@ -50,6 +50,13 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   audio, or opens the PDF. Over SMS, a PDF and audio or video over about 1 MB are refused
   (carriers drop them); photos are still shrunk. `crm photo` is now `crm attach`;
   `--photo` still works on `crm write`. Schema v30.
+- **Attachments keep their name:** they see "Party invite.pdf", not a made-up name (each
+  send goes from a folder of its own in `~/Pictures/Carmen`). The card shows the name too.
+- **Just the attachment:** a message can be a file with no text (leave the text empty when
+  writing, or `crm write 4 --attach card.jpg`). It counts as sent once Messages confirms
+  the file. Clearing the text of a message with an attachment works the same way.
+- **Easier video and audio buttons:** big Play / Pause, back to the start, back and
+  forward 10 seconds, a bar to jump anywhere, the time, and full screen for a video.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

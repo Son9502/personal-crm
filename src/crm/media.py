@@ -178,6 +178,18 @@ def info(settings: Settings, photo_id: int) -> dict | None:
         m.close()
 
 
+def names(settings: Settings, ids) -> dict[int, str | None]:
+    """The file names of these attachments, in one go (for lists)."""
+    ids = [i for i in ids if i]
+    if not ids:
+        return {}
+    m = connect(settings)
+    try:
+        return dict(m.execute(f"SELECT id, name FROM photos WHERE id IN ({','.join('?' * len(ids))})", ids))
+    finally:
+        m.close()
+
+
 def remove(settings: Settings, photo_id: int) -> None:
     m = connect(settings)
     try:
@@ -205,7 +217,10 @@ def prune(settings: Settings, conn) -> int:
         cutoff = time.time() - STAGE_KEEP.total_seconds()
         for f in folder.glob("carmen-*"):
             if f.stat().st_mtime < cutoff:
-                f.unlink(missing_ok=True)
+                if f.is_dir():
+                    shutil.rmtree(f, ignore_errors=True)
+                else:
+                    f.unlink(missing_ok=True)
     return len(stale)
 
 
@@ -216,27 +231,52 @@ def stage_dir() -> Path:
     return Path(os.environ.get("CRM_PHOTO_STAGING", Path.home() / "Pictures" / "Carmen")).expanduser()
 
 
-def stage(settings: Settings, photo_id: int, outbox_id: int, *, sms: bool = False) -> Path:
-    """Write the attachment where Messages can read it, under a name that's unique to this
-    attempt (it's how the send is found in Messages' database). For SMS, a big photo is
-    shrunk to a JPEG first (sips, built into macOS), since carriers cap picture messages;
-    other files too big for SMS (or a PDF) are refused."""
-    got = get(settings, photo_id)
-    if got is None:
-        raise UserError("The attachment is missing")
-    mime, data = got
+# Other extensions that are the same type, kept as you named the file.
+_SAME_TYPE = {"jpg": {"jpeg"}, "heic": {"heif"}, "mov": {"qt"}, "m4a": {"m4b"}, "mp3": {"mpga"}}
+_UNNAMED = {"photo": "Photo", "video": "Video", "audio": "Audio", "pdf": "Document"}
+
+
+def send_name(name: str | None, mime: str) -> str:
+    """The file name they see: yours ("Invite.pdf"), made safe for a file name, with the
+    right extension for what it really is; "Photo.jpg" and so on if it had none."""
     kind, ext = TYPES[mime]
+    base = "".join(ch for ch in Path(name or "").name if ch.isprintable() and ch not in '/:\\')
+    base = " ".join(base.split()).lstrip(".")
+    stem, dot, suffix = base.rpartition(".")
+    if not dot:
+        stem, suffix = base, ""
+    if suffix.lower() != ext and suffix.lower() not in _SAME_TYPE.get(ext, ()):
+        stem, suffix = base, ext          # no extension, or the wrong one: keep it all as the name
+    stem = stem.strip()[:80].strip() or _UNNAMED[kind]
+    return f"{stem}.{suffix}"
+
+
+def stage(settings: Settings, photo_id: int, outbox_id: int, *, sms: bool = False) -> Path:
+    """Write the attachment where Messages can read it, under its own name in a folder
+    that's unique to this attempt. For SMS, a big photo is shrunk to a JPEG first (sips,
+    built into macOS), since carriers cap picture messages; other files too big for SMS
+    (or a PDF) are refused."""
+    m = connect(settings)
+    try:
+        row = m.execute("SELECT mime, name, data FROM photos WHERE id = ?", (photo_id,)).fetchone()
+    finally:
+        m.close()
+    if row is None:
+        raise UserError("The attachment is missing")
+    mime, name, data = row[0], row[1], bytes(row[2])
+    kind = kind_of(mime)
     if sms and (problem := sms_problem(kind, len(data))):
         raise UserError(problem)
     folder = stage_dir()
     folder.mkdir(parents=True, exist_ok=True)
     os.chmod(folder, 0o700)
-    stem = f"carmen-{outbox_id}-{secrets.token_hex(3)}"
-    path = folder / f"{stem}.{ext}"
+    attempt = folder / f"carmen-{outbox_id}-{secrets.token_hex(3)}"
+    attempt.mkdir(mode=0o700)
+    path = attempt / send_name(name, mime)
     path.write_bytes(data)
     os.chmod(path, 0o600)
     if sms and kind == "photo" and len(data) > SMS_MAX_BYTES and shutil.which("sips"):
-        path = _shrink(path, folder / f"{stem}.jpg")
+        path = _shrink(path, path.with_suffix(".jpg"))
     return path
 
 
@@ -257,5 +297,9 @@ def _shrink(src: Path, out: Path) -> Path:
 
 
 def unstage(path: Path | str | None) -> None:
+    """Delete a staged copy, and the folder of its attempt."""
     if path:
-        Path(path).unlink(missing_ok=True)
+        path = Path(path)
+        path.unlink(missing_ok=True)
+        if path.parent.name.startswith("carmen-") and path.parent != stage_dir():
+            shutil.rmtree(path.parent, ignore_errors=True)

@@ -158,10 +158,13 @@ _ALLOWED_FROM = {
 
 
 def set_status(conn, outbox_id: int, status: str) -> bool:
+    """False if it isn't in a status this can change from, or (approving) it has neither
+    text nor an attachment."""
     allowed = _ALLOWED_FROM[status]
+    something = " AND (TRIM(body) != '' OR photo_id IS NOT NULL)" if status == "approved" else ""
     cur = conn.execute(
         f"""UPDATE outbox SET status = ?, error = NULL, updated_at = datetime('now')
-            WHERE id = ? AND status IN ({",".join("?" * len(allowed))})""",
+            WHERE id = ? AND status IN ({",".join("?" * len(allowed))}){something}""",
         (status, outbox_id, *allowed),
     )
     conn.commit()
@@ -296,6 +299,8 @@ def remove_file(conn, settings: Settings, outbox_id: int) -> bool:
     row = _attachment_target(conn, outbox_id)
     if not row["photo_id"]:
         return False
+    if not conn.execute("SELECT TRIM(body) FROM outbox WHERE id = ?", (outbox_id,)).fetchone()[0]:
+        raise UserError("The attachment is all this message has: write some text first, or skip the message")
     conn.execute("""UPDATE outbox SET photo_id = NULL, attachment_kind = NULL, photo_name = NULL,
                       status = 'draft', error = NULL, updated_at = datetime('now') WHERE id = ?""",
                  (outbox_id,))
@@ -305,7 +310,13 @@ def remove_file(conn, settings: Settings, outbox_id: int) -> bool:
 
 
 def edit_body(conn, outbox_id: int, body: str) -> bool:
-    """Editing an approved message sends it back to draft so you re-approve what's actually sent."""
+    """Editing an approved message sends it back to draft so you re-approve what's actually
+    sent. The text can be empty only if it has an attachment (then that's the message)."""
+    body = body.strip()
+    if not body:
+        row = conn.execute("SELECT photo_id FROM outbox WHERE id = ?", (outbox_id,)).fetchone()
+        if row is None or not row["photo_id"]:
+            raise UserError("The message is empty: write something or attach a file")
     cur = conn.execute(
         """UPDATE outbox SET body = ?, status = 'draft', error = NULL, updated_at = datetime('now'),
              message_version = (SELECT version FROM messages WHERE id = outbox.message_id)
@@ -478,13 +489,13 @@ def progress(status: str, error: str | None, attempted_at: str | None, now: date
     return None
 
 
-def _wait_for_photo(settings: Settings, row, name: str) -> tuple[str | None, int]:
+def _wait_for_photo(settings: Settings, row, name: str, since: str | None) -> tuple[str | None, int]:
     import time as clock
 
     from . import chatdb
     waited = 0.0
     while True:
-        outcome, code = chatdb.photo_outcome(settings, row["kind"], row["handle"], name)
+        outcome, code = chatdb.photo_outcome(settings, row["kind"], row["handle"], name, since)
         if outcome or waited >= PHOTO_WAIT:
             return outcome, code
         clock.sleep(PHOTO_POLL)
@@ -501,7 +512,8 @@ def _send_photo(conn, settings: Settings, row) -> str:
     path = None
     try:
         path = media.stage(settings, row["photo_id"], row["id"], sms=_service_for(row) == "sms")
-        conn.execute("UPDATE outbox SET photo_name = ? WHERE id = ?", (path.name, row["id"]))
+        conn.execute("UPDATE outbox SET photo_name = ? WHERE id = ?",
+                     (str(path.relative_to(media.stage_dir())), row["id"]))
         conn.commit()
         sender.send_file(row["handle"], str(path), dry_run=False, service=_service_for(row))
     except sender.SendTimeout as exc:
@@ -514,7 +526,8 @@ def _send_photo(conn, settings: Settings, row) -> str:
                           error = ? WHERE id = ?""",
                      (f"The attachment couldn't be sent ({exc}); the text wasn't sent either", row["id"]))
         return "failed"
-    outcome, code = _wait_for_photo(settings, row, path.name)
+    since = conn.execute("SELECT attempted_at FROM outbox WHERE id = ?", (row["id"],)).fetchone()[0]
+    outcome, code = _wait_for_photo(settings, row, path.name, since)
     if outcome == "sent":
         media.unstage(path)       # Messages has its own copy now
         conn.execute("UPDATE outbox SET photo_sent_at = datetime('now') WHERE id = ?", (row["id"],))
@@ -552,6 +565,13 @@ def _send_one(conn, settings: Settings, row) -> str:
         if photo != "sent":
             conn.commit()
             return photo
+    if row["photo_id"] and not row["body"].strip():     # nothing but the attachment: done
+        if not settings.dry_run:
+            conn.execute("""UPDATE outbox SET status = 'sent', error = NULL, sent_at = datetime('now'),
+                              verified_at = datetime('now'), updated_at = datetime('now') WHERE id = ?""",
+                         (row["id"],))
+        conn.commit()
+        return "sent"
     try:
         sender.send(row["kind"], row["handle"], row["body"],
                     dry_run=settings.dry_run, service=_service_for(row))
@@ -641,15 +661,17 @@ def send_now(conn, settings: Settings, outbox_id: int, today: date) -> str:
 
 
 def write_message(conn, contact_id: int, body: str, send_on: date, today: date,
-                  label: str | None = None, send_at: str | None = None) -> int:
+                  label: str | None = None, send_at: str | None = None, *,
+                  attachment_follows: bool = False) -> int:
     """A one-off message you wrote, not tied to an occasion. Starts as a draft; once
     approved it goes out on send_on like any other message (at send_at, e.g. "6pm", if
-    given; else at the daily run time)."""
+    given; else at the daily run time). attachment_follows: the text may be empty, since
+    a file is attached next (then the file is the whole message)."""
     from . import manage
     manage.get_contact(conn, contact_id)
-    body = body.strip()
-    if not body:
-        raise UserError("The message is empty")
+    body = (body or "").strip()
+    if not body and not attachment_follows:
+        raise UserError("The message is empty: write something or attach a file")
     if send_on < today:
         raise UserError("The send date can't be in the past")
     label = " ".join((label or "").split()) or "Message"

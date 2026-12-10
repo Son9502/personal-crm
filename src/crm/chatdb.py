@@ -21,6 +21,7 @@ import os
 import re
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 from .config import Settings
 
@@ -485,23 +486,34 @@ JOIN message_attachment_join j ON j.attachment_id = a.ROWID
 JOIN message m ON m.ROWID = j.message_id
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
 JOIN chat c ON c.ROWID = cmj.chat_id
-WHERE m.is_from_me = 1 AND a.transfer_name = ?
+WHERE m.is_from_me = 1 AND a.transfer_name = ? AND m.date >= ?
 ORDER BY m.date DESC
 """
+# The attempt is recorded (to the second, rounded down) before the file is handed to
+# Messages, on the same Mac's clock, so its row is never older. Kept tight: a retry goes
+# under the same name, and the failed try before it mustn't be taken for it.
+_ATTEMPT_SLACK = timedelta(seconds=1)
 # attachment.transfer_state: 5 = done, 6 = failed (others: still going).
 _PHOTO_DONE, _PHOTO_FAILED = 5, 6
 
 
-def photo_outcome(settings: Settings, kind: str, handle: str, name: str) -> tuple[str | None, int]:
-    """Whether the photo sent under this file name (unique to one attempt) went to them:
-    ("sent", 0), ("failed", Messages' error code), or (None, 0) if it isn't there yet or
-    chat.db can't be read. Metadata only."""
+def photo_outcome(settings: Settings, kind: str, handle: str, name: str,
+                  since: str | None = None) -> tuple[str | None, int]:
+    """Whether the attachment sent under this file name in this attempt (since: when it
+    started, UTC "YYYY-MM-DD HH:MM:SS") went to them: ("sent", 0), ("failed", Messages'
+    error code), or (None, 0) if it isn't there yet or chat.db can't be read. The newest
+    one in their chat with that name since then counts. Metadata only."""
+    name = Path(name).name        # older sends stored just the name; newer ones its folder too
     try:
         src = _open(settings)
     except (FileNotFoundError, sqlite3.Error):
         return None, 0
     try:
-        rows = src.execute(_PHOTO_SQL, (name,)).fetchall()
+        after = 0
+        if since:
+            newest = src.execute("SELECT MAX(date) FROM message").fetchone()[0] or 0
+            after = _to_apple(_parse_iso(since) - _ATTEMPT_SLACK, newest > 1e12)
+        rows = src.execute(_PHOTO_SQL, (name, after)).fetchall()
     except sqlite3.Error:
         return None, 0
     finally:
@@ -523,14 +535,20 @@ def settle_photos(conn, settings: Settings) -> dict:
     never sent, so this can't send it twice; photo_sent_ids says which); failed -> failed
     (a retry sends both). Run by the 5-minute check and the daily run."""
     rows = conn.execute(
-        """SELECT x.id, x.photo_name, c.kind, c.handle FROM outbox x
+        """SELECT x.id, x.photo_name, x.attempted_at, x.body, c.kind, c.handle FROM outbox x
            JOIN contacts c ON c.id = x.contact_id
            WHERE x.status = 'unknown' AND x.photo_name IS NOT NULL AND x.photo_sent_at IS NULL"""
     ).fetchall()
-    counts = {"photo_sent": 0, "failed": 0, "still_unknown": 0, "photo_sent_ids": []}
+    counts = {"photo_sent": 0, "sent": 0, "failed": 0, "still_unknown": 0, "photo_sent_ids": []}
     for r in rows:
-        outcome, code = photo_outcome(settings, r["kind"], r["handle"], r["photo_name"])
-        if outcome == "sent":
+        outcome, code = photo_outcome(settings, r["kind"], r["handle"], r["photo_name"], r["attempted_at"])
+        if outcome == "sent" and not r["body"].strip():
+            # nothing but the attachment: that's the whole message
+            conn.execute("""UPDATE outbox SET status = 'sent', photo_sent_at = datetime('now'),
+                              sent_at = datetime('now'), verified_at = datetime('now'), error = NULL,
+                              updated_at = datetime('now') WHERE id = ?""", (r["id"],))
+            counts["sent"] += 1
+        elif outcome == "sent":
             conn.execute("""UPDATE outbox SET status = 'approved', photo_sent_at = datetime('now'),
                               error = NULL, updated_at = datetime('now') WHERE id = ?""", (r["id"],))
             counts["photo_sent"] += 1
@@ -559,7 +577,7 @@ def verify_outbox(conn, settings: Settings, now: datetime | None = None) -> dict
     now = now or datetime.now(UTC)
     candidates = conn.execute(
         """SELECT x.id, x.status, COALESCE(x.attempted_at, x.sent_at) AS anchor,
-                  c.kind, c.handle, x.photo_id, x.photo_name, x.photo_sent_at
+                  c.kind, c.handle, x.photo_id, x.photo_name, x.photo_sent_at, x.body
            FROM outbox x JOIN contacts c ON c.id = x.contact_id
            WHERE COALESCE(x.attempted_at, x.sent_at) IS NOT NULL
              AND x.sent_via IS NULL                -- not ones you sent on WhatsApp
@@ -572,13 +590,16 @@ def verify_outbox(conn, settings: Settings, now: datetime | None = None) -> dict
     counts = {"sent": 0, "failed": 0, "verified": 0, "still_unknown": 0}
     # Photo handed over, text not sent yet: settled by the photo, never matched to a text.
     done = settle_photos(conn, settings)
+    counts["sent"] += done["sent"]
     counts["failed"] += done["failed"]
     counts["still_unknown"] += done["still_unknown"]
-    if done["photo_sent"] or done["failed"] or done["still_unknown"]:
+    if done["photo_sent"] or done["sent"] or done["failed"] or done["still_unknown"]:
         counts["photo_sent"], counts["photo_sent_ids"] = done["photo_sent"], done["photo_sent_ids"]
     waiting = {r["id"] for r in candidates if r["status"] == "unknown" and r["photo_name"]
                and not r["photo_sent_at"]}
-    candidates = [r for r in candidates if r["id"] not in waiting]
+    # nothing but an attachment: settled by the attachment, there's no text to find
+    candidates = [r for r in candidates if r["id"] not in waiting
+                  and not (r["photo_id"] and not r["body"].strip())]
     if not candidates:
         return counts
 

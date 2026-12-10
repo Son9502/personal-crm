@@ -98,7 +98,7 @@ def live(env, tmp_path, monkeypatch):
     calls, state = [], {"photo": "sent", "text": None}
 
     def send_file(handle, path, *, dry_run, service="imessage"):
-        assert Path(path).parent == media.stage_dir() and Path(path).read_bytes()
+        assert Path(path).parent.parent == media.stage_dir() and Path(path).read_bytes()
         calls.append(("photo", handle, Path(path).name))
         if state["photo"] == "sent":
             fake.message(handle, name=Path(path).name)
@@ -231,7 +231,7 @@ def test_a_photo_that_fails_sends_nothing_and_a_retry_sends_both(live):
     service.set_status(conn, mid, "approved")
     assert service.send_due(conn, settings, TODAY, NOW).sent == 1
     assert [c[0] for c in calls] == ["photo", "photo", "text"]
-    assert calls[0][2] != calls[1][2]                           # each attempt has its own name
+    assert calls[0][2] == calls[1][2] == "card.png"             # under its own name, each time
 
 
 def test_photo_went_but_text_failed_a_retry_sends_only_the_text(live):
@@ -259,7 +259,7 @@ def test_not_confirmed_waits_then_verify_settles_it(live):
     assert (media.stage_dir() / row["photo_name"]).exists()     # kept: it may still be uploading
     assert service.send_due(conn, settings, TODAY, NOW).sent == 0      # never again on its own
     assert chatdb.verify_outbox(conn, settings)["still_unknown"] == 1
-    fake.message("+12065550101", name=row["photo_name"])        # now it shows as sent
+    fake.message("+12065550101", name=Path(row["photo_name"]).name)   # now it shows as sent
     assert chatdb.verify_outbox(conn, settings)["photo_sent"] == 1
     assert (_row(conn, mid)["status"], bool(_row(conn, mid)["photo_sent_at"])) == ("approved", True)
     assert service.send_due(conn, settings, TODAY, NOW).sent == 1
@@ -271,7 +271,7 @@ def test_verify_a_photo_that_failed_later(live):
     mid = _message(conn, settings)
     state["photo"] = None
     service.send_due(conn, settings, TODAY, NOW)
-    fake.message("+12065550101", name=_row(conn, mid)["photo_name"], error=25, sent=0, state=6)
+    fake.message("+12065550101", name=Path(_row(conn, mid)["photo_name"]).name, error=25, sent=0, state=6)
     assert chatdb.verify_outbox(conn, settings)["failed"] == 1
     assert _row(conn, mid)["status"] == "failed"
 
@@ -317,7 +317,7 @@ def test_prune_photos_of_deleted_messages_and_old_staged_copies(env):
     gone_photo = _row(conn, gone)["photo_id"]
     manage.remove_contact(conn, _row(conn, gone)["contact_id"])
     old = media.stage(settings, _row(conn, keep)["photo_id"], keep)
-    os.utime(old, (0, 0))
+    os.utime(old.parent, (0, 0))
     fresh = media.stage(settings, _row(conn, keep)["photo_id"], keep)
     assert media.prune(settings, conn) == 1
     assert media.get(settings, gone_photo) is None and media.get(settings, _row(conn, keep)["photo_id"])
@@ -396,7 +396,7 @@ def test_the_5_minute_check_sends_the_text_once_the_photo_is_confirmed(live):
     assert [c[0] for c in calls] == ["photo"]
     cli._send_local(conn, settings, TODAY)                     # still nothing in Messages: waits
     assert [c[0] for c in calls] == ["photo"] and _row(conn, mid)["status"] == "unknown"
-    fake.message("+12065550101", name=_row(conn, mid)["photo_name"])
+    fake.message("+12065550101", name=Path(_row(conn, mid)["photo_name"]).name)
     cli._send_local(conn, settings, TODAY)                     # confirmed: the text goes right away
     assert [c[0] for c in calls] == ["photo", "text"] and _row(conn, mid)["status"] == "sent"
 
@@ -406,7 +406,7 @@ def test_the_daily_run_sends_the_text_of_photos_its_verify_confirmed(live):
     mid = _message(conn, settings)
     state["photo"] = None
     service.send_due(conn, settings, TODAY, NOW)
-    fake.message("+12065550101", name=_row(conn, mid)["photo_name"])
+    fake.message("+12065550101", name=Path(_row(conn, mid)["photo_name"]).name)
     ids = chatdb.verify_outbox(conn, settings)["photo_sent_ids"]
     assert ids == [mid]
     assert cli._finish_photos(conn, settings, TODAY, ids).sent == 1
@@ -418,7 +418,7 @@ def test_paused_the_text_waits(live):
     mid = _message(conn, settings)
     state["photo"] = None
     service.send_due(conn, settings, TODAY, NOW)
-    fake.message("+12065550101", name=_row(conn, mid)["photo_name"])
+    fake.message("+12065550101", name=Path(_row(conn, mid)["photo_name"]).name)
     ids = chatdb.settle_photos(conn, settings)["photo_sent_ids"]
     report = service.finish_photo_sends(conn, replace(settings, paused=True), ids, TODAY)
     assert (report.sent, report.deferred, report.paused) == (0, 1, True)
@@ -577,3 +577,121 @@ def test_cli_attach_a_pdf(env, tmp_path, capsys):
     capsys.readouterr()
     cli.main(["outbox"])
     assert "📎 PDF" in capsys.readouterr().out
+
+
+# ---------- its own name, and nothing but the attachment ----------
+
+@pytest.mark.parametrize("name,mime,sent_as", [
+    ("Invite.pdf", "application/pdf", "Invite.pdf"),
+    ("/Users/someone/Desktop/Party invite.PDF", "application/pdf", "Party invite.PDF"),
+    ("IMG_1234.jpeg", "image/jpeg", "IMG_1234.jpeg"),
+    ("IMG_1234.HEIF", "image/heic", "IMG_1234.HEIF"),
+    ("voice memo", "audio/mp4", "voice memo.m4a"),                 # no extension: the right one added
+    ("card.png", "image/jpeg", "card.png.jpg"),                    # the wrong one: kept in the name
+    (None, "video/quicktime", "Video.mov"), ("", "application/pdf", "Document.pdf"),
+    (".hidden", "image/png", "hidden.png"), ("a:b\x00c.png", "image/png", "abc.png"),
+    ("x" * 200 + ".png", "image/png", "x" * 80 + ".png"),
+])
+def test_the_name_they_see(name, mime, sent_as):
+    assert media.send_name(name, mime) == sent_as
+
+
+def test_sent_under_its_own_name_in_a_folder_of_its_own(live):
+    settings, conn, _, calls, _ = live
+    mid = _message(conn, settings, photo=None)
+    service.attach_file(conn, settings, mid, PDF, "Party invite.pdf")
+    service.set_status(conn, mid, "approved")
+    assert service.send_due(conn, settings, TODAY, NOW).sent == 1
+    assert calls[0][2] == "Party invite.pdf"
+    stored = _row(conn, mid)["photo_name"]
+    assert stored.startswith(f"carmen-{mid}-") and stored.endswith("/Party invite.pdf")
+    assert list(media.stage_dir().iterdir()) == []              # the folder went too
+
+
+def test_a_retry_isnt_taken_for_the_failed_try_before_it(live):
+    settings, conn, fake, calls, state = live
+    mid = _message(conn, settings)
+    # the first try, a few minutes ago, under the same name: failed
+    fake.message("+12065550101", name="card.png", error=25, sent=0, state=6,
+                 when=datetime.now(UTC) - timedelta(minutes=3))
+    state["photo"] = None                                       # this try: not confirmed yet
+    assert service.send_due(conn, settings, TODAY, NOW).unknown == 1
+    assert chatdb.verify_outbox(conn, settings)["still_unknown"] == 1
+    assert _row(conn, mid)["status"] == "unknown"               # not "failed"
+    fake.message("+12065550101", name="card.png")
+    assert chatdb.verify_outbox(conn, settings)["photo_sent"] == 1
+
+
+def test_list_shows_the_name(env, capsys):
+    settings, conn = env
+    mid = _message(conn, settings, status="draft")
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    [row] = client.get("/outbox", headers=H).json()
+    assert row["attachment_name"] == "card.png"
+    cli.main(["outbox"])
+    assert "📎 photo (card.png)" in capsys.readouterr().out and mid
+
+
+def test_just_the_attachment(live):
+    settings, conn, fake, calls, state = live
+    cid = manage.add_contact(conn, "Sam Lee", "+12065550101")
+    with pytest.raises(UserError, match="empty"):
+        service.write_message(conn, cid, "  ", TODAY, TODAY)
+    mid = service.write_message(conn, cid, "", TODAY, TODAY, attachment_follows=True)
+    assert not service.set_status(conn, mid, "approved")       # nothing to send yet
+    service.attach_file(conn, settings, mid, PDF, "invite.pdf")
+    assert service.set_status(conn, mid, "approved")
+    assert service.send_due(conn, settings, TODAY, NOW).sent == 1
+    assert [c[0] for c in calls] == ["photo"]                   # no text after it
+    row = _row(conn, mid)
+    assert (row["status"], bool(row["sent_at"]), bool(row["verified_at"])) == ("sent", True, True)
+    fake.message("+12065550101", error=22, sent=0)              # someone else's failed text
+    chatdb.verify_outbox(conn, settings)
+    assert _row(conn, mid)["status"] == "sent"                  # never matched to a text
+
+
+def test_just_the_attachment_confirmed_later(live):
+    settings, conn, fake, calls, state = live
+    cid = manage.add_contact(conn, "Sam Lee", "+12065550101")
+    mid = service.write_message(conn, cid, "", TODAY, TODAY, attachment_follows=True)
+    service.attach_file(conn, settings, mid, M4A, "voice.m4a")
+    service.set_status(conn, mid, "approved")
+    state["photo"] = None
+    assert service.send_due(conn, settings, TODAY, NOW).unknown == 1
+    fake.message("+12065550101", name="voice.m4a")
+    counts = chatdb.verify_outbox(conn, settings)
+    assert counts["sent"] == 1 and counts["photo_sent_ids"] == []
+    assert _row(conn, mid)["status"] == "sent" and [c[0] for c in calls] == ["photo"]
+
+
+def test_the_text_or_the_attachment_can_go_but_not_both(env):
+    settings, conn = env
+    mid = _message(conn, settings, status="draft")
+    assert service.edit_body(conn, mid, "  ")                   # the photo is the message now
+    assert _row(conn, mid)["body"] == ""
+    with pytest.raises(UserError, match="all this message has"):
+        service.remove_file(conn, settings, mid)
+    other = _message(conn, settings, photo=None, handle="+12065550102", status="draft")
+    with pytest.raises(UserError, match="empty"):
+        service.edit_body(conn, other, "")
+
+
+def test_api_and_cli_just_the_attachment(env, tmp_path, capsys):
+    settings, conn = env
+    cid = manage.add_contact(conn, "Sam Lee", "+12065550101")
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    assert client.post(f"/contacts/{cid}/messages", json={"body": ""}, headers=H).status_code == 400
+    made = client.post(f"/contacts/{cid}/messages", json={"attachment_follows": True}, headers=H)
+    assert made.status_code == 201
+    mid = made.json()["id"]
+    assert client.post(f"/outbox/{mid}/approve", headers=H).status_code == 409
+    client.put(f"/outbox/{mid}/attachment", params={"name": "card.png"}, content=PNG, headers=H)
+    assert client.post(f"/outbox/{mid}/approve", headers=H).status_code == 200
+    card = tmp_path / "card.png"
+    card.write_bytes(PNG)
+    assert cli.main(["--today", "2026-12-10", "write", str(cid), "--attach", str(card)]) == 0
+    assert cli.main(["--today", "2026-12-10", "write", str(cid)]) != 0
+    assert "empty" in capsys.readouterr().err
+    capsys.readouterr()
+    cli.main(["outbox"])
+    assert "(just the attachment)" in capsys.readouterr().out

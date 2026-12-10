@@ -30,6 +30,8 @@ export interface OutboxItem {
   timezone?: string | null
   /** What's attached, sent before the text (GET /outbox/{id}/attachment), or null. */
   attachment?: AttachmentKind | null
+  /** Its file name, which they see too ("Invite.pdf"). */
+  attachment_name?: string | null
   /** The attachment went; only the text is left to send. */
   attachment_sent?: boolean
   /** status 'unknown' that's really still going: being sent now (an attachment can take a

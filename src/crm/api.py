@@ -132,8 +132,11 @@ class OccasionEdit(BaseModel):
 
 
 class WriteIn(BaseModel):
-    """A one-off message. send_on defaults to today; label defaults to "Message"."""
-    body: str
+    """A one-off message. send_on defaults to today; label defaults to "Message".
+    attachment_follows: body may be empty, since a file is attached next (PUT
+    /outbox/{id}/attachment); then the file is the whole message."""
+    body: str = ""
+    attachment_follows: bool = False
     send_on: date | None = None
     label: str | None = None
     send_at: str | None = None    # "6pm", "18:00", "midnight"; none: the daily run time
@@ -612,6 +615,8 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         at, minutes = service.run_time(conn), service.spread(conn)
         window = service.send_window(at, minutes)
         pending = ("draft", "approved", "failed")
+        rows = service.list_outbox(conn, status)
+        names = media.names(settings, [r["photo_id"] for r in rows])
 
         def by_messages(r) -> bool:   # goes at the daily run (here or their time), maybe spread
             return r["status"] in pending and r["send_via"] != "whatsapp" and not r["timed_at"]
@@ -628,10 +633,10 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         hidden = ("handle", "holiday_send_at", "timed_at", "send_exact", "photo_id", "photo_sent_at",
                   "attachment_kind")
         return [{**{k: r[k] for k in r.keys() if k not in hidden},
-                 # a photo goes before the text; photo_sent: it went, only the text is left
-                 # photo, video, audio or pdf (sent before the text); attachment_sent: it went,
-                 # only the text is left
+                 # photo, video, audio or pdf (sent before the text, under its own name);
+                 # attachment_sent: it went, only the text is left
                  "attachment": r["attachment_kind"] if r["photo_id"] else None,
+                 "attachment_name": names.get(r["photo_id"]) if r["photo_id"] else None,
                  "attachment_sent": bool(r["photo_sent_at"]),
                  # 'unknown' that's really still going: sending, or the attachment waiting to confirm
                  "progress": service.progress(r["status"], r["error"], r["attempted_at"]),
@@ -651,12 +656,12 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
                  "tag_choices": messages.tag_options(conn, r["id"])
                  if r["source"] == "tag" and r["status"] in ("draft", "approved", "failed")
                  else []}
-                for r in service.list_outbox(conn, status)]
+                for r in rows]
 
     @app.post("/outbox/{outbox_id}/approve", dependencies=guarded)
     def approve(outbox_id: int, conn=Depends(get_conn)):
         if not service.set_status(conn, outbox_id, "approved"):
-            raise HTTPException(409, "not in an approvable state")
+            raise HTTPException(409, "not in an approvable state (or it has no text and no attachment)")
         return {"ok": True}
 
     @app.post("/outbox/{outbox_id}/skip", dependencies=guarded)
@@ -981,7 +986,7 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         today = date.today()
         new_id = service.write_message(conn, contact_id, payload.body,
                                        payload.send_on or today, today, payload.label,
-                                       payload.send_at)
+                                       payload.send_at, attachment_follows=payload.attachment_follows)
         return next(dict(r) for r in service.list_outbox(conn) if r["id"] == new_id)
 
     @app.get("/status", dependencies=guarded)

@@ -88,6 +88,7 @@ crm attach 12 ~/Desktop/card.jpg   # a photo, video, audio file or PDF on any un
 crm attach 12 ~/Desktop/invite.pdf
 crm attach 12 ~/Desktop/voice.m4a
 crm attach 12 --remove
+crm write 4 --attach ~/Desktop/card.jpg   # no text: just the file
 crm approve 12
 crm send-now 12              # send it now instead of at the next run
 crm send-at 12 midnight      # any message: its own time on its day (their time zone, if set)
