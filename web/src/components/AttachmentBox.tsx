@@ -2,9 +2,10 @@ import { useRef, useState } from 'react'
 import { ApiError, del, putFile } from '../api.ts'
 import { ATTACHMENT_TYPES, WORDS, attachmentProblem, capitalWord, kindOf } from '../attachments.ts'
 import type { AttachmentKind, OutboxItem } from '../types.ts'
+import MediaPlayer from './MediaPlayer.tsx'
 
-/** The attachment itself: a photo or video thumbnail, an audio player, or a link to the PDF. */
-function Preview({ id, kind, version }: { id: number; kind: AttachmentKind; version: number }) {
+/** The attachment itself: a photo thumbnail, a video or audio player, or a link to the PDF. */
+function Preview({ id, kind, name, version }: { id: number; kind: AttachmentKind; name: string | null; version: number }) {
   const url = `/outbox/${id}/attachment`
   const src = `${url}?v=${version}`   // a new preview after a change (no-store, but the URL is the same)
   if (kind === 'photo') {
@@ -14,13 +15,10 @@ function Preview({ id, kind, version }: { id: number; kind: AttachmentKind; vers
       </a>
     )
   }
-  if (kind === 'video') {
-    return <video className="attachment-thumb" src={src} controls preload="metadata" aria-label="The video sent before the text" />
+  if (kind === 'video' || kind === 'audio') {
+    return <MediaPlayer key={src} src={src} kind={kind} label={`${name ?? `The ${WORDS[kind]}`}, sent before the text`} />
   }
-  if (kind === 'audio') {
-    return <audio className="attachment-audio" src={src} controls preload="metadata" aria-label="The audio sent before the text" />
-  }
-  return <a className="attachment-file" href={src} target="_blank" rel="noreferrer">📄 Open the PDF</a>
+  return <a className="attachment-file" href={src} target="_blank" rel="noreferrer">📄 {name ?? 'Open the PDF'}</a>
 }
 
 /** A message's attachment: a preview, and add / change / remove while it can still change
@@ -65,10 +63,11 @@ export default function AttachmentBox({ item, onChanged }: {
   if (!kind && !canChange) return null
   return (
     <div className="attachment-box">
-      {kind && <Preview id={item.id} kind={kind} version={version} />}
+      {kind && <Preview id={item.id} kind={kind} name={item.attachment_name ?? null} version={version} />}
       <div className="small">
         {kind && (
           <span className="muted">
+            {item.attachment_name && kind !== 'pdf' && <span className="attachment-name">{item.attachment_name}</span>}
             {item.attachment_sent ? `${capitalWord(kind)} sent; the text is still to go. ` : 'Goes before the text. '}
           </span>
         )}
@@ -81,7 +80,8 @@ export default function AttachmentBox({ item, onChanged }: {
               {kind ? `Change ${WORDS[kind]}` : 'Attach a file'}
             </button>
             {kind && (
-              <button className="danger-quiet" disabled={busy}
+              <button className="danger-quiet" disabled={busy || !item.body.trim()}
+                title={item.body.trim() ? undefined : 'It\'s all this message has: write some text first, or skip it'}
                 onClick={() => act(() => del(`/outbox/${item.id}/attachment`), `${capitalWord(kind)} removed.`)}>
                 Remove {WORDS[kind]}
               </button>

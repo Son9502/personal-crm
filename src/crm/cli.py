@@ -917,9 +917,11 @@ def build_parser() -> argparse.ArgumentParser:
              "sent as written; placeholders like {first} aren't filled in.",
              ["crm write 4 \"Congrats on the new job!\"",
               "crm write 4 \"Good luck tomorrow\" --on 2026-12-03 --label \"Interview\"",
-              "crm write 4 \"Break a leg tonight!\" --at 5pm"])
+              "crm write 4 \"Break a leg tonight!\" --at 5pm",
+              "crm write 4 --attach ~/Desktop/card.jpg"])
     wr.add_argument("contact_id", type=int, help="contact id (from crm contact list)")
-    wr.add_argument("text", help="the message")
+    wr.add_argument("text", nargs="?", default="",
+                    help="the message (can be left out with --attach: then the file is the message)")
     wr.add_argument("--on", metavar="YYYY-MM-DD", help="send date (default today)")
     wr.add_argument("--label", help='what it\'s for, shown in the outbox (default "Message")')
     wr.add_argument("--attach", "--photo", dest="attach", metavar="FILE",
@@ -1145,13 +1147,17 @@ def _dispatch(args, conn, settings, today) -> int:
         for warning in manage.holiday_warnings(conn, today):
             print(f"! {warning}")
     elif args.cmd == "outbox":
-        for r in service.list_outbox(conn, args.status):
+        rows = service.list_outbox(conn, args.status)
+        names = media.names(settings, [r["photo_id"] for r in rows])
+        for r in rows:
             source = f" ({r['source']})" if r["source"] else ""
             at = f" {r['timed_at']}" if r["timed_at"] else ""
-            pic = (f" 📎 {media.WORDS[r['attachment_kind'] or 'photo']}" + (" sent" if r["photo_sent_at"] else "")
+            pic = (f" 📎 {media.WORDS[r['attachment_kind'] or 'photo']}"
+                   + (f" ({names[r['photo_id']]})" if names.get(r["photo_id"]) else "")
+                   + (" sent" if r["photo_sent_at"] else "")
                    if r["photo_id"] else "")
             print(f"#{r['id']:<4} {r['send_on']}{at}  {r['status']:<8} {r['name']} [{r['label']}]{pic}"
-                  f"{source}\n      {r['body']}")
+                  f"{source}\n      {r['body'] or '(just the attachment)'}")
             if r["note"] and r["status"] in ("draft", "approved", "failed"):
                 print(f"      * {service.show_note(r['note'], r['id'])}")
             if r["error"] and r["status"] in ("failed", "unknown", "skipped"):
@@ -1199,7 +1205,7 @@ def _dispatch(args, conn, settings, today) -> int:
             raise manage.UserError(f"Bad date {args.on!r}: use YYYY-MM-DD") from None
         photo = _read_file(args.attach) if args.attach else None
         new_id = service.write_message(conn, args.contact_id, args.text, when, today, args.label,
-                                       args.at)
+                                       args.at, attachment_follows=photo is not None)
         if photo is not None:
             try:
                 service.attach_file(conn, settings, new_id, photo, Path(args.attach).name)

@@ -118,9 +118,14 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
           {item.status === 'approved' && (
             <p className="muted small">Saving sends it back to draft so you approve the new text.</p>
           )}
+          {item.attachment && (
+            <p className="muted small">Leave it empty to send just the {WORDS[item.attachment]}.</p>
+          )}
         </div>
       ) : (
-        <p className="body">{item.body}</p>
+        item.body.trim()
+          ? <p className="body">{item.body}</p>
+          : <p className="body muted">Just the {item.attachment ? WORDS[item.attachment] : 'attachment'}, no text.</p>
       )}
 
       {!editing && <AttachmentBox item={item} onChanged={onChanged} />}
@@ -148,7 +153,7 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
             </span>
           )}
         <span className={`badge st-${item.status}`}>
-          {item.progress === 'sending' ? 'sending' : item.progress === 'photo_pending' ? `${item.attachment ? WORDS[item.attachment] : 'attachment'} sent, text next` : item.status}
+          {item.progress === 'sending' ? 'sending' : item.progress === 'photo_pending' ? `${item.attachment ? WORDS[item.attachment] : 'attachment'} sent${item.body.trim() ? ', text next' : ', confirming'}` : item.status}
         </span>
         {item.sent_at && <span className="muted">sent {fmtDateTime(item.sent_at)}
           {item.sent_via === 'whatsapp' && ' on WhatsApp'}</span>}
@@ -161,8 +166,9 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
       )}
       {item.progress === 'photo_pending' && (
         <p className="note">
-          The {item.attachment ? WORDS[item.attachment] : 'attachment'} is with Messages but not confirmed yet. The text goes as soon as it is
-          (checked every 5 minutes). Nothing is sent twice.
+          The {item.attachment ? WORDS[item.attachment] : 'attachment'} is with Messages but not confirmed yet.
+          {item.body.trim() ? ' The text goes as soon as it is' : ' It counts as sent as soon as it is'} (checked
+          every 5 minutes). Nothing is sent twice.
         </p>
       )}
       {item.status === 'unknown' && !item.progress && (
@@ -188,7 +194,7 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
           </>
         ) : editing ? (
           <>
-            <button className="primary" disabled={busy || !text.trim() || !changedText}
+            <button className="primary" disabled={busy || (!text.trim() && !item.attachment) || !changedText}
               onClick={() => run(() => patch(path, { body: text }))}>Save</button>
             <button disabled={busy} onClick={() => { setEditing(false); setText(item.body) }}>
               Cancel

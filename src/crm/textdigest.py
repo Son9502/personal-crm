@@ -55,7 +55,8 @@ def _drafts(conn, rows, day, today, title: str) -> str:
         at = f" {slot}" if slot else ""
         from .media import WORDS
         pic = f" · 📎 {WORDS[r['attachment_kind'] or 'photo']}" if r["photo_id"] else ""
-        lines += ["", f"#{r['id']} {r['name']}{label} · {day(r['send_on'], today)}{at}{pic}", f"“{r['body']}”"]
+        text = f"“{r['body']}”" if r["body"] else "(just the attachment)"
+        lines += ["", f"#{r['id']} {r['name']}{label} · {day(r['send_on'], today)}{at}{pic}", text]
         if r["note"]:
             from .service import show_note
             lines.append(f"(⚑ {show_note(r['note'], r['id'])})")

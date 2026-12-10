@@ -8,8 +8,9 @@ What the app reads, what it stores, and how it's locked down.
   (`personal-crm` / `db-key`). The DB file is `chmod 600` and its folder `700`.
 - **Attachments are encrypted too:** a photo, video, audio file or PDF on a message is kept in `media.db`, a second
   SQLCipher database with the same key (`chmod 600`), not as a file. For a send it's written
-  to `~/Pictures/Carmen` (folder `700`, file `600`) because Messages only sends files it can
-  read there, and deleted once Messages' database shows it went (Messages keeps its own
+  to `~/Pictures/Carmen`, in a folder of its own for that try (folders `700`, file `600`),
+  under the name you gave it (made safe for a file name; the recipient sees it), because
+  Messages only sends files it can read there, and deleted once Messages' database shows it went (Messages keeps its own
   copy, like any file you send). A copy whose send was never confirmed is deleted after a
   day. Files are checked by their bytes, not their name: photos (JPEG, PNG, GIF, HEIC; at
   most 20 MB), videos (MP4, MOV; 100 MB), audio (M4A, MP3, WAV, AAC, CAF, AMR; 25 MB) and

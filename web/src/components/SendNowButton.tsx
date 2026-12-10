@@ -20,7 +20,7 @@ export default function SendNowButton({ outboxId, name, body, onDone, attachment
   const { run, busy, error } = useAction()
 
   async function send() {
-    if (!window.confirm(`Send this to ${name} now?${attachment ? `\n\n📎 with its ${WORDS[attachment]} (first)` : ''}\n\n${body}`)) return
+    if (!window.confirm(`Send this to ${name} now?${attachment ? `\n\n📎 with its ${WORDS[attachment]} (first)` : ''}\n\n${body.trim() || '(no text, just the file)'}`)) return
     const result = await run(() => post<SendResult>(`/outbox/${outboxId}/send`))
     if (result) onDone(describeSend(result))
   }

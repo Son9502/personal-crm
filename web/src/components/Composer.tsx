@@ -34,6 +34,7 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
   const [fileKey, setFileKey] = useState(0)  // clears the file input on reset
   const canAttach = !whatsapp && !group
   const today = sendOn === todayIso()
+  const empty = !body.trim() && !(file && canAttach)   // a file alone is a message too
   const at = sendAt && !whatsapp ? sendAt : ''
 
   async function create(): Promise<OutboxItem> {
@@ -41,7 +42,7 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
     const problem = attached && attachmentProblem(attached)
     if (problem) throw new ApiError(400, problem)
     const made = await post<OutboxItem>(`/contacts/${contactId}/messages`,
-      { body, send_on: sendOn, label: label || null, send_at: at || null })
+      { body, send_on: sendOn, label: label || null, send_at: at || null, attachment_follows: !!attached })
     if (attached) {
       try {
         await putFile(`/outbox/${made.id}/attachment`, attached)
@@ -88,7 +89,7 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
   }
 
   async function sendNow() {
-    if (!window.confirm(`Send this to ${name} now?${file && canAttach ? `\n\n📎 ${file.name}` : ''}\n\n${body.trim()}`)) return
+    if (!window.confirm(`Send this to ${name} now?${file && canAttach ? `\n\n📎 ${file.name}` : ''}\n\n${body.trim() || '(no text, just the file)'}`)) return
     const result = await run(async () => {
       const made = await create()
       await post(`/outbox/${made.id}/approve`)
@@ -138,12 +139,12 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
       )}
       {error && <p className="error">{error}</p>}
       <div className="actions">
-        <button disabled={busy || !body.trim()}>Save as draft</button>
+        <button disabled={busy || empty}>Save as draft</button>
         {today && !whatsapp && !at ? (
-          <button type="button" className="primary" disabled={busy || !body.trim() || paused}
+          <button type="button" className="primary" disabled={busy || empty || paused}
             onClick={sendNow}>Send now…</button>
         ) : (
-          <button type="button" className="primary" disabled={busy || !body.trim() || !sendOn}
+          <button type="button" className="primary" disabled={busy || empty || !sendOn}
             onClick={approveForLater}>{whatsapp && today ? 'Approve, to send on WhatsApp'
               : `Approve for ${today ? 'today' : sendOn}${at ? ` at ${fmtClock(at)}` : ''}`}</button>
         )}

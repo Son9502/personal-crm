@@ -142,7 +142,16 @@ label.check { flex-direction: row; align-items: center; gap: 0.4rem; color: var(
 .attachment-box { display: flex; align-items: flex-end; gap: 0.75rem; flex-wrap: wrap; }
 .attachment-thumb { display: block; max-height: 140px; max-width: 220px; border-radius: 8px;
   border: 1px solid var(--border, #ddd); object-fit: cover; }
-.attachment-audio { max-width: 280px; }
+.attachment-name { display: block; font-weight: 600; color: var(--text, inherit); word-break: break-all; }
+.player { display: flex; flex-direction: column; gap: 0.4rem; max-width: 360px; }
+.player-screen { display: block; width: 100%; max-height: 240px; border-radius: 8px; background: #000;
+  border: 1px solid var(--border, #ddd); cursor: pointer; }
+.player-controls { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.player-controls button { min-width: 2.75rem; min-height: 2.5rem; font-size: 1.05rem; padding: 0.3rem 0.6rem; }
+.player-controls .player-play { min-width: 6.5rem; font-weight: 600; }
+.player-seek { display: flex; align-items: center; gap: 0.5rem; }
+.player-seek input[type="range"] { flex: 1; min-width: 0; height: 1.5rem; accent-color: var(--accent, #2563eb); }
+.player-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .attachment-file { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.4rem 0.7rem;
   border: 1px solid var(--border, #ddd); border-radius: 8px; }
 .meta { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
