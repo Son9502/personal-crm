@@ -58,7 +58,7 @@ export default function Holiday() {
       <p className="small"><Link to="/holidays">← All holidays</Link></p>
       <div className="page-head">
         <div>
-          <h1>{h.name}</h1>
+          <h1>{h.name} <span className="id-chip" title="Its id, for crm commands">#{h.id}</span></h1>
           <p className="muted">
             {h.when} · {h.next ? `next ${friendlyDay(h.next)}` : <span className="error">no date listed for the coming years</span>}
           </p>

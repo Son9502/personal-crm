@@ -57,7 +57,10 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
   const written = item.occasion_id === null && item.label !== null
   const due = daysFromToday(item.send_on)
   const onWhatsApp = Boolean(item.whatsapp)
-  const canSendNow = item.status === 'approved' && due <= 0 && due >= -1 && !onWhatsApp
+  const dueNow = due <= 0 && due >= -1 && !onWhatsApp
+  const canSendNow = item.status === 'approved' && dueNow
+  // a draft due today (e.g. back to draft after adding a file): approve and send in one go
+  const canApproveAndSend = item.status === 'draft' && dueNow
   const tapToSend = item.status === 'approved' && item.whatsapp?.due
   const unsent = item.status === 'draft' || item.status === 'approved' || item.status === 'failed'
   const changedText = text.trim() !== item.body.trim()
@@ -230,9 +233,9 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
               <button disabled={busy} title="Back to approved, to send it again"
                 onClick={() => run(() => post(`${path}/whatsapp-undo`))}>Not sent after all</button>
             )}
-            {canSendNow && (
+            {(canSendNow || canApproveAndSend) && (
               <SendNowButton outboxId={item.id} name={item.name} body={item.body} attachment={item.attachment ?? null}
-                onDone={onChanged} />
+                approveFirst={canApproveAndSend} onDone={onChanged} />
             )}
             {unsent && <button disabled={busy} onClick={() => setEditing(true)}>Edit</button>}
             {unsent && !onWhatsApp && (

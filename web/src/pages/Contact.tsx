@@ -132,7 +132,7 @@ export default function Contact() {
       <p className="small"><Link to="/contacts">← All contacts</Link></p>
       <div className="page-head">
         <div>
-          <h1>{contact.name}</h1>
+          <h1>{contact.name} <span className="id-chip" title="Its id, for crm commands">#{contact.id}</span></h1>
           <p className="muted">
             {contact.nickname && <>“{contact.nickname}” · </>}
             {contact.kind === 'group' ? 'Group chat' : contact.handle}

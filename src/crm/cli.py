@@ -2555,7 +2555,15 @@ def _menubar() -> int:
         print("The menu bar icon needs rumps: uv pip install -e '.[menubar]' (then make menubar "
               "to start it at login).", file=sys.stderr)
         return 1
-    menubar_app.run()
+    from . import menubar
+    lock = menubar.claim(config.load().home)
+    if lock is None:
+        print("The menu bar icon is already running (✉ in the menu bar).")
+        return 0          # not an error: launchd doesn't start it again
+    try:
+        menubar_app.run()
+    finally:
+        os.close(lock)
     return 0
 
 
@@ -2653,6 +2661,13 @@ def _run_daily(conn, settings, today) -> int:
         except Exception as exc:
             print(f"replies skipped: {exc}", file=sys.stderr)
     new_ids = service.plan_drafts(conn, settings, today)
+    try:
+        from . import cleanup
+        days = int(prefs.load(conn)["erase_skipped_days"])
+        if erased := cleanup.erase_old_skipped(conn, days, today):
+            print(f"Erased {erased} skipped message(s) more than {days} days old (setting: erase_skipped_days)")
+    except Exception as exc:
+        print(f"erasing old skipped messages skipped: {exc}", file=sys.stderr)
     try:
         media.prune(settings, conn)       # photos of deleted messages, stale staged copies
     except Exception as exc:

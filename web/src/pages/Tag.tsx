@@ -87,7 +87,7 @@ export default function Tag() {
             <button className="primary" disabled={act.busy}>Rename</button>
             <button type="button" onClick={() => setRenaming(false)}>Cancel</button>
           </form>
-        ) : <h1>{tag.name}</h1>}
+        ) : <h1>{tag.name} <span className="id-chip" title="Its id, for crm commands">#{tag.id}</span></h1>}
         {!renaming && (
           <div className="actions">
             <button onClick={() => { setNewName(tag.name); setRenaming(true) }}>Rename</button>

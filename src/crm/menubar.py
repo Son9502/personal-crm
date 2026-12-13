@@ -7,6 +7,8 @@ last ran. Counts only: no names, since the menu bar is on screen for anyone to s
 
 from __future__ import annotations
 
+import fcntl
+import os
 import re
 import socket
 from dataclasses import dataclass
@@ -19,6 +21,25 @@ from .config import Settings
 HOST, PORT = "127.0.0.1", 8765
 APP_URL = f"http://{HOST}:{PORT}/app"
 ICON = "✉︎"  # text-style envelope, drawn in the menu bar's own colour
+LOCK_NAME = "menubar.lock"
+
+
+def claim(home: Path):
+    """Be the only menu bar icon: a lock on ~/.personal-crm/menubar.lock, held while the
+    icon runs (keep what this returns). None if another icon already holds it. macOS lets
+    go of it when the process ends, even in a crash, so it can't get stuck."""
+    home.mkdir(parents=True, exist_ok=True)
+    fd = os.open(home / LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None
+    os.ftruncate(fd, 0)
+    os.write(fd, str(os.getpid()).encode())
+    return fd
+
+
 _RUN_LINE = re.compile(r"^=== run-daily (\d{4}-\d{2}-\d{2} \d{2}:\d{2})", re.MULTILINE)
 
 

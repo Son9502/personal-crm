@@ -209,3 +209,42 @@ def test_import_start_ticked_setting(env):
     assert prefs.load(conn)["import_ticked"] == "none"
     with pytest.raises(UserError):
         prefs.save(conn, {"import_ticked": "some"})
+
+
+# ---------- erasing old skipped messages (the daily run) ----------
+
+def test_old_skipped_messages_are_erased_after_the_setting(env):
+    _, conn = env
+    today = date(2026, 12, 12)
+    cid = manage.add_contact(conn, "Sam Lee", "+12065550109")
+
+    def skipped(on):
+        mid = conn.execute("INSERT INTO outbox (contact_id, send_on, body, status, source, label) "
+                           "VALUES (?, ?, 'hi', 'skipped', 'personal', 'Message')", (cid, on)).lastrowid
+        conn.commit()
+        return mid
+    old, recent, coming = skipped("2026-10-01"), skipped("2026-12-01"), skipped("2026-12-25")
+    sent = service.write_message(conn, cid, "sent one", date(2026, 12, 12), date(2026, 12, 12))
+    conn.execute("UPDATE outbox SET status = 'sent', send_on = '2026-01-01' WHERE id = ?", (sent,))
+    assert prefs.load(conn)["erase_skipped_days"] == "30"
+    assert cleanup.erase_old_skipped(conn, 30, today) == 1
+    left = {r[0] for r in conn.execute("SELECT id FROM outbox")}
+    assert old not in left and {recent, coming, sent} <= left   # never one still to come, nor sent ones
+    assert cleanup.erase_old_skipped(conn, 0, today) == 0       # never
+    assert cleanup.erase_old_skipped(conn, 7, today) == 1         # Dec 1 is 11 days ago
+    assert coming in {r[0] for r in conn.execute("SELECT id FROM outbox")}
+
+
+def test_the_daily_run_erases_them(env, capsys):
+    _, conn = env
+    cid = manage.add_contact(conn, "Sam Lee", "+12065550109")
+    conn.execute("INSERT INTO outbox (contact_id, send_on, body, status, source, label) "
+                 "VALUES (?, '2026-10-01', 'hi', 'skipped', 'personal', 'Message')", (cid,))
+    conn.commit()
+    prefs.save(conn, {"erase_skipped_days": "90"})
+    cli.main(["--today", "2026-12-12", "run-daily"])
+    assert "Erased" not in capsys.readouterr().out                 # 72 days: kept
+    prefs.save(conn, {"erase_skipped_days": "30"})
+    cli.main(["--today", "2026-12-12", "run-daily"])
+    assert "Erased 1 skipped message(s) more than 30 days old" in capsys.readouterr().out
+    assert conn.execute("SELECT COUNT(*) FROM outbox WHERE status = 'skipped'").fetchone()[0] == 0

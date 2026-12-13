@@ -57,6 +57,14 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   the file. Clearing the text of a message with an attachment works the same way.
 - **Easier video and audio buttons:** big Play / Pause, back to the start, back and
   forward 10 seconds, a bar to jump anywhere, the time, and full screen for a video.
+- **One menu bar icon at a time:** starting another (`crm menubar`, or `make menubar`
+  while one runs) says it's already running instead of adding a second ✉.
+- **Approve and send now** on drafts due today or yesterday (e.g. back to draft after
+  adding a file): one confirm, then it's approved and sent.
+- **Ids in the web app:** a small #12 beside contacts, holidays and tags, for `crm` commands.
+- **Old skipped messages are erased:** the daily run deletes skipped messages 30 days
+  after their day (Settings → Tidy-up: never, 1 week, 30 days, 90 days, 1 year). Skipped
+  messages still to come are always kept, so they aren't drafted again.
 
 ## v4: WhatsApp, tidying up, bulk changes
 
