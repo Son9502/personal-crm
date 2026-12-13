@@ -1,6 +1,7 @@
 """The menu bar icon: what it counts, its title and menu, the daily-run line, and the
 `crm menubar` command. The rumps app itself is only checked to load (it needs a screen)."""
 
+import os
 import socket
 import sys
 from datetime import date, datetime
@@ -185,7 +186,8 @@ def test_cli_menubar_not_on_a_mac(monkeypatch, capsys):
     assert "macOS" in capsys.readouterr().err
 
 
-def test_cli_menubar_runs_the_app(monkeypatch):
+def test_cli_menubar_runs_the_app(monkeypatch, tmp_path):
+    monkeypatch.setenv("CRM_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(sys, "platform", "darwin")
     ran = []
     fake = type(sys)("crm.menubar_app")
@@ -226,3 +228,30 @@ def test_help_lists_menubar(capsys):
     with pytest.raises(SystemExit):
         cli.main(["--help"])
     assert "menubar" in capsys.readouterr().out
+
+
+def test_only_one_icon_at_a_time(tmp_path):
+    first = menubar.claim(tmp_path / "home")
+    assert first is not None
+    assert menubar.claim(tmp_path / "home") is None             # a second one can't
+    assert oct((tmp_path / "home" / menubar.LOCK_NAME).stat().st_mode & 0o777) == "0o600"
+    os.close(first)                                             # the first quits (or crashes)
+    again = menubar.claim(tmp_path / "home")
+    assert again is not None
+    os.close(again)
+
+
+def test_cli_menubar_when_one_is_running(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("CRM_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(sys, "platform", "darwin")
+    ran = []
+    fake = type(sys)("crm.menubar_app")
+    fake.run = lambda: ran.append(True)
+    monkeypatch.setitem(sys.modules, "crm.menubar_app", fake)
+    import crm
+    monkeypatch.setattr(crm, "menubar_app", fake, raising=False)
+    held = menubar.claim(tmp_path / "home")                     # the icon from login
+    assert cli.main(["menubar"]) == 0 and ran == []
+    assert "already running" in capsys.readouterr().out
+    os.close(held)
+    assert cli.main(["menubar"]) == 0 and ran == [True]

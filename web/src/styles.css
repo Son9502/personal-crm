@@ -506,3 +506,7 @@ th.num .th-sort { width: 100%; text-align: right; }
 .chart-tip { position: absolute; top: 0; transform: translateX(-50%); background: var(--surface);
   border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.6rem; font-size: 0.8rem;
   display: grid; gap: 0.15rem; pointer-events: none; box-shadow: 0 4px 14px rgb(0 0 0 / 0.12); white-space: nowrap; }
+
+.id-chip { font-size: 0.75rem; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums;
+  margin-left: 0.25rem; vertical-align: middle; }
+h1 .id-chip { font-size: 0.9rem; }

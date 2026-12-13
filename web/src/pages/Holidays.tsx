@@ -91,7 +91,7 @@ export default function Holidays() {
             )}
             <Link to={`/holidays/${h.id}`} className="card contact-row">
               <div>
-                <strong>{h.name}</strong>
+                <strong>{h.name}</strong> <span className="id-chip" title="Its id, for crm commands">#{h.id}</span>
                 <div className="muted small">{h.when}</div>
               </div>
               <div className="row-meta small">

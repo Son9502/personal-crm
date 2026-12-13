@@ -77,6 +77,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M49 | Photo sends that take a while | Two or three photos to you |
 | M50 | Videos, audio files and PDFs | A video, a voice memo and a PDF to you |
 | M51 | File names, just a file, and the player | A PDF and a video to you |
+| M52 | One menu bar icon, approve and send, ids, erasing skipped | One text to you |
 
 ### M1. Setup and encryption
 
@@ -1143,6 +1144,23 @@ Have a PDF named something readable (e.g. "Party invite.pdf") and a short video.
 | 51.9 | `crm write <your id>` (no text, no file) | "The message is empty: write something or attach a file" | |
 | 51.10 | On a draft that has text and a photo, **Edit**, clear the text, **Save** | "Leave it empty to send just the photo." shows while editing; it saves, and the card says "Just the photo, no text." | |
 | 51.11 | Skip the test drafts you didn't send | — | |
+
+### M52. One menu bar icon, approve and send, ids, erasing skipped
+
+About 10 minutes. Merge, then `make restart` (no schema change). Sends only to you.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 52.1 | With the ✉ icon showing, run `crm menubar` in a terminal | "The menu bar icon is already running"; the command ends; still only one ✉ | |
+| 52.2 | `make menubar` | Still only one ✉ afterwards | |
+| 52.3 | Quit the icon from its menu, then `crm menubar` | A ✉ appears (Ctrl-C in the terminal ends it); `make menubar` brings back the login one | |
+| 52.4 | Write yourself a message for today and **Save as draft** | Its card has **Approve** and **Approve and send now** | |
+| 52.5 | **Approve and send now**, OK | One confirm with the text; "Sent."; it arrives; the card turns **sent** | |
+| 52.6 | Write one for tomorrow, Save as draft | No **Approve and send now** (only for today or yesterday) | |
+| 52.7 | Contacts, a contact's page, Holidays, a holiday's page, Tags, a tag's page | A small grey #id beside each name; `crm contact show <that id>` is the same person | |
+| 52.8 | Settings → Tidy-up | **Erase skipped messages after their day by**, set to 30 days | |
+| 52.9 | `crm skip <the tomorrow draft>`, then `CRM_DRY_RUN=1 crm run-daily` (dry run only stops sending: the erasing is real) | The skipped one (still to come) is kept: `crm outbox --status skipped` still lists it | |
+| 52.10 | Look at the run's output | If you had skipped messages more than 30 days past their day: "Erased N skipped message(s) more than 30 days old"; otherwise no such line | |
 
 ## 3. When to run what
 

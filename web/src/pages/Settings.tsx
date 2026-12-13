@@ -18,11 +18,13 @@ function Choices({ name, label, value, options, onPick, busy, swatch }: {
   name: keyof Prefs
   label: string
   value: string
-  options: { value: string; label: string }[]
+  /** Missing when the server is older than this page (not restarted yet): left out, not a crash. */
+  options: { value: string; label: string }[] | undefined
   onPick: (key: keyof Prefs, value: string) => void
   busy: boolean
   swatch?: boolean
 }) {
+  if (!options) return null
   return (
     <fieldset className="choices">
       <legend>{label}</legend>
@@ -207,6 +209,10 @@ export default function Settings() {
           options={info.choices.tidy_add_min} onPick={pick} busy={act.busy} />
         <p className="muted small">Protect a tag (e.g. family) on its page under Tags. Those people never wait less than
           everyone else: a shorter time there counts as the first one.</p>
+        <Choices name="erase_skipped_days" label="Erase skipped messages after their day by" value={v.erase_skipped_days}
+          options={info.choices.erase_skipped_days} onPick={pick} busy={act.busy} />
+        <p className="muted small">The daily run does it. Skipped messages still to come are always kept: they remember
+          you skipped them, so they aren’t drafted again.</p>
       </section>
 
       <CleanupSection />

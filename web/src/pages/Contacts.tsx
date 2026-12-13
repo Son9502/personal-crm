@@ -121,7 +121,7 @@ export default function Contacts() {
           <li key={c.id}>
             <Link to={`/contacts/${c.id}`} className="card contact-row">
               <div>
-                <strong>{c.name}</strong>
+                <strong>{c.name}</strong> <span className="id-chip" title="Its id, for crm commands">#{c.id}</span>
                 {c.nickname && <span className="muted"> ({c.nickname})</span>}
                 {c.kind === 'group' && <span className="badge">group</span>}
                 <div className="muted small">{c.kind === 'group' ? 'Group chat' : c.handle}</div>

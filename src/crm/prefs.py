@@ -46,6 +46,10 @@ CHOICES: dict[str, tuple[str, list[tuple[str, str]]]] = {
     "tidy_add_min": ("10", [("0", "Off"), ("3", "3 messages"), ("5", "5 messages"), ("10", "10 messages"),
                             ("15", "15 messages"), ("20", "20 messages"), ("30", "30 messages"),
                             ("50", "50 messages")]),
+    # The daily run erases skipped messages this many days after their day ("0": never).
+    # Only past ones: a skipped message still to come remembers you skipped it.
+    "erase_skipped_days": ("30", [("0", "Never"), ("7", "1 week"), ("30", "30 days"), ("90", "90 days"),
+                                  ("365", "1 year")]),
 }
 TIME_KEY, TIME_DEFAULT = "daily_run_time", "09:05"
 KEYS = (*CHOICES, TIME_KEY)

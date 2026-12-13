@@ -38,7 +38,7 @@ export default function Tags() {
         {paged.rows.map((t) => (
           <li key={t.id}>
             <Link to={`/tags/${enc(t.name)}`} className="card contact-row">
-              <strong>{t.name}</strong>
+              <div><strong>{t.name}</strong> <span className="id-chip" title="Its id, for crm commands">#{t.id}</span></div>
               <div className="row-meta small">
                 {t.holidays.map((h) => <span key={h} className="badge">{h}</span>)}
                 <span className="muted">{t.members} member(s)</span>

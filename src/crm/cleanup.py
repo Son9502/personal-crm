@@ -84,6 +84,18 @@ def delete(conn, keys: list[str]) -> dict[str, int]:
     return out
 
 
+def erase_old_skipped(conn, days: int, today) -> int:
+    """Skipped messages more than `days` days after their day (the daily run, per the
+    erase_skipped_days setting; 0 = never). Never one still to come: deleted, the next plan
+    would draft it again. Their attachments go with media.prune. Returns how many."""
+    if days <= 0:
+        return 0
+    n = conn.execute("DELETE FROM outbox WHERE status = 'skipped' AND send_on < date(?, ?)",
+                     (today.isoformat(), f"-{days} days")).rowcount
+    conn.commit()
+    return n
+
+
 # ---------- everything at once ----------
 
 def _check(confirm: str | None) -> None:
