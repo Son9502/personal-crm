@@ -4,6 +4,7 @@ import { ApiError, del, get, patch, post } from '../api.ts'
 import ActivityChart from '../components/ActivityChart.tsx'
 import Composer from '../components/Composer.tsx'
 import ConnectionsSection from '../components/ConnectionsSection.tsx'
+import ContactPhoto from '../components/ContactPhoto.tsx'
 import DraftCard from '../components/DraftCard.tsx'
 import FamilySection from '../components/FamilySection.tsx'
 import GiftsSection from '../components/GiftsSection.tsx'
@@ -138,6 +139,8 @@ export default function Contact() {
     <main className="page">
       <p className="small"><Link to="/contacts">← All contacts</Link></p>
       <div className="page-head">
+        <ContactPhoto id={contact.id} name={contact.name} kind={contact.kind} photoId={contact.photo_id}
+          source={contact.photo_source} onChange={changed}>
         <div>
           <h1>{contact.name} <span className="id-chip" title="Its id, for crm commands">#{contact.id}</span>
             {contact.is_me && <span className="badge you">you</span>}</h1>
@@ -164,6 +167,7 @@ export default function Contact() {
             </p>
           )}
         </div>
+        </ContactPhoto>
         <div className="actions">
           <button onClick={() => { setEditing((v) => !v); openTab('overview') }}>{editing ? 'Cancel' : 'Edit'}</button>
           {contact.kind === 'person' && (

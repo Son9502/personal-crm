@@ -5,8 +5,13 @@ overwritten.
 Asks Contacts (over Apple events, so macOS asks you once to allow it) for only these
 fields: name, first and last name, nickname, whether the card is a company, phone numbers,
 emails, birthday, other dates (for anniversaries) and which groups each person is in.
-Never notes, addresses, photos or anything else. What comes back is turned into vCard
-text, so it goes through the same checks as a file, and is never saved.
+Never notes, addresses or anything else. What comes back is turned into vCard text, so it
+goes through the same checks as a file, and is never saved.
+
+Photos are separate and only when asked (read_photos, for photos.from_contacts): each
+card's picture with its phone numbers and emails, to match it to your contacts. Contacts
+can't hand over every picture in one Apple event, so it's asked card by card (about 15
+seconds for 300 cards). The pictures go to a private temporary folder, deleted after.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 
 from .errors import UserError
 from .export import _vtext
@@ -131,6 +137,98 @@ def read(runner=None) -> list[dict]:
     if not isinstance(people, list):
         raise UserError("Contacts sent back something unexpected; export a .vcf file instead")
     return people
+
+
+# AppleScript: JavaScript can't read a card's picture. Numbers and emails for everyone in
+# one go, then each picture; a file is written outside the Contacts block (Contacts can't
+# open files). One line per card with a picture: its number, then numbers and emails
+# separated by the unit separator.
+_PHOTO_SCRIPT = r"""
+on saveImage(img, outPath)
+	set fh to open for access (POSIX file outPath) with write permission
+	set eof fh to 0
+	write img to fh
+	close access fh
+end saveImage
+
+on run argv
+	set outDir to item 1 of argv
+	set us to character id 31
+	tell application "Contacts"
+		set ps to every person
+		set allPhones to value of phones of every person
+		set allEmails to value of emails of every person
+	end tell
+	set out to {}
+	repeat with i from 1 to count of ps
+		set img to missing value
+		try
+			tell application "Contacts" to set img to image of (item i of ps)
+		end try
+		if img is not missing value then
+			try
+				my saveImage(img, outDir & "/" & i & ".img")
+				set AppleScript's text item delimiters to us
+				set line_ to (i as text) & us & ((item i of allPhones) as text) & us & ((item i of allEmails) as text)
+				set AppleScript's text item delimiters to ""
+				set end of out to line_
+			end try
+		end if
+	end repeat
+	set AppleScript's text item delimiters to linefeed
+	set txt to out as text
+	set AppleScript's text item delimiters to ""
+	return txt
+end run
+"""
+
+
+def _start_contacts(runner) -> None:
+    """Open Contacts in the background if it isn't running (AppleScript won't start it
+    here), and wait for it."""
+    try:
+        if runner(["pgrep", "-x", "Contacts"], capture_output=True, timeout=5).returncode == 0:
+            return
+        runner(["open", "-g", "-a", "Contacts"], capture_output=True, timeout=30)
+        for _ in range(60):
+            time.sleep(0.25)
+            if runner(["pgrep", "-x", "Contacts"], capture_output=True, timeout=5).returncode == 0:
+                time.sleep(1.5)          # running isn't quite ready to answer
+                return
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return                           # the script's own error will say what's wrong
+
+
+def read_photos(out_dir, runner=None) -> list[dict]:
+    """Every card with a picture: [{file: Path, handles: [numbers and emails]}], the
+    pictures written to out_dir (which the caller deletes)."""
+    from pathlib import Path
+
+    from .demo import refuse
+    refuse("read the Contacts app")
+    if runner is None:
+        if sys.platform != "darwin":
+            raise UserError("Reading the Contacts app needs a Mac")
+        runner = _run
+        _start_contacts(runner)
+    try:
+        result = runner(["osascript", "-e", _PHOTO_SCRIPT, str(out_dir)],
+                        capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise UserError(f"Contacts took longer than {TIMEOUT // 60} minutes; try again") from None
+    except FileNotFoundError:
+        raise UserError("osascript isn't available") from None
+    if result.returncode != 0:
+        raise UserError(_explain(result.stderr or ""))
+    cards = []
+    for line in (result.stdout or "").splitlines():
+        parts = line.split("\x1f")
+        if not parts[0].strip().isdigit():
+            continue
+        f = Path(out_dir) / f"{parts[0].strip()}.img"
+        if f.is_file():
+            cards.append({"file": f, "handles": [h.strip() for h in parts[1:] if h.strip()]})
+    return cards
 
 
 def read_vcard(runner=None) -> tuple[str, int]:

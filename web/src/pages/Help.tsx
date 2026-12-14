@@ -102,7 +102,11 @@ export default function Help() {
             this Mac’s Calendar app (title, time, place and attendees who are your contacts; never notes), each
             only once.</dd>
           <dt><Link to="/contacts">Contacts</Link></dt>
-          <dd>Everyone, with search, tags and "most in touch". A contact's page has tabs: Overview
+          <dd>Everyone, with search, tags and "most in touch", each with their photo (or initials). Click the photo
+            on someone’s page (or drop a picture on the top of it) to add or change it, choosing which part shows;
+            photos also show on drafts and Today; <Link to="/contacts/import">Import</Link> → Photos from the
+            Contacts app brings in the pictures you have there (never over one you chose). Photos are kept small
+            and encrypted, and never leave this Mac. A contact's page has tabs: Overview
             (details, keep-in-touch, write a message), Notes, Activity (chart and conversation patterns),
             Occasions, Family &amp; gifts, Connections, Timeline (everything about them by date: messages, notes, catch-ups, events, calls, texting per month, gifts, milestones; filter by type and search). <strong>Family &amp; gifts:</strong> link a partner, children,
             parents or anyone else (another contact, or just a name and birthday for a child without a phone);

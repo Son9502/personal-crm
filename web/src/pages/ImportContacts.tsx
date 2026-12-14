@@ -7,6 +7,7 @@ import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
 import { fmtUtcDay } from '../prefs.ts'
 import { PrefsContext } from '../prefsContext.ts'
+import PhotosFromContacts from '../components/PhotosFromContacts.tsx'
 
 /** One card from the vCard file, as the preview describes it. */
 interface Card {
@@ -147,7 +148,8 @@ export default function ImportContacts() {
           <li><strong>Google Contacts:</strong> select people (or none for everyone) → Export → vCard.</li>
           <li><strong>Outlook / Android:</strong> export or share contacts as vCard.</li>
         </ul>
-        <p className="muted">Photos, addresses and notes in the file are ignored.</p>
+        <p className="muted">Photos, addresses and notes in the file are ignored: photos come from the Contacts app
+          (below).</p>
       </details>
 
       {result && (
@@ -303,6 +305,7 @@ export default function ImportContacts() {
           )}
         </section>
       )}
+      <PhotosFromContacts />
     </main>
   )
 }

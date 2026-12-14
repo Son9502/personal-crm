@@ -30,7 +30,7 @@ def list_contacts(conn, *, archived: bool = False):
     return conn.execute(
         """SELECT c.id, c.name, c.nickname, c.kind, c.handle, c.notes, c.service, c.timezone,
                   c.wants_personal, c.first_name, c.last_name, c.send_via, c.archived_at,
-                  COALESCE(c.is_me, 0) = 1 AS is_me,
+                  c.photo_id, c.photo_source, COALESCE(c.is_me, 0) = 1 AS is_me,
                   s.service AS detected_service, COUNT(o.id) AS occasions,
                   MAX(COALESCE(a.last_sent_at, ''), COALESCE(a.last_received_at, ''),
                       COALESCE(k.last_call_at, '')) AS last_contact

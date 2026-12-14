@@ -2,7 +2,9 @@ import DatePhrase from '../components/DatePhrase.tsx'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, get, patch, post } from '../api.ts'
+import Avatar from '../components/Avatar.tsx'
 import { ReminderList } from '../components/RemindersSection.tsx'
+import { usePhotoIds } from '../photoIds.ts'
 import { friendlyDay } from '../dates.ts'
 import type { Reminder, TodayOccasion, TodayOverview } from '../types.ts'
 import { useAction } from '../useAction.ts'
@@ -16,6 +18,7 @@ export default function Today() {
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
   const act = useAction()
+  const photoIds = usePhotoIds()
 
   const load = useCallback(async () => {
     try {
@@ -63,8 +66,12 @@ export default function Today() {
             {data.occasions.map((o) => (
               <li key={o.holiday_id ? `h${o.holiday_id}` : `${o.kind}-${o.contact_id}-${o.name}-${o.title}`}
                 className="section-head">
+                <div className="with-face">
+                  {o.kind !== 'holiday' && o.contact_id
+                    ? <Avatar id={o.contact_id} name={o.name ?? ''} photoId={photoIds.get(o.contact_id)} size={36} />
+                    : <span className="face-icon" aria-hidden="true">{KIND_ICON[o.kind]}</span>}
                 <div>
-                  <span aria-hidden="true">{KIND_ICON[o.kind]} </span>
+                  {o.kind !== 'holiday' && <span aria-hidden="true">{KIND_ICON[o.kind]} </span>}
                   {o.kind === 'holiday'
                     ? <Link to={`/holidays/${o.holiday_id}`}><strong>{o.title}</strong></Link>
                     : <><Link to={`/contacts/${o.contact_id}`}><strong>{o.name}</strong></Link> · {o.title}</>}
@@ -72,6 +79,7 @@ export default function Today() {
                   <div className="small">
                     <span className={o.act ? 'warn-text' : 'muted'}>{o.plan_text}</span>
                   </div>
+                </div>
                 </div>
                 <div className="actions small">
                   {o.plan === 'waiting' && <Link to="/drafts">Review draft</Link>}
@@ -104,8 +112,9 @@ export default function Today() {
             <h3 className="small muted">Longest since you were in touch</h3>
             <ul className="plain stack">
               {data.reach_out.map((r) => (
-                <li key={r.id}>
-                  <Link to={`/contacts/${r.id}`}>{r.name}</Link> <span className="muted small">{r.summary}</span>
+                <li key={r.id} className="with-face">
+                  <Avatar id={r.id} name={r.name} photoId={photoIds.get(r.id)} size={28} />
+                  <span><Link to={`/contacts/${r.id}`}>{r.name}</Link> <span className="muted small">{r.summary}</span></span>
                 </li>
               ))}
             </ul>
@@ -128,6 +137,8 @@ export default function Today() {
               <li key={`${e.day}-${e.kind}-${e.holiday_id ?? ''}-${e.contact_id ?? ''}-${e.name ?? ''}-${e.title}`}>
                 <span className="muted small timeline-day">{friendlyDay(e.day)}</span>
                 <span className="grow">
+                  {e.contact_id && e.kind !== 'holiday' && <><Avatar id={e.contact_id} name={e.name ?? ''}
+                    photoId={photoIds.get(e.contact_id)} size={22} />{' '}</>}
                   <span aria-hidden="true">{KIND_ICON[e.kind] ?? '📅'} </span>
                   {e.kind === 'holiday'
                     ? <><Link to={`/holidays/${e.holiday_id}`}>{e.title}</Link>

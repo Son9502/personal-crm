@@ -188,7 +188,7 @@ def _tagged(conn, people: dict[int, dict]) -> list[dict]:
 def _people(conn) -> dict[int, dict]:
     """Everyone who can be linked: people, not archived, not you."""
     return {r["id"]: dict(r) for r in conn.execute(
-        """SELECT id, name, notes AS about, met_through, met_note, met_event_id FROM contacts
+        """SELECT id, name, notes AS about, met_through, met_note, met_event_id, photo_id FROM contacts
            WHERE kind = 'person' AND archived_at IS NULL AND is_me IS NOT 1""")}
 
 
@@ -335,7 +335,8 @@ def graph(conn) -> dict:
     nodes = [{"id": you, "name": "You", "kind": "me", "tags": [], "about": None, "links": len(mine),
               "introduced": 0}]
     nodes += [{"id": i, "name": people[i]["name"], "kind": "person", "tags": by_tag.get(i, []),
-               "about": people[i]["about"], "links": degree[i], "introduced": len(introduced.get(i, []))}
+               "about": people[i]["about"], "links": degree[i], "introduced": len(introduced.get(i, [])),
+               "photo_id": people[i]["photo_id"]}
               for i in sorted(shown, key=lambda i: people[i]["name"].lower())]
     nodes += [{"id": g["id"], "name": g["name"], "kind": "group", "tags": [], "about": None,
                "links": len(g["members"]), "introduced": 0} for g in groups]

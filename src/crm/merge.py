@@ -228,6 +228,10 @@ def plan(conn, keep_id: int, other_id: int) -> dict:
                     (count("SELECT COUNT(*) FROM connections WHERE ? IN (a_id, b_id)"), "connection(s)")):
         if n:
             moves.append(f"{n} {what}")
+    photos = {r["id"]: r["photo_id"] for r in conn.execute(
+        "SELECT id, photo_id FROM contacts WHERE id IN (?, ?)", (keep_id, other_id))}
+    if photos.get(other_id) and not photos.get(keep_id):
+        moves.append("their photo")
     new_tags = sorted(set(tags.tags_by_contact(conn).get(other_id, []))
                       - set(tags.tags_by_contact(conn).get(keep_id, [])))
     if new_tags:
@@ -325,6 +329,10 @@ def _merge(conn, keep, other) -> None:
                                  (lo, hi, r["kind"], r["note"], r["created_at"]))
                 else:
                     conn.execute(f"INSERT OR IGNORE INTO {table} (a_id, b_id) VALUES (?, ?)", (lo, hi))
+    # their photo comes over if the one kept has none (else it's pruned with the rest)
+    conn.execute("""UPDATE contacts SET photo_id = theirs.photo_id, photo_source = theirs.photo_source
+                    FROM (SELECT photo_id, photo_source FROM contacts WHERE id = ?) AS theirs
+                    WHERE contacts.id = ? AND contacts.photo_id IS NULL""", (o, k))
     # who you met through them is now through you-kept; yours stays, else theirs comes over
     conn.execute("UPDATE contacts SET met_through = ? WHERE met_through = ? AND id != ?", (k, o, k))
     conn.execute("UPDATE contacts SET met_through = NULL, met_note = NULL, met_event_id = NULL "

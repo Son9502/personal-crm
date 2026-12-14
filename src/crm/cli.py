@@ -358,6 +358,20 @@ def build_parser() -> argparse.ArgumentParser:
     cme.add_argument("id", type=int, nargs="?", help="contact id (from crm contact list)")
     cme.add_argument("--not", dest="is_not", action="store_true", help="this contact isn't you")
 
+    cph = _command(csub, "photo", "a contact's photo: set it from a file, save it, or remove it",
+                   "A JPEG, PNG, HEIC, GIF or TIFF, kept as a small JPEG, encrypted with the rest. "
+                   "--from-contacts brings in pictures from this Mac's Contacts app for everyone "
+                   "(by their numbers and emails): it fills gaps and refreshes earlier ones from "
+                   "Contacts, never one you chose. Never in texts, the digest or exports.",
+                   ["crm contact photo 4 ~/Pictures/jo.jpg", "crm contact photo 4 --save jo.jpg",
+                    "crm contact photo 4 --remove", "crm contact photo --from-contacts --dry-run"])
+    cph.add_argument("id", type=int, nargs="?", help="contact id (not with --from-contacts)")
+    cph.add_argument("file", type=Path, nargs="?", help="the picture to use")
+    cph.add_argument("--save", type=Path, metavar="FILE", help="write their photo to this file")
+    cph.add_argument("--remove", action="store_true", help="take their photo away")
+    cph.add_argument("--from-contacts", action="store_true", help="pictures from the Contacts app, for everyone")
+    cph.add_argument("--dry-run", action="store_true", help="with --from-contacts: say what would change")
+
     _command(csub, "duplicates", "people who look like the same person, likeliest first",
                    "Compares names (same name, words in another order, a typo, a nickname, an "
                    "initial) and birthdays. Merge a pair with crm contact merge, or stop seeing "
@@ -1440,6 +1454,48 @@ def _contact_show(args, conn) -> int:
     return 0
 
 
+def _photo(args, conn, settings) -> int:
+    from . import photos
+    if args.from_contacts:
+        if args.id is not None or args.file or args.save or args.remove:
+            raise manage.UserError("--from-contacts is for everyone: give no id, file, --save or --remove")
+        print("Asking Contacts for pictures (card by card, about 15 seconds per 300 cards)…")
+        r = photos.from_contacts(conn, settings, dry_run=args.dry_run)
+        verb = "Would add" if r["dry_run"] else "Added"
+        print(f"{r['cards']} card(s) with a picture: {verb} {r['added']}, "
+              f"{'would update' if r['dry_run'] else 'updated'} {r['updated']}, {r['same']} unchanged, "
+              f"{r['kept']} kept (you chose theirs), {r['unmatched']} not anyone here"
+              + (f", {r['failed']} unreadable" if r["failed"] else ""))
+        for name in r["names"]:
+            print(f"  {name}")
+        return 0
+    if args.id is None:
+        raise manage.UserError("Give a contact id (or --from-contacts)")
+    name = manage.get_contact(conn, args.id)["name"]
+    if sum(bool(x) for x in (args.file, args.save, args.remove)) > 1:
+        raise manage.UserError("One at a time: a file, --save or --remove")
+    if args.remove:
+        print(f"Removed {name}'s photo" if photos.remove(conn, settings, args.id) else f"{name} has no photo")
+    elif args.file:
+        try:
+            data = args.file.expanduser().read_bytes()
+        except OSError as exc:
+            raise manage.UserError(f"Couldn't read {args.file}: {exc.strerror}") from None
+        photos.set_photo(conn, settings, args.id, data)
+        print(f"Set {name}'s photo")
+    elif args.save:
+        got = photos.get(conn, settings, args.id)
+        if got is None:
+            raise manage.UserError(f"{name} has no photo")
+        args.save.expanduser().write_bytes(got[1])
+        print(f"Saved {name}'s photo to {args.save}")
+    else:
+        c = manage.get_contact(conn, args.id)
+        print(f"{name}: " + ({"upload": "a photo you chose", "contacts": "a photo from Contacts"}[c["photo_source"]]
+                              if c["photo_id"] else "no photo"))
+    return 0
+
+
 def _contact(args, conn, settings, today) -> int:
     if args.action == "show":
         return _contact_show(args, conn)
@@ -1574,6 +1630,8 @@ def _contact(args, conn, settings, today) -> int:
         manage.set_me(conn, args.id, not args.is_not)
         name = manage.get_contact(conn, args.id)["name"]
         print(f"#{args.id} {name} isn't you" if args.is_not else f"#{args.id} {name} is you")
+    elif args.action == "photo":
+        return _photo(args, conn, settings)
     elif args.action == "duplicates":
         found = merge.suggest(conn)
         if not found:

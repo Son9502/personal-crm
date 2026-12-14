@@ -200,9 +200,11 @@ def remove(settings: Settings, photo_id: int) -> None:
 
 
 def prune(settings: Settings, conn) -> int:
-    """Delete attachments no message points at any more (a deleted contact or message), and
-    staged copies whose send was never confirmed after a day. Returns photos deleted."""
+    """Delete attachments no message points at any more (a deleted contact or message) and
+    contact photos no contact uses (replaced, removed or merged away), and staged copies
+    whose send was never confirmed after a day. Returns photos deleted."""
     used = {r[0] for r in conn.execute("SELECT photo_id FROM outbox WHERE photo_id IS NOT NULL")}
+    used |= {r[0] for r in conn.execute("SELECT photo_id FROM contacts WHERE photo_id IS NOT NULL")}
     m = connect(settings)
     try:
         stale = [r[0] for r in m.execute("SELECT id FROM photos") if r[0] not in used]

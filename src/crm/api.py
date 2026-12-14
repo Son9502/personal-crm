@@ -53,6 +53,7 @@ from . import (
     onetap,
     patterns,
     phone,
+    photos,
     prefs,
     reminders,
     service,
@@ -1019,6 +1020,40 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         done = merge.merge(conn, contact_id, payload.other_id)
         note = service.refresh_messages(conn, settings, date.today())
         return {**done, "contact": _contact_detail(conn, contact_id, date.today()), "sync_note": note}
+
+    @app.post("/contacts/photos/from-contacts", dependencies=guarded)
+    def photos_from_contacts(dry_run: bool = False, conn=Depends(get_conn)):
+        """Pictures from the Contacts app for the contacts they belong to: fills gaps and
+        refreshes earlier ones from Contacts, never replaces one you chose. Takes a while
+        (Contacts is asked card by card)."""
+        return photos.from_contacts(conn, settings, dry_run=dry_run)
+
+    @app.get("/contacts/photo-ids", dependencies=guarded)
+    def photo_ids(conn=Depends(get_conn)):
+        """Everyone with a photo: {contact id: photo id}, for drafts, Today and other lists."""
+        return {str(k): v for k, v in photos.ids(conn).items()}
+
+    @app.get("/contacts/{contact_id}/photo", dependencies=guarded)
+    def photo_get(contact_id: int, conn=Depends(get_conn)):
+        """Their picture (a small JPEG). Not cached on disk: it's kept encrypted here."""
+        got = photos.get(conn, settings, contact_id)
+        if got is None:
+            raise HTTPException(404, "no photo")
+        mime, data = got
+        return Response(data, media_type=mime, headers={"Cache-Control": "private, no-store"})
+
+    @app.put("/contacts/{contact_id}/photo", dependencies=guarded)
+    async def photo_put(contact_id: int, request: Request, conn=Depends(get_conn)):
+        """The picture as the request body: JPEG, PNG, HEIC, GIF or TIFF, up to 25 MB.
+        Kept as a small JPEG; replaces any they had."""
+        if int(request.headers.get("content-length") or 0) > photos.MAX_BYTES:
+            raise UserError(f"The photo is too big: the most is {photos.MAX_BYTES // media.MB} MB")
+        pid = photos.set_photo(conn, settings, contact_id, await request.body())
+        return {"photo_id": pid, "photo_source": "upload"}
+
+    @app.delete("/contacts/{contact_id}/photo", dependencies=guarded)
+    def photo_delete(contact_id: int, conn=Depends(get_conn)):
+        return {"removed": photos.remove(conn, settings, contact_id)}
 
     @app.get("/contacts/{contact_id}", dependencies=guarded)
     def contact_show(contact_id: int, today: date | None = None, conn=Depends(get_conn)):
