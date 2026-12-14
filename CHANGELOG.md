@@ -79,6 +79,12 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   yourself. Schema v31.
 - **A couple's anniversary shows once** on the calendar and Today: "Sam and Ana's
   anniversary" (or "Your anniversary with Sam"). Each still gets their own message.
+- **A timeline on each contact's page** (the Timeline tab, which replaces History; also
+  `crm timeline 4`): everything about them by date, newest first, with year headings.
+  Messages Carmen sent or skipped, your notes, logged catch-ups, calls from this Mac,
+  texting per month (counts only), gifts given, reminders done, milestones (a birthday or
+  anniversary with a year) and when they were added or archived. Turn types on and off
+  (remembered on that browser) and search it.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

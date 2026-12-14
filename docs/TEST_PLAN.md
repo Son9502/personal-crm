@@ -79,6 +79,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M51 | File names, just a file, and the player | A PDF and a video to you |
 | M52 | One menu bar icon, approve and send, ids, erasing skipped | One text to you |
 | M53 | Tags from a list, show filter, About, the contact that's you | None |
+| M54 | A contact's timeline | None |
 
 ### M1. Setup and encryption
 
@@ -584,7 +585,7 @@ About 10 minutes, nothing is sent. Run `make restart`.
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 20.1 | Open a person's page | Tabs: **Overview, Notes & reminders, Activity, Occasions & messages, History**; Overview has details, waiting to send (with a count on the tab), Write a message and Keep in touch | |
+| 20.1 | Open a person's page | Tabs: **Overview, Notes & reminders, Activity, Occasions & messages, Family & gifts, Timeline**; Overview has details, waiting to send (with a count on the tab), Write a message and Keep in touch | |
 | 20.2 | Click each tab | Only that tab's sections show; the address ends in `?tab=…` | |
 | 20.3 | Reload on **Activity**, then use the browser's back button | Still on Activity after reload | |
 | 20.4 | Click a tab, then press → and ← | Moves between tabs | |
@@ -1187,6 +1188,24 @@ About 15 minutes. Merge, then `make restart` (schema v31; a backup is made first
 | 53.15 | Clear the About line you added in 53.8 | — | |
 | 53.16 | Calendar, the month of your birthday: the list under the calendar | "Your birthday" there too (not "You's birthday") | |
 | 53.17 | Calendar, the month of a couple's anniversary (partners linked under Family) | One entry, "<A> and <B>'s anniversary", in the squares and in the list (one for you: "Your anniversary with <B>"); Drafts still makes a message for each of them | |
+
+### M54. A contact's timeline
+
+About 10 minutes. Merge, then `make restart` (no schema change). Nothing is sent.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 54.1 | Open someone you text and call a lot → **Timeline** tab | Newest first under year headings: texting per month ("55 sent, 42 received", named by month), calls ("You called 3×, they called", minutes), "Added to Carmen" | |
+| 54.2 | Old link: change `?tab=timeline` in the address to `?tab=history` | The Timeline tab opens | |
+| 54.3 | **Notes & reminders**: add a note "m54 test", log an **In person** catch-up, then back to **Timeline** | Both are at the top for today | |
+| 54.4 | Someone with a sent birthday message and a skipped one | The sent one shows its text; the skipped one has a **skipped** badge; drafts and approved ones aren't there | |
+| 54.5 | Someone with a birthday that has a year | **Born** on that date, at the bottom | |
+| 54.6 | Click **Texting** and **Calls** in the filters | They fade and those lines go; **Show all** brings them back | |
+| 54.7 | Turn **Calls** off, open another contact's Timeline, then reload | Calls stay off there too (remembered on this browser) | |
+| 54.8 | Search "m54" | Only the note; a search with no match says so, with **show everything** | |
+| 54.9 | Someone with over 25 things → **Next** | Page 2; its first line has its year heading | |
+| 54.10 | `crm timeline <id>` and `crm timeline <id> --only note --limit 0` | The same list in Terminal; then only notes, all of them | |
+| 54.11 | Delete the "m54 test" note and the catch-up from Notes & reminders | Gone from the Timeline too | |
 
 ## 3. When to run what
 

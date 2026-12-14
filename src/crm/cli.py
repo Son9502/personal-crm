@@ -43,6 +43,7 @@ from . import (
     tags,
     textdigest,
     tidy,
+    timeline,
     vcard,
     whatsapp,
     zones,
@@ -56,7 +57,7 @@ _GROUPS = [
     ("Setup", ["init", "import", "import-vcard", "export", "chats", "cleanup", "reset"]),
     ("People and dates", ["contact", "family", "gift", "tag", "occasion", "holiday", "report", "patterns",
                           "stale", "sync-stats"]),
-    ("Keeping in touch", ["due", "calendar", "note", "remind", "touched", "snooze", "tidy"]),
+    ("Keeping in touch", ["due", "calendar", "note", "timeline", "remind", "touched", "snooze", "tidy"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "send-at", "attach", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now", "whatsapp"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
@@ -524,6 +525,16 @@ def build_parser() -> argparse.ArgumentParser:
     nr = _command(nsub, "remove", "delete a note, or a call or catch-up (t + its id)",
                   examples=["crm note remove 7", "crm note remove t3"])
     nr.add_argument("note_id", help="note id, or t<id> for a call or catch-up (from crm note list)")
+
+    tl = top("timeline", "someone's story: everything about them by date, newest first",
+             "Messages Carmen sent or skipped, your notes, logged catch-ups, calls from this Mac, "
+             "texting per month (counts only), gifts given, reminders done, dated milestones and "
+             "when they were added or archived. The Timeline tab on their page shows the same.",
+             ["crm timeline 4", "crm timeline 4 --only note --only call", "crm timeline 4 --limit 0"])
+    tl.add_argument("id", type=int, help="contact id (from crm contact list)")
+    tl.add_argument("--only", action="append", choices=timeline.TYPES, metavar="TYPE",
+                    help="only this type (repeat for more): " + ", ".join(timeline.TYPES))
+    tl.add_argument("--limit", type=int, default=30, help="how many lines (default 30; 0 = all)")
 
     rm_ = top("remind", "follow-up reminders: ask about something on a given day",
               "Due reminders are in the daily digest and on the Reach out page until you mark "
@@ -1274,6 +1285,8 @@ def _dispatch(args, conn, settings, today) -> int:
         return _tag(args, conn)
     elif args.cmd in ("due", "note", "remind", "touched", "snooze"):
         return _keep_in_touch(args, conn, today)
+    elif args.cmd == "timeline":
+        return _timeline(args, conn, today)
     elif args.cmd == "message":
         return _message(args, conn, settings)
     elif args.cmd in ("redraft", "reroll"):
@@ -1724,6 +1737,38 @@ def _message(args, conn, settings) -> int:
         _stale_hint(conn, result["holiday_id"])
     elif args.action == "choose":
         print(f"#{args.outbox_id}: {messages.choose(conn, args.outbox_id, args.tag, settings)}")
+    return 0
+
+
+
+_TIMELINE_MARKS = {"message": "✉", "note": "✎", "touch": "☕", "call": "☎", "texts": "💬",
+                   "gift": "🎁", "reminder": "✓", "milestone": "★", "contact": "•"}
+
+
+def _timeline(args, conn, today) -> int:
+    c = manage.get_contact(conn, args.id)
+    if args.limit < 0:
+        raise manage.UserError("--limit can't be negative")
+    found = timeline.build(conn, args.id, today, args.only)
+    items = found["items"]
+    if not items:
+        print(f"Nothing on {c['name']}'s timeline yet" + (" of that type" if args.only else ""))
+        return 0
+    shown = items if args.limit == 0 else items[:args.limit]
+    print(f"{c['name']}: {len(items)} thing(s)" + (f", newest {len(shown)} shown" if len(shown) < len(items) else ""))
+    year = None
+    for x in shown:
+        if x["day"][:4] != year:
+            year = x["day"][:4]
+            print(f"  {year}")
+        when = x["month"] if x["type"] == "texts" else x["day"]
+        title = x["title"] + (f" ({x['status']})" if x["type"] == "message" and x["status"] != "sent" else "")
+        extra = f": {x['body']}" if x.get("body") else ""
+        if x.get("attachment"):
+            extra += f" 📎 {x['attachment']}"
+        print(f"    {_TIMELINE_MARKS[x['type']]} {when:<10}  {title}{extra}")
+    if len(shown) < len(items):
+        print(f"  … {len(items) - len(shown)} more: crm timeline {args.id} --limit 0")
     return 0
 
 

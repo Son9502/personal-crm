@@ -246,6 +246,31 @@ export interface TimelineItem {
   kind: 'call' | 'in-person' | 'other' | null
 }
 
+export type TimelineType = 'message' | 'note' | 'touch' | 'call' | 'texts' | 'gift' | 'reminder'
+  | 'milestone' | 'contact'
+
+/** One thing on a contact's timeline (GET /contacts/{id}/timeline). */
+export interface TimelineEntry {
+  type: TimelineType
+  id: number | null
+  /** YYYY-MM-DD; a month of texting sits at its last day (or today). */
+  day: string
+  title: string
+  body: string | null
+  /** Messages: sent, skipped, failed or unknown. */
+  status?: string
+  attachment?: string | null
+  /** Texting: YYYY-MM. */
+  month?: string
+  kind?: string | null
+}
+
+export interface TimelineData {
+  items: TimelineEntry[]
+  counts: Record<TimelineType, number>
+  types: TimelineType[]
+}
+
 export interface Reminder {
   id: number
   contact_id: number

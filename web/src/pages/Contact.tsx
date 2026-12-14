@@ -12,12 +12,11 @@ import NotesSection from '../components/NotesSection.tsx'
 import Occasions from '../components/Occasions.tsx'
 import PatternsSection from '../components/PatternsSection.tsx'
 import RemindersSection from '../components/RemindersSection.tsx'
+import TimelineSection from '../components/TimelineSection.tsx'
 import { enc, splitTags } from '../format.ts'
 import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm, TimezoneChoices } from '../types.ts'
 import { useAction } from '../useAction.ts'
-import { usePaged } from '../usePaged.ts'
-import Pager from '../components/Pager.tsx'
-import { fmtClock, fmtDay, fmtUtcDay } from '../prefs.ts'
+import { fmtClock, fmtUtcDay } from '../prefs.ts'
 
 const UNSENT = ['draft', 'approved', 'failed', 'unknown']
 
@@ -43,7 +42,7 @@ const TABS = [
   { key: 'activity', label: 'Activity' },
   { key: 'occasions', label: 'Occasions & messages' },
   { key: 'family', label: 'Family & gifts' },
-  { key: 'history', label: 'History' },
+  { key: 'timeline', label: 'Timeline' },
 ] as const
 type TabKey = typeof TABS[number]['key']
 
@@ -63,9 +62,8 @@ export default function Contact() {
   const removing = useAction()
   const [params, setParams] = useSearchParams()
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const tab: TabKey = TABS.find((t) => t.key === params.get('tab'))?.key ?? 'overview'
-  const history = outbox.filter((x) => !UNSENT.includes(x.status)).reverse()
-  const pagedHistory = usePaged(history, 'contact-history', id)
+  const asked = params.get('tab') === 'history' ? 'timeline' : params.get('tab')  // old links
+  const tab: TabKey = TABS.find((t) => t.key === asked)?.key ?? 'overview'
 
   function openTab(key: TabKey) {
     setParams(key === 'overview' ? {} : { tab: key }, { replace: true })
@@ -129,7 +127,7 @@ export default function Contact() {
   if (!contact) return <main className="page"><p className="muted">Loading…</p></main>
 
   const unsent = outbox.filter((x) => UNSENT.includes(x.status))
-  const counts: Partial<Record<TabKey, number>> = { overview: unsent.length, history: history.length }
+  const counts: Partial<Record<TabKey, number>> = { overview: unsent.length }
   const service = contact.kind === 'group' ? null
     : contact.send_via === 'whatsapp' ? 'WhatsApp (one tap)'
       : contact.service ?? `auto (${contact.detected_service ?? 'imessage'})`
@@ -304,25 +302,7 @@ export default function Contact() {
           </>
         )}
 
-        {tab === 'history' && (
-          <section className="card stack">
-            <h2>History</h2>
-            {history.length === 0 ? <p className="muted">Nothing sent or skipped yet.</p> : (
-              <>
-                <ul className="plain history">
-                  {pagedHistory.rows.map((x) => (
-                    <li key={x.id}>
-                      <span className={`badge st-${x.status}`}>{x.status}</span>
-                      <span className="muted small"> {x.sent_at ? fmtUtcDay(x.sent_at) : fmtDay(x.send_on)} · {x.label}</span>
-                      <div>{x.body}</div>
-                    </li>
-                  ))}
-                </ul>
-                <Pager paged={pagedHistory} noun="messages" />
-              </>
-            )}
-          </section>
-        )}
+        {tab === 'timeline' && <TimelineSection contactId={id} />}
       </div>
     </main>
   )

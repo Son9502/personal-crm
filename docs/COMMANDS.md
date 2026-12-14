@@ -150,6 +150,7 @@ Keeping in touch: notes, follow-ups and who's due a message (also on the web app
 crm contact show first last --name Sam              # look someone up (--handle, --tag, --json)
 crm note add 4 "Started a new job at the library"     # a dated note (--on YYYY-MM-DD)
 crm note list 4                                       # notes, calls and catch-ups, newest first
+crm timeline 4                                        # everything about them by date (--only note, --limit 0)
 crm remind add 4 "ask how the interview went" --in 2w # or --on 2027-01-15
 crm remind list                                       # open reminders; crm remind done 3
 crm tag edit close-friends --every 30d                # reach out to them at least monthly
