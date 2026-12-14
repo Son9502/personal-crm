@@ -314,7 +314,7 @@ export default function Connections() {
             <div className="cg-empty">
               <p><strong>No connections yet.</strong></p>
               <p className="muted">Say who introduced you to someone, how you know someone, or who knows whom:
-                {' '}<strong>Add a connection</strong> above, or the Connections tab on anyone’s page.
+                {' '}<strong>Add a connection</strong> above, or People &amp; gifts on anyone’s page.
                 {data.suggestions.length > 0 && ' Or start with the suggestions.'}</p>
             </div>
           ) : (
@@ -396,9 +396,9 @@ export default function Connections() {
             )}
             {(data.most_connected || data.connector) && (
               <p className="small">
-                {data.most_connected && <>Most connected: <Link to={`/contacts/${data.most_connected.id}?tab=connections`}>
+                {data.most_connected && <>Most connected: <Link to={`/contacts/${data.most_connected.id}?tab=people`}>
                   {data.most_connected.name}</Link> ({data.most_connected.links}). </>}
-                {data.connector && <>Connector: <Link to={`/contacts/${data.connector.id}?tab=connections`}>
+                {data.connector && <>Connector: <Link to={`/contacts/${data.connector.id}?tab=people`}>
                   {data.connector.name}</Link>, who introduced you to {data.connector.introduced}.</>}
               </p>
             )}
@@ -454,11 +454,11 @@ function YouPanel({ edges, byId, meId }: { edges: GraphEdge[]; byId: Map<string,
             return <li key={key(other)}>{byId.get(key(other))?.name} · {e.word}{e.note ? ` · ${e.note}` : ''}</li>
           })}</ul>
         </div>
-      ) : <p className="muted small">You haven’t linked yourself to anyone yet: on someone’s page, Connections tab,
+      ) : <p className="muted small">You haven’t linked yourself to anyone yet: on someone’s page, People &amp; gifts,
         pick <strong>You</strong> under Who.</p>}
       {direct > 0 && <p className="muted small">{direct} more you know directly (faint lines): nobody introduced you, and
         you haven’t said how you know them.</p>}
-      {/^\d+$/.test(meId) && <Link to={`/contacts/${meId}?tab=connections`} className="button-link">Your connections</Link>}
+      {/^\d+$/.test(meId) && <Link to={`/contacts/${meId}?tab=people`} className="button-link">Your connections</Link>}
     </section>
   )
 }

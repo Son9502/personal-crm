@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ApiError, get, post } from '../api.ts'
+import Avatar from '../components/Avatar.tsx'
 import BulkPanel from '../components/BulkPanel.tsx'
 import DraftCard from '../components/DraftCard.tsx'
+import { friendlyDay } from '../dates.ts'
+import { typingIn, useMedia } from '../media.ts'
+import { usePhotoIds } from '../photoIds.ts'
 import type { OutboxItem, PlanResult, Status } from '../types.ts'
 import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
@@ -17,6 +21,10 @@ const TABS: { key: string; label: string; statuses: Status[]; match?: (i: Outbox
   { key: 'skipped', label: 'Skipped', statuses: ['skipped'] },
 ]
 
+const UNSENT = ['draft', 'approved', 'failed']
+
+/** Drafts by tab. On a wide screen, the list on the left and the one you picked beside it
+ *  (↑↓ or j k to move, A to approve, S to skip); on a narrow one, the cards one after another. */
 export default function Drafts() {
   // The tab is in the URL (?tab=attention), so a link (e.g. from the menu bar icon) can open it.
   const [params, setParams] = useSearchParams()
@@ -31,6 +39,9 @@ export default function Drafts() {
   const [warnings, setWarnings] = useState<string[]>([])
   const [showBulk, setShowBulk] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [picked, setPicked] = useState<number | null>(null)
+  const split = useMedia('(min-width: 1000px)')
+  const photoIds = usePhotoIds()
 
   const load = useCallback(async () => {
     try {
@@ -71,9 +82,40 @@ export default function Drafts() {
   }
 
   const paged = usePaged(items ?? [], 'drafts', tab.key)
+  // The one beside the list: the one you picked while it's still on this page, else the first.
+  const current = paged.rows.find((i) => i.id === picked) ?? paged.rows[0] ?? null
+  const changed = useCallback((m?: string) => { setFlash(m ?? null); void load() }, [load])
+
+  // Keys for the list beside the draft (not while typing in a box).
+  useEffect(() => {
+    if (!split || !current) return
+    const rows = paged.rows
+    const onKey = async (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || typingIn(e.target)) return
+      const i = rows.findIndex((r) => r.id === current.id)
+      const key = e.key.toLowerCase()
+      if (key === 'arrowdown' || key === 'j' || key === 'arrowup' || key === 'k') {
+        e.preventDefault()
+        const next = rows[Math.max(0, Math.min(rows.length - 1, i + (key === 'arrowdown' || key === 'j' ? 1 : -1)))]
+        if (next) setPicked(next.id)
+      } else if ((key === 'a' && current.status === 'draft') || (key === 's' && UNSENT.includes(current.status))) {
+        e.preventDefault()
+        const after = rows[i + 1] ?? rows[i - 1]
+        try {
+          await post(`/outbox/${current.id}/${key === 'a' ? 'approve' : 'skip'}`)
+          setPicked(after?.id ?? null)
+          changed(`${current.name}: ${key === 'a' ? 'approved' : 'skipped'}.`)
+        } catch (err) {
+          setFlash(err instanceof ApiError ? err.message : 'Something went wrong')
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [split, current, paged.rows, changed])
 
   return (
-    <main className="page">
+    <main className={split ? 'page wide' : 'page'}>
       <div className="page-head">
         <h1>Drafts</h1>
         <div className="actions">
@@ -107,10 +149,35 @@ export default function Drafts() {
         </p>
       )}
       <Pager paged={paged} noun="drafts" />
-      <div className="stack">
-        {paged.rows.map((item) => <DraftCard key={`${item.id}-${item.status}-${item.body}`} item={item}
-          onChanged={(m) => { setFlash(m ?? null); void load() }} />)}
-      </div>
+      {split && current ? (
+        <div className="draft-split">
+          <ul className="draft-list" aria-label={`${tab.label}: pick one`}>
+            {paged.rows.map((item) => (
+              <li key={item.id}>
+                <button className={`draft-row${item.id === current.id ? ' on' : ''}`} aria-current={item.id === current.id}
+                  onClick={() => setPicked(item.id)}>
+                  <Avatar id={item.contact_id} name={item.name} photoId={photoIds.get(item.contact_id)} kind={item.kind} size={34} />
+                  <span className="draft-row-text">
+                    <span className="draft-row-top"><strong>{item.name}</strong>
+                      <span className="muted small">{friendlyDay(item.send_on)}</span></span>
+                    <span className="muted small block">{item.label ?? 'occasion removed'}</span>
+                    <span className="small draft-row-body">{item.body.trim() || '(just the attachment)'}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="stack">
+            <DraftCard key={`${current.id}-${current.status}-${current.body}`} item={current} onChanged={changed} />
+            <p className="muted small">↑↓ or J K to move · A to approve · S to skip</p>
+          </div>
+        </div>
+      ) : (
+        <div className="stack">
+          {paged.rows.map((item) => <DraftCard key={`${item.id}-${item.status}-${item.body}`} item={item}
+            onChanged={changed} />)}
+        </div>
+      )}
       <Pager paged={paged} noun="drafts" />
     </main>
   )

@@ -657,7 +657,7 @@ def build_parser() -> argparse.ArgumentParser:
     tl = top("timeline", "someone's story: everything about them by date, newest first",
              "Messages Carmen sent or skipped, your notes, logged catch-ups, calls from this Mac, "
              "texting per month (counts only), gifts given, reminders done, dated milestones and "
-             "when they were added or archived. The Timeline tab on their page shows the same.",
+             "when they were added or archived. Their page's Overview shows the same, under Timeline.",
              ["crm timeline 4", "crm timeline 4 --only note --only call", "crm timeline 4 --limit 0"])
     tl.add_argument("id", type=int, help="contact id (from crm contact list)")
     tl.add_argument("--only", action="append", choices=timeline.TYPES, metavar="TYPE",

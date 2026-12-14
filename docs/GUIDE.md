@@ -171,18 +171,28 @@ in for 30 days, through restarts. So far it has:
   Dry run / Sending paused pill at the bottom. **Find someone** (or ⌘K, Ctrl K elsewhere)
   jumps to anyone, a group chat or a page as you type. On a phone the menu is a bar along
   the bottom: Today, Drafts, People, Calendar and **More** for the rest.
+- **Today:** four counts at the top (drafts to review, reminders due, people to reach
+  out to, dates this week; each opens its page), then **Needs you**: the next three drafts
+  to approve, edit or skip right there, and reminders due. Beside it: what's on today,
+  the coming week, and who it's been longest since.
 - **Drafts:** tabs for To review, Approved, Needs attention (failed / unknown), Sent and
   Skipped. Each draft can be approved, edited, redrafted, rerolled (pool), switched to
   another tag's message, skipped or unskipped; an unknown send can be marked sent or not.
-  Approved messages due today have **Send now**.
+  Approved messages due today have **Send now**. On a wide window the list is on the
+  left and the one you pick opens beside it: ↑↓ (or J K) to move, **A** to approve, **S**
+  to skip.
 - **Bulk approve / skip** by holiday, tag and source, always with a preview first.
 - **Check for new drafts** (the same as `crm plan`).
 - **Contacts:** search, filter by tag, sort by last in touch or most in touch over the last
   7 or 30 days or 3, 6 or 12 months, add a contact. Adding a
   group chat lists your Messages group chats (searchable by name, member or number);
   pick one and its id and name are filled in.
-- **A contact's page:** edit their details and tags, add, edit and remove occasions, see
-  what's waiting to send and their history, and **Write a message**: save it as a draft,
+- **A contact's page:** who they are stays down the left (photo, about, tags, **Message /
+  Note / Remind**, their rhythm, details, keep in touch, Edit, Merge, Archive), beside four
+  tabs: **Overview** (waiting to send, write a message, notes, reminders and the timeline),
+  **Activity**, **Messages & dates** (occasions and their messages) and **People & gifts**
+  (family, gift ideas, connections). Edit their details and tags, add, edit and remove
+  occasions, see what's waiting to send and their history, and **Write a message**: save it as a draft,
   approve it for a later date, or send it now. Every send shows the exact text and asks
   first, and the menu says when sending is paused or in dry run.
   Their personal holiday messages are listed and written there too.
@@ -290,7 +300,7 @@ the middle. Add to it from anyone's page (**Connections** tab) or **Add a connec
 - **Links**: two people who know each other: **family**, **friends**, **close friends**,
   **work together**, **acquaintances** or **other**, with a note. One of them can be
   **you**: pick **You** under Who ("You and Sam: close friends"). Someone can have both: you met Sam through Jo, *and* you and Sam are friends.
-  Partners, parents and children linked under Family & gifts (yours too) show as family on
+  Partners, parents and children linked under People & gifts → Family (yours too) show as family on
   their own.
 
 People are picked from a dropdown: click it for everyone, or type to narrow it.

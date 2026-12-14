@@ -83,9 +83,15 @@ export default function Help() {
           The numbers by Drafts and Reach out are what's waiting on you. <strong>Find someone</strong> (⌘K, or
           Ctrl K) opens anyone, a group chat or a page as you type.</p>
         <dl className="defs">
+          <dt><Link to="/today">Today</Link></dt>
+          <dd>Four counts (drafts, reminders, people to reach out to, dates this week), then what needs you: the next
+            drafts to approve right there and reminders due; beside it, what's on today, the week ahead and who it's
+            been longest since.</dd>
           <dt><Link to="/drafts">Drafts</Link></dt>
           <dd>Everything waiting, by tab: To review, Approved, Needs attention (failed or unknown sends),
-            Sent, Skipped. Approve, edit, redraft, reroll, skip; approve or skip many at once with Bulk approve / skip.</dd>
+            Sent, Skipped. Approve, edit, redraft, reroll, skip; approve or skip many at once with Bulk approve / skip.
+            On a wide window the list is on the left and the one you pick opens beside it: ↑↓ or J K to move, A to approve,
+            S to skip.</dd>
           <dt><Link to="/reach-out">Reach out</Link></dt>
           <dd>Who's due a message (past their tag's or their own interval, or well past their usual
             rhythm), and your follow-up reminders. Mark that you called or saw someone, or snooze them for a week.
@@ -109,9 +115,12 @@ export default function Help() {
             on someone’s page (or drop a picture on the top of it) to add or change it, choosing which part shows;
             photos also show on drafts and Today; <Link to="/contacts/import">Import</Link> → Photos from the
             Contacts app brings in the pictures you have there (never over one you chose). Photos are kept small
-            and encrypted, and never leave this Mac. A contact's page has tabs: Overview
-            (details, keep-in-touch, write a message), Notes, Activity (chart and conversation patterns),
-            Occasions, Family &amp; gifts, Connections, Timeline (everything about them by date: messages, notes, catch-ups, events, calls, texting per month, gifts, milestones; filter by type and search). <strong>Family &amp; gifts:</strong> link a partner, children,
+            and encrypted, and never leave this Mac. A contact's page has who they are down the left (photo, about,
+            tags, Message / Note / Remind, their rhythm, details, keep in touch, Edit and the rest), and four tabs:
+            Overview (waiting to send, write a message, notes, reminders, and the Timeline: everything about them by
+            date: messages, notes, catch-ups, events, calls, texting per month, gifts, milestones; filter by type and
+            search), Activity (chart and conversation patterns), Messages &amp; dates (occasions and their messages),
+            and People &amp; gifts (family, gift ideas, connections). <strong>Family:</strong> link a partner, children,
             parents or anyone else (another contact, or just a name and birthday for a child without a phone);
             partners can share an anniversary so both get a message; gift ideas show in the digest before their
             birthday, and stay once given so you don’t repeat one. <Link to="/contacts/import">Import</Link> straight from the Contacts app
@@ -122,9 +131,9 @@ export default function Help() {
             person’s page does it by hand.</dd>
           <dt><Link to="/connections">Connections</Link></dt>
           <dd>Who you met through whom, and who knows whom, as a graph with you in the middle. On someone’s
-            page (Connections tab) say who introduced you, how you know them (pick <strong>You</strong>), and link
+            page (People &amp; gifts) say who introduced you, how you know them (pick <strong>You</strong>), and link
             people as family, friends, close friends, work together, acquaintances or other; partners and family
-            from Family &amp; gifts show too. People are ovals, group chats (#) squares and events (◆) diamonds. Click a person for their links and events, a
+            from their family show too. People are ovals, group chats (#) squares and events (◆) diamonds. Click a person for their links and events, a
             circle (everyone introduced by one person, a group chat or an event) to light it up; drag to
             arrange; scroll, pinch, double-click or + / − to zoom; arrow keys move; 0 fits it all. Suggestions come from people in the same group chat (its members, never its messages), at
             the same small event, or with the same tag (“Coworkers” suggests work): <strong>Link them</strong> or <strong>Not related</strong>. Never in texts,
