@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError, get, post } from '../api.ts'
 import { enc } from '../format.ts'
-import ContactPicker from '../components/ContactPicker.tsx'
+import PeopleChooser from '../components/PeopleChooser.tsx'
 import type { Contact, Tag } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
@@ -71,11 +71,12 @@ function NewTag() {
         <label htmlFor="nt-name">Name</label>
         <input id="nt-name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="family" />
       </div>
-      <ContactPicker contacts={contacts} picked={picked} onChange={setPicked}
-        label="Members (a tag needs at least one)" />
+      <PeopleChooser contacts={contacts.filter((c) => !c.is_me)} picked={picked} onChange={setPicked} listKey="tag-new"
+        caption="Members (a tag needs at least one)" />
       {error && <p className="error">{error}</p>}
       <div className="actions">
-        <button className="primary" disabled={busy || !name.trim() || picked.length === 0}>Create</button>
+        <button className="primary" disabled={busy || !name.trim() || picked.length === 0}>
+          {picked.length ? `Create with ${picked.length} ${picked.length === 1 ? 'person' : 'people'}` : 'Create'}</button>
       </div>
     </form>
   )

@@ -65,6 +65,20 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 - **Old skipped messages are erased:** the daily run deletes skipped messages 30 days
   after their day (Settings → Tidy-up: never, 1 week, 30 days, 90 days, 1 year). Skipped
   messages still to come are always kept, so they aren't drafted again.
+- **Adding people to a tag from a list:** like importing contacts, with a search bar,
+  filters (in touch lately, people or group chats, no tags yet, has a birthday), select
+  all and nobody ticked to start (you aren't listed). Also for a new tag; tick members
+  to remove several.
+- **Contacts: show people, group chats, or everyone but you.**
+- **About:** a contact's notes are now their About line ("college roommate, met through
+  Jo"), shown under the name and in the Contacts list.
+- **The contact that's you:** found from your own number (`CRM_MY_HANDLE`), or **This is
+  me** on a contact's page (`crm contact me 4`). You get a "you" badge and come first; no
+  drafts (your birthday shows as yours, with nothing to send), reach-out reminders,
+  tidy-up or duplicate suggestions, and you aren't in the Report. You can still write to
+  yourself. Schema v31.
+- **A couple's anniversary shows once** on the calendar and Today: "Sam and Ana's
+  anniversary" (or "Your anniversary with Sam"). Each still gets their own message.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

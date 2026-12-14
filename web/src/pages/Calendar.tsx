@@ -1,3 +1,4 @@
+import DatePhrase from '../components/DatePhrase.tsx'
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, get } from '../api.ts'
@@ -76,8 +77,13 @@ function daysBetween(start: string, end: string): string[] {
 
 function chipText(e: CalendarEvent): string {
   switch (e.kind) {
-    case 'birthday': return `${e.name}’s birthday`
-    case 'anniversary': return `${e.name}’s anniversary`
+    case 'birthday':
+    case 'anniversary': {
+      if (e.relation_id) return `${e.name}’s birthday`
+      const other = e.with ? e.with.name : null
+      if (e.me) return other ? `Your ${e.kind} with ${other}` : `Your ${e.kind}`
+      return other ? `${e.name} and ${other}’s ${e.kind}` : `${e.name}’s ${e.kind}`
+    }
     case 'occasion': return `${e.name}: ${e.title}`
     case 'holiday': return e.title
     case 'message': return `To ${e.name}`
@@ -106,7 +112,7 @@ function Item({ e, today }: { e: CalendarEvent; today: string }) {
       body = e.relation_id
         ? <><Link to={`/contacts/${e.contact_id}?tab=family`}>{e.name}</Link>’s birthday
           {e.detail && <span className="muted"> ({e.detail})</span>}</>
-        : <>{person}’s {e.kind}{e.detail && <span className="muted"> ({e.detail})</span>}{draftOn}
+        : <><DatePhrase e={e} what={e.kind} />{e.detail && <span className="muted"> ({e.detail})</span>}{draftOn}
           {e.gift_ideas ? <> · <Link to={`/contacts/${e.contact_id}?tab=family`}>{e.gift_ideas} gift
             idea{e.gift_ideas > 1 ? 's' : ''}</Link></> : null}</>
       break

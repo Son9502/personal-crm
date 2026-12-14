@@ -99,7 +99,8 @@ def plan_drafts(conn, settings: Settings, today: date, rng=random) -> list[int]:
     family.sync(conn)  # partners' shared anniversaries follow any change
     created: list[int] = []
     by_id = {h.id: h for h in holidays.load(conn)}
-    rows = conn.execute(messages.OCCASION_SQL + " WHERE c.archived_at IS NULL").fetchall()   # not archived
+    # not archived, and not you (your birthday is on Today, with nothing to send)
+    rows = conn.execute(messages.OCCASION_SQL + " WHERE c.archived_at IS NULL AND c.is_me IS NOT 1").fetchall()
     for row in rows:
         if row["holiday_id"] is not None:
             when = by_id[row["holiday_id"]].next_on(today)  # None: no date listed (warned)
@@ -357,7 +358,7 @@ def stale_contacts(conn, days: int):
         """SELECT c.id, c.name, s.last_sent_at, s.last_received_at, k.last_call_at
            FROM contacts c LEFT JOIN all_stats s ON s.contact_id = c.id
            LEFT JOIN call_stats k ON k.contact_id = c.id
-           WHERE c.kind = 'person' AND c.archived_at IS NULL
+           WHERE c.kind = 'person' AND c.archived_at IS NULL AND c.is_me IS NOT 1
              AND MAX(COALESCE(s.last_sent_at, ''), COALESCE(s.last_received_at, ''),
                      COALESCE(k.last_call_at, '')) < datetime('now', ?)
            ORDER BY c.name""",

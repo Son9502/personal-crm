@@ -169,6 +169,10 @@ export interface Contact {
   last_name: string | null
   first: string | null
   last: string | null
+  /** This contact is you (CRM_MY_HANDLE, or marked): no drafts, reminders or report. */
+  is_me: boolean
+  /** They have a birthday on file. */
+  has_birthday?: boolean
 }
 
 export type OccasionKind = 'birthday' | 'anniversary' | 'holiday' | 'custom'
@@ -404,6 +408,10 @@ export interface CalendarEvent {
   title: string
   contact_id?: number
   name?: string
+  /** Your own date ("You"): nothing is drafted for it. */
+  me?: boolean
+  /** A couple's shared anniversary, shown once: the other partner. */
+  with?: { contact_id: number; name: string }
   detail?: string | null
   draft_on?: string          // birthday, anniversary, occasion, holiday: when the draft is made
   occasion_id?: number

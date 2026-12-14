@@ -154,7 +154,7 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
     only = {r["id"] for r in tags.members(conn, tag)} if tag else None
     rows = []
     for c in manage.list_contacts(conn):
-        if only is not None and c["id"] not in only:
+        if (only is not None and c["id"] not in only) or c["is_me"]:     # you aren't in your own report
             continue
         mine = counts.get(c["id"], {})
         sent = sum(s for s, _ in mine.values())

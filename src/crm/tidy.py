@@ -91,7 +91,7 @@ def archive_candidates(conn, today: date) -> list[dict]:
     added = {r[0]: r[1][:10] for r in conn.execute("SELECT id, created_at FROM contacts")}
     out = []
     for c in manage.list_contacts(conn):
-        if c["kind"] != "person" or c["id"] in busy:
+        if c["kind"] != "person" or c["id"] in busy or c["is_me"]:
             continue
         is_protected = c["id"] in protected
         # protected people never wait less than everyone else (a shorter "longer" cutoff is raised)

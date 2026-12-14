@@ -24,6 +24,7 @@ _PLAN = {
     "skipped": ("skipped", "you skipped the text", True),
 }
 _NONE = ("none", "nothing planned", True)
+_YOURS = ("you", "your day: nothing to send", False)
 
 
 def _message_for(conn, occasion_id: int, day: date):
@@ -64,7 +65,7 @@ def occasions(conn, day: date) -> list[dict]:
     for e in agenda.events(conn, day, day, day):
         if e["kind"] in ("birthday", "anniversary", "occasion"):
             msg = _message_for(conn, e["occasion_id"], day) if "occasion_id" in e else None
-            plan, text, act = _PLAN.get(msg["status"], _NONE) if msg else _NONE
+            plan, text, act = _PLAN.get(msg["status"], _NONE) if msg else (_YOURS if e.get("me") else _NONE)
             if plan == "sending" and msg["timed_at"] and msg["status"] == "approved":
                 text = f"text sends at {prefs.clock(conn, msg['timed_at'])}"
             if plan == "waiting":
@@ -72,7 +73,8 @@ def occasions(conn, day: date) -> list[dict]:
             people.append({"kind": e["kind"], "title": e["title"], "name": e["name"],
                            "contact_id": e["contact_id"], "detail": e.get("detail"),
                            "relative": "relation_id" in e, "plan": plan, "plan_text": text,
-                           "act": act, "outbox_id": msg["id"] if msg else None})
+                           "act": act, "outbox_id": msg["id"] if msg else None,
+                           **({"me": True} if e.get("me") else {})})
         elif e["kind"] == "holiday":
             counts = _holiday_counts(conn, e["holiday_id"], day)
             if not e["people"] and not counts:      # nobody gets it: not worth a line
@@ -92,7 +94,8 @@ def overview(conn, day: date) -> dict:
     WhatsApp messages to send, reminders due, the most overdue people to reach out to, and
     the dates of the coming week."""
     due = reminders.due(conn, day)
-    coming = [e for e in agenda.events(conn, day + timedelta(days=1), day + timedelta(days=COMING_UP_DAYS), day)
+    upcoming = agenda.events(conn, day + timedelta(days=1), day + timedelta(days=COMING_UP_DAYS), day)
+    coming = [e for e in agenda.combine_shared(conn, upcoming)
               if e["kind"] in ("birthday", "anniversary", "occasion")
               or (e["kind"] == "holiday" and e["people"])]
     return {

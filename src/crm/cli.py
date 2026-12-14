@@ -346,6 +346,14 @@ def build_parser() -> argparse.ArgumentParser:
     cr.add_argument("id", type=int, help="contact id (from crm contact list)")
     cr.add_argument("--yes", action="store_true", help="don't ask for confirmation")
 
+    cme = _command(csub, "me", "mark which contact is you",
+                   "Normally the contact with your own number (CRM_MY_HANDLE) is you. You get no "
+                   "drafts, reach-out reminders, tidy-up or merge suggestions, and aren't in the "
+                   "Report; you can still write to yourself. Without an id, says who's you.",
+                   ["crm contact me", "crm contact me 4", "crm contact me 4 --not"])
+    cme.add_argument("id", type=int, nargs="?", help="contact id (from crm contact list)")
+    cme.add_argument("--not", dest="is_not", action="store_true", help="this contact isn't you")
+
     _command(csub, "duplicates", "people who look like the same person, likeliest first",
                    "Compares names (same name, words in another order, a typo, a nickname, an "
                    "initial) and birthdays. Merge a pair with crm contact merge, or stop seeing "
@@ -1357,6 +1365,7 @@ def _contact(args, conn, settings, today) -> int:
             elif args.sort == "frequent":
                 tz += f"  {counts.get(r['id'], 0)} message(s) in {span}"
             shown = f"{r['name']} ({r['nickname']})" if r["nickname"] else r["name"]
+            shown += " (you)" if r["is_me"] else ""
             more = len(extras.get(r["id"], [])) - 1
             handle = r["handle"] + (f" +{more}" if more > 0 else "")
             print(f"#{r['id']:<4} {shown:<24} {r['kind']:<6} {handle:<28} {via:<14} "
@@ -1425,6 +1434,15 @@ def _contact(args, conn, settings, today) -> int:
         counts = manage.remove_contact(conn, args.id)
         print(f"Removed {counts['name']}: {counts['occasions']} occasion(s), "
               f"{counts['messages']} message(s)")
+    elif args.action == "me":
+        if args.id is None:
+            mine = manage.me_id(conn)
+            print(f"You are #{mine} {manage.get_contact(conn, mine)['name']}" if mine
+                  else "No contact is you yet: crm contact me <id>")
+            return 0
+        manage.set_me(conn, args.id, not args.is_not)
+        name = manage.get_contact(conn, args.id)["name"]
+        print(f"#{args.id} {name} isn't you" if args.is_not else f"#{args.id} {name} is you")
     elif args.action == "duplicates":
         found = merge.suggest(conn)
         if not found:
@@ -2263,7 +2281,7 @@ def _calendar(args, conn, today) -> int:
     start = args.start or today
     if args.days < 1:
         raise manage.UserError("--days must be at least 1")
-    found = agenda.events(conn, start, start + timedelta(days=args.days - 1), today)
+    found = agenda.combine_shared(conn, agenda.events(conn, start, start + timedelta(days=args.days - 1), today))
     if args.only:
         found = [e for e in found if e["kind"] in args.only]
     if not found:

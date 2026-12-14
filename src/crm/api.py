@@ -173,6 +173,10 @@ class PlanIn(BaseModel):
     today: date | None = None
 
 
+class MeIn(BaseModel):
+    me: bool = True
+
+
 class BodyEdit(BaseModel):
     body: str
 
@@ -420,7 +424,7 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
                         (contact_id,)).fetchone()
     every = reminders.intervals(conn).get(contact_id)
     due_row = next((r for r in reminders.due(conn, today, everyone=True) if r["id"] == contact_id), None)
-    return {**dict(row), "tags": tags.tags_by_contact(conn).get(contact_id, []),
+    return {**dict(row), "is_me": bool(row["is_me"]), "tags": tags.tags_by_contact(conn).get(contact_id, []),
             "whatsapp_ok": row["kind"] == "person" and onetap.number(row["handle"]) is not None,
             "first": names.first(row), "last": names.last(row),
             "keep_in_touch": {
@@ -710,6 +714,12 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         manage.set_send_to(conn, contact_id, payload.handle)
         return _contact_detail(conn, contact_id, date.today())
 
+    @app.post("/contacts/{contact_id}/me", dependencies=guarded)
+    def contact_me(contact_id: int, payload: MeIn, conn=Depends(get_conn)):
+        """This contact is you (whoever was isn't any more), or isn't."""
+        manage.set_me(conn, contact_id, payload.me)
+        return _contact_detail(conn, contact_id, date.today())
+
     @app.post("/contacts/{contact_id}/archive", dependencies=guarded)
     def contact_archive(contact_id: int, conn=Depends(get_conn)):
         return {"skipped": tidy.archive(conn, contact_id)}
@@ -890,7 +900,9 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         by_contact = tags.tags_by_contact(conn)
         recent = activity.window_totals(conn, today or date.today(), days=days, months=months)
         handles = manage.all_handles(conn)
-        return [{**dict(r), "tags": by_contact.get(r["id"], []),
+        born = {r[0] for r in conn.execute("SELECT contact_id FROM occasions WHERE kind = 'birthday'")}
+        return [{**dict(r), "is_me": bool(r["is_me"]), "has_birthday": r["id"] in born,
+                 "tags": by_contact.get(r["id"], []),
                  "first": names.first(r), "last": names.last(r),
                  "other_handles": handles.get(r["id"], [r["handle"]])[1:],
                  "recent_messages": recent.get(r["id"], 0)}
@@ -1110,7 +1122,7 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         and who's due a message (from today on). Soonest first."""
         today = today or date.today()
         return {"start": start.isoformat(), "end": end.isoformat(), "today": today.isoformat(),
-                "events": agenda.events(conn, start, end, today)}
+                "events": agenda.combine_shared(conn, agenda.events(conn, start, end, today))}
 
     # ----- family and gift ideas -----
 
@@ -1405,6 +1417,11 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     @app.post("/tags/{tag}/contacts", dependencies=guarded)
     def tag_add(tag: str, payload: ContactIds, conn=Depends(get_conn)):
         return tags.tag_contacts(conn, tag, payload.contact_ids)
+
+    @app.post("/tags/{tag}/contacts/remove", dependencies=guarded)
+    def tag_remove_many(tag: str, payload: ContactIds, conn=Depends(get_conn)):
+        """Take the tag off several people at once."""
+        return tags.untag_contacts(conn, tag, payload.contact_ids)
 
     @app.delete("/tags/{tag}/contacts/{contact_id}", dependencies=guarded)
     def tag_remove(tag: str, contact_id: int, conn=Depends(get_conn)):

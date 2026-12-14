@@ -30,6 +30,7 @@ export default function Contacts() {
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState('')
+  const [show, setShow] = useState<'everyone' | 'person' | 'group' | 'others'>('everyone')
   const [sort, setSort] = useState<Sort>('name')
   const [windowKey, setWindowKey] = useState('m3')
   const [adding, setAdding] = useState(false)
@@ -49,16 +50,18 @@ export default function Contacts() {
     const q = query.trim().toLowerCase()
     const rows = (contacts ?? []).filter((c) =>
       (!tag || c.tags.includes(tag)) &&
+      (show === 'everyone' || (show === 'others' ? !c.is_me : c.kind === show)) &&
       (!q || [c.name, c.nickname, c.handle, c.notes, ...c.other_handles].some((v) => v?.toLowerCase().includes(q))))
     if (sort === 'recent') {
       rows.sort((a, b) => (b.last_contact ?? '').localeCompare(a.last_contact ?? ''))
     } else if (sort === 'frequent') {  // stable: ties stay alphabetical
       rows.sort((a, b) => b.recent_messages - a.recent_messages)
     }
+    rows.sort((a, b) => Number(b.is_me) - Number(a.is_me))   // you first (stable: the rest keep their order)
     return rows
-  }, [contacts, query, tag, sort])
+  }, [contacts, query, tag, show, sort])
 
-  const paged = usePaged(shown, 'contacts', `${query}|${tag}|${sort}|${windowKey}`)
+  const paged = usePaged(shown, 'contacts', `${query}|${tag}|${show}|${sort}|${windowKey}`)
 
   return (
     <main className="page">
@@ -88,6 +91,15 @@ export default function Contacts() {
           <select id="contact-tag" value={tag} onChange={(e) => setTag(e.target.value)}>
             <option value="">All</option>
             {allTags.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="contact-show">Show</label>
+          <select id="contact-show" value={show} onChange={(e) => setShow(e.target.value as typeof show)}>
+            <option value="everyone">Everyone</option>
+            <option value="person">People</option>
+            <option value="group">Group chats</option>
+            <option value="others">Everyone but you</option>
           </select>
         </div>
         <div className="field">
@@ -123,8 +135,10 @@ export default function Contacts() {
               <div>
                 <strong>{c.name}</strong> <span className="id-chip" title="Its id, for crm commands">#{c.id}</span>
                 {c.nickname && <span className="muted"> ({c.nickname})</span>}
+                {c.is_me && <span className="badge you">you</span>}
                 {c.kind === 'group' && <span className="badge">group</span>}
                 <div className="muted small">{c.kind === 'group' ? 'Group chat' : c.handle}</div>
+                {c.notes && <div className="muted small about-line">{c.notes}</div>}
               </div>
               <div className="row-meta small">
                 {c.tags.map((t) => <span key={t} className="badge">{t}</span>)}

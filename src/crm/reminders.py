@@ -139,7 +139,7 @@ def due(conn, today: date, *, everyone: bool = False, tag: str | None = None) ->
     rows = []
     for c in manage.list_contacts(conn):
         cid = c["id"]
-        if only is not None and cid not in only:
+        if (only is not None and cid not in only) or c["is_me"]:   # never "reach out" to yourself
             continue
         days, source = every.get(cid, (None, None))
         if days == 0:                                    # never remind me about them

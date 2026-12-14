@@ -1,3 +1,4 @@
+import DatePhrase from '../components/DatePhrase.tsx'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, get, patch, post } from '../api.ts'
@@ -131,7 +132,9 @@ export default function Today() {
                   {e.kind === 'holiday'
                     ? <><Link to={`/holidays/${e.holiday_id}`}>{e.title}</Link>
                       <span className="muted small"> · {e.people} {e.people === 1 ? 'person' : 'people'}</span></>
-                    : <>{e.contact_id ? <Link to={`/contacts/${e.contact_id}`}>{e.name}</Link> : e.name} · {e.title}</>}
+                    : (e.kind === 'birthday' || e.kind === 'anniversary') && !e.relation_id
+                      ? <DatePhrase e={e} what={e.kind} />
+                      : <>{e.contact_id ? <Link to={`/contacts/${e.contact_id}`}>{e.name}</Link> : e.name} · {e.title}</>}
                   {e.detail && <span className="muted small"> ({e.detail})</span>}
                 </span>
               </li>

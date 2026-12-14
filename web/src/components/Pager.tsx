@@ -11,10 +11,10 @@ export default function Pager<T>({ paged, noun = 'results' }: { paged: Paged<T>;
       <span className="muted">{paged.first}–{paged.last} of {paged.total} {noun}</span>
       {paged.pages > 1 && (
         <span className="actions">
-          <button disabled={paged.page <= 1} onClick={() => paged.setPage(paged.page - 1)}
+          <button type="button" disabled={paged.page <= 1} onClick={() => paged.setPage(paged.page - 1)}
             aria-label="Previous page">‹ Prev</button>
           <span className="muted">Page {paged.page} of {paged.pages}</span>
-          <button disabled={paged.page >= paged.pages} onClick={() => paged.setPage(paged.page + 1)}
+          <button type="button" disabled={paged.page >= paged.pages} onClick={() => paged.setPage(paged.page + 1)}
             aria-label="Next page">Next ›</button>
         </span>
       )}

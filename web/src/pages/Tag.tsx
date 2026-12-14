@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, del, get, patch, post } from '../api.ts'
-import ContactPicker from '../components/ContactPicker.tsx'
+import PeopleChooser from '../components/PeopleChooser.tsx'
 import MessagesSection from '../components/MessagesSection.tsx'
 import { describeChanges, enc, INTERVALS } from '../format.ts'
 import type { Contact, Holiday, Tag as TagRow } from '../types.ts'
@@ -20,6 +20,7 @@ export default function Tag() {
   const [flash, setFlash] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [picked, setPicked] = useState<number[]>([])
+  const [dropping, setDropping] = useState<number[]>([])   // members ticked to remove
   const [renaming, setRenaming] = useState(false)
   const [newName, setNewName] = useState(name)
   const act = useAction()
@@ -52,6 +53,14 @@ export default function Tag() {
     const r = await act.run(() => del<{ added: number; removed: number; retired: number }>(
       `/tags/${enc(name)}/contacts/${c.id}`))
     if (r) changed(`Removed ${c.name}. ${describeChanges(r)}`)
+  }
+
+  async function removeTicked() {
+    const n = dropping.length
+    if (!window.confirm(`Take ${name} off ${n} ${n === 1 ? 'person' : 'people'}?`)) return
+    const r = await act.run(() => post<{ untagged: number; added: number; removed: number; retired: number }>(
+      `/tags/${enc(name)}/contacts/remove`, { contact_ids: dropping }))
+    if (r) { setDropping([]); changed(`Removed ${r.untagged}. ${describeChanges(r)}`) }
   }
 
   async function rename(e: FormEvent) {
@@ -108,16 +117,29 @@ export default function Tag() {
           </div>
           {adding && (
             <form className="stack edit-box" onSubmit={addMembers}>
-              <ContactPicker contacts={contacts.filter((c) => !memberIds.has(c.id))} picked={picked}
-                onChange={setPicked} label="Add to this tag" />
+              <PeopleChooser contacts={contacts.filter((c) => !memberIds.has(c.id) && !c.is_me)} picked={picked}
+                onChange={setPicked} listKey="tag-add" caption={`Everyone not in ${tag.name} yet`} />
               <div className="actions"><button className="primary" disabled={act.busy || picked.length === 0}>
-                Add {picked.length || ''}</button></div>
+                {picked.length ? `Add ${picked.length} to ${tag.name}` : 'Tick the people to add'}</button></div>
             </form>
           )}
           {members.length === 0 && <p className="muted">Nobody.</p>}
+          {members.length > 0 && (
+            <div className="actions small">
+              <button className="link" disabled={dropping.length === members.length}
+                onClick={() => setDropping(members.map((m) => m.id))}>Tick everyone</button>
+              <button className="link" disabled={dropping.length === 0} onClick={() => setDropping([])}>Tick no one</button>
+              {dropping.length > 0 && (
+                <button className="danger-quiet" disabled={act.busy} onClick={removeTicked}>
+                  Remove {dropping.length} from {tag.name}</button>
+              )}
+            </div>
+          )}
           <ul className="plain chips">
             {pagedMembers.rows.map((c) => (
               <li key={c.id} className="chip">
+                <input type="checkbox" aria-label={`Tick ${c.name} to remove`} checked={dropping.includes(c.id)}
+                  onChange={(e) => setDropping(e.target.checked ? [...dropping, c.id] : dropping.filter((i) => i !== c.id))} />
                 <Link to={`/contacts/${c.id}`}>{c.name}</Link>
                 <button className="link" disabled={act.busy} aria-label={`Remove ${c.name}`}
                   onClick={() => removeMember(c)}>×</button>
