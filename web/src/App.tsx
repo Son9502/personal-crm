@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Navigate, NavLink, Route, Routes } from 'react-router'
+import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { del, get, patch, post, setUnauthorizedHandler } from './api.ts'
+import FindPerson from './components/FindPerson.tsx'
+import Sidebar from './components/Sidebar.tsx'
+import StatusPills from './components/StatusPills.tsx'
+import TabBar from './components/TabBar.tsx'
+import type { Counts } from './nav.ts'
 import Calendar from './pages/Calendar.tsx'
 import EventPage from './pages/Event.tsx'
 import Events from './pages/Events.tsx'
@@ -16,6 +21,7 @@ import Holiday from './pages/Holiday.tsx'
 import Holidays from './pages/Holidays.tsx'
 import ImportContacts from './pages/ImportContacts.tsx'
 import Login from './pages/Login.tsx'
+import More from './pages/More.tsx'
 import ReachOut from './pages/ReachOut.tsx'
 import Suggestions from './pages/Suggestions.tsx'
 import Report from './pages/Report.tsx'
@@ -33,6 +39,9 @@ export default function App() {
   const [auth, setAuth] = useState<Auth>('checking')
   const [status, setStatus] = useState<SendStatus>({ paused: false, dry_run: false })
   const [prefsInfo, setPrefsInfo] = useState<PrefsInfo | null>(null)
+  const [counts, setCounts] = useState<Counts>({})
+  const [finding, setFinding] = useState(false)
+  const { pathname } = useLocation()
 
   const applyInfo = useCallback((info: PrefsInfo) => {
     applyPrefs(info.values)
@@ -58,6 +67,28 @@ export default function App() {
     get<PrefsInfo>('/preferences').then(applyInfo).catch(() => {})
   }, [auth, applyInfo])
 
+  // The menu's numbers: fresh on every page change, and every minute while open.
+  useEffect(() => {
+    if (auth !== 'in') return
+    const load = () => { get<Counts>('/counts').then(setCounts).catch(() => {}) }
+    load()
+    const timer = window.setInterval(load, 60_000)
+    return () => window.clearInterval(timer)
+  }, [auth, pathname])
+
+  // ⌘K / Ctrl K opens Find someone from anywhere.
+  useEffect(() => {
+    if (auth !== 'in') return
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setFinding(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [auth])
+
   if (auth === 'checking') return <main className="page"><p className="muted">Loading…</p></main>
   if (auth === 'out') return <Login onLogin={() => setAuth('in')} />
 
@@ -69,30 +100,18 @@ export default function App() {
   return (
     <PrefsContext.Provider value={{ info: prefsInfo, save: savePrefs, reset: resetPrefs }}>
     <StatusContext.Provider value={status}>
-      <header className="topbar">
+      <div className="shell">
+      <Sidebar counts={counts} status={status} onFind={() => setFinding(true)} onLogout={logout} />
+      <div className="shell-main">
+      <header className="mobile-top">
+        <span className="brand-mark" aria-hidden="true">C</span>
         <span className="brand">Carmen</span>
-        <nav>
-          <NavLink to="/today">Today</NavLink>
-          <NavLink to="/drafts">Drafts</NavLink>
-          <NavLink to="/reach-out">Reach out</NavLink>
-          <NavLink to="/calendar">Calendar</NavLink>
-          <NavLink to="/events">Events</NavLink>
-          <NavLink to="/contacts">Contacts</NavLink>
-          <NavLink to="/connections">Connections</NavLink>
-          <NavLink to="/holidays">Holidays</NavLink>
-          <NavLink to="/tags">Tags</NavLink>
-          <NavLink to="/report">Report</NavLink>
-        </nav>
-        {status.paused && <span className="pill warn" title="CRM_PAUSE=1 in .env">Sending paused</span>}
-        {status.demo && (
-          <span className="pill" title="crm demo: made-up people; nothing is sent, nothing of yours is read">Demo</span>
-        )}
-        {status.dry_run && !status.paused && !status.demo && (
-          <span className="pill" title="CRM_DRY_RUN=1: messages are only printed">Dry run</span>
-        )}
-        <NavLink to="/settings" className="help-link">Settings</NavLink>
-        <NavLink to="/help" className="help-link">Help</NavLink>
-        <button className="link" onClick={logout}>Log out</button>
+        <StatusPills status={status} />
+        <button className="find-icon" aria-label="Find someone" onClick={() => setFinding(true)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" />
+          </svg>
+        </button>
       </header>
       <Routes>
         <Route path="/" element={<Navigate to="/today" replace />} />
@@ -116,8 +135,13 @@ export default function App() {
         <Route path="/events/:id" element={<EventPage />} />
         <Route path="/help" element={<Help />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/more" element={<More counts={counts} onLogout={logout} />} />
         <Route path="*" element={<main className="page"><h1>Not found</h1></main>} />
       </Routes>
+      </div>
+      <TabBar counts={counts} />
+      </div>
+      <FindPerson open={finding} onClose={() => setFinding(false)} />
     </StatusContext.Provider>
     </PrefsContext.Provider>
   )

@@ -136,6 +136,10 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   view. A contact's Activity tab links to it ("Compare Sam with others"). The By tag view
   adds **Messages by tag**, ranked bars (someone with two tags counts in both). Every chart
   has hover details and a table view.
+- **A new menu:** the pages move from the top bar to a sidebar, grouped (People, Dates,
+  Insight), with how many drafts wait and how many people and reminders are due beside
+  Drafts and Reach out. **Find someone** (⌘K) jumps to anyone, a group chat or a page as
+  you type. On a phone: a tab bar along the bottom (Today, Drafts, People, Calendar, More).
 
 ## v4: WhatsApp, tidying up, bulk changes
 

@@ -85,6 +85,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M57 | Connections | None |
 | M58 | Contact photos | None |
 | M59 | Extra charts | None |
+| M60 | The sidebar and phone tab bar | None |
 
 ### M1. Setup and encryption
 
@@ -391,7 +392,7 @@ contact that is you.
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 12.1 | `crm init` (applies migration 0007), rebuild the app (`cd web && npm run build && cd ..`), restart `crm serve`, open http://127.0.0.1:8765/app/ | `crm init` makes a backup and says v7; the top bar has **Drafts** and **Contacts**, plus a `Dry run` or `Sending paused` pill if either is on | |
+| 12.1 | `crm init` (applies migration 0007), rebuild the app (`cd web && npm run build && cd ..`), restart `crm serve`, open http://127.0.0.1:8765/app/ | `crm init` makes a backup and says v7; the menu has **Drafts** and **Contacts**, plus a `Dry run` or `Sending paused` pill if either is on | |
 | 12.2 | **Contacts** | Everyone, with tags, occasion counts and last in touch | |
 | 12.3 | Type part of a name in Search; pick a Tag; Sort by Last in touch | The list narrows; most recently in touch first | |
 | 12.4 | **Add contact**: name `Me Test`, your own number (as in `CRM_MY_HANDLE`), tags `crmme` | Opens Me Test's page with the tag | |
@@ -552,7 +553,7 @@ after a backup).
 | 18.7 | `crm remind add <id> "test reminder" --on <today>`; `crm remind list` | Listed as `(today)` | |
 | 18.8 | `crm run-daily` (live: texts you the digest) | The digest has **Reminders** (the test one) and **Reach out** (up to 5, each with its latest note) | |
 | 18.9 | `crm remind done <its id>`; `crm remind list --all` | Shown as done | |
-| 18.10 | Web: **Reach out** in the top bar | Reminders due, and who's due with the reason, latest note, and Called / Saw them / Snooze a week | |
+| 18.10 | Web: **Reach out** in the menu | Reminders due, and who's due with the reason, latest note, and Called / Saw them / Snooze a week | |
 | 18.11 | **Called** on someone | A note says so; they leave the list | |
 | 18.12 | Web: a contact's page | **Keep in touch** (their interval and where it comes from, due or next due, snooze buttons), **Notes** (add, edit, delete; log a call or catch-up), **Reminders** (add with When, Done, Show done) | |
 | 18.13 | **Keep in touch → Change** → Every 2 weeks; then Go by their tags | The line updates both times | |
@@ -673,7 +674,7 @@ About 10 minutes. Sends nothing. `make restart` first.
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 24.1 | Click **Help** in the top bar | The Help page, with "Right now: Live / Dry run / Sending is paused" matching the top bar | |
+| 24.1 | Click **Help** in the menu | The Help page, with "Right now: Live / Dry run / Sending is paused" matching the menu | |
 | 24.2 | Click each entry in the list at the top | It jumps to that section | |
 | 24.3 | Click the page links (Drafts, Reach out, Contacts, Holidays, Tags, Report, Needs attention) | Each opens the right page (Needs attention opens on that tab) | |
 | 24.4 | Open and close each question under "When something goes wrong" | Each opens to its answer; the commands in them work when pasted into Terminal | |
@@ -689,9 +690,9 @@ database (schema v17; a backup is made first).
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 25.1 | Click **Settings** in the top bar | Every setting shows its current choice (all defaults to start) | |
+| 25.1 | Click **Settings** in the menu | Every setting shows its current choice (all defaults to start) | |
 | 25.2 | Theme: Dark, then Light, then Follow the Mac | The whole app switches each time, charts included; "Follow the Mac" matches System Settings → Appearance | |
-| 25.3 | Try each accent colour, in both light and dark | Buttons, the active tab and the top bar's underline change; text on buttons stays readable | |
+| 25.3 | Try each accent colour, in both light and dark | Buttons, the active tab and the menu's highlight change; text on buttons stays readable | |
 | 25.4 | Font and text size: try each | The app changes everywhere; Larger still fits the pages | |
 | 25.5 | Reload the page, then open the app in another browser (log in) | Your choices are still there, in both, with no flash of the default look on reload | |
 | 25.6 | Dates: try each format, then look at Drafts, a contact's page (last sent, notes, history), Holidays and Reach out | Dates everywhere follow the format; times (a sent message, Report's "as of") follow 12-hour / 24-hour | |
@@ -711,7 +712,7 @@ About 10 minutes. Sends nothing and changes nothing (the calendar only reads). `
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 26.1 | Click **Calendar** in the top bar | This month as full weeks, today circled and picked, its items listed under the grid | |
+| 26.1 | Click **Calendar** in the menu | This month as full weeks, today circled and picked, its items listed under the grid | |
 | 26.2 | Look for birthdays and anniversaries you know are this month or next (› to go forward) | Each on the right day, with the age or the number of years when you entered the year | |
 | 26.3 | Find a holiday someone gets (Christmas, say) and click its day | "N people", matching its Holidays page; holidays nobody gets are faded | |
 | 26.4 | A day with a draft or approved message (compare with Drafts) | "Birthday message to …" with its status (to review / approved), linking to Drafts | |
@@ -809,7 +810,7 @@ first command upgrades the database (schema v21; a backup is made first).
 | 31.3 | `crm phone status` | "Off" | |
 | 31.4 | `crm phone on` | "On: https://<your-mac>.<tailnet>.ts.net/app/" and your Tailscale login. (If it says HTTPS certificates or MagicDNS, fix that in 31.2 and run it again) | |
 | 31.5 | On the phone, Tailscale on, open that address | The login page, asking for a pairing code (padlock: a valid certificate) | |
-| 31.6 | On the Mac: Settings → Phone → Make a pairing code; type it on the phone | Logged in on the phone; Drafts shows. The top bar's page links scroll sideways | |
+| 31.6 | On the Mac: Settings → Phone → Make a pairing code; type it on the phone | Logged in on the phone; Drafts shows. Pages are on a tab bar along the bottom | |
 | 31.7 | Type the same code again on the phone (log out first) | "That code is wrong, used or expired" | |
 | 31.8 | On the phone: approve or edit a draft, open a contact, the Calendar | All work; the Mac does the sending (nothing sends from the phone itself) | |
 | 31.9 | Turn Tailscale off on the phone, reload | The page doesn't load at all (it's not on the internet) | |
@@ -1344,6 +1345,21 @@ Use two people you message often, A and B, and a group chat G.
 | 59.9 | Open A → **Activity** → **Compare A with others** | The Report's Graph view, 12 months, with A already picked | |
 | 59.10 | **Report → By tag** | **Messages by tag**: bars longest first, a number at each end, and a note that people with two tags count in both | |
 | 59.11 | Settings → Theme → Dark, then look at each chart | Readable colours on the dark background | |
+
+### M60. The sidebar and phone tab bar
+
+About 5 minutes. Merge, then `make restart`. Nothing is sent and nothing changes.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 60.1 | Open the app on the Mac | The menu down the left: Today, Drafts, Reach out; People, Dates, Insight; Settings, Help, Log out at the bottom; the page you're on is highlighted | |
+| 60.2 | Compare the numbers by Drafts and Reach out with Today's **Needs you** | Drafts = drafts + WhatsApp to send; Reach out = people to reach out to + reminders; none shown when 0 | |
+| 60.3 | Approve a draft (dry run), then go to another page | The Drafts number goes down by one | |
+| 60.4 | Press ⌘K, type part of a name, ↓, Enter | Find someone opens with people A to Z; the list narrows as you type (nicknames too); Enter opens their page | |
+| 60.5 | ⌘K, type "hol", Enter; then ⌘K and Escape; then ⌘K and click outside | Holidays opens; Escape and the outside click just close it | |
+| 60.6 | Make the window narrow (under 700 px) | The menu becomes a slim bar at the top (search button) and a tab bar at the bottom; nothing hides behind it at the bottom of a page | |
+| 60.7 | On the phone (M31's setup) | Today, Drafts (with its number), People, Calendar, More; More lists the other pages, Settings, Help and Log out, and lights up on those pages | |
+| 60.8 | Dark theme, and another accent colour | The menu, numbers and highlights follow them and stay readable | |
 
 ## 3. When to run what
 

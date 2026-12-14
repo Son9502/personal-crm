@@ -79,6 +79,9 @@ export default function Help() {
 
       <section id="pages" className="card stack">
         <h2>The pages</h2>
+        <p>They're in the menu down the left (on a phone, the bar along the bottom, with the rest under More).
+          The numbers by Drafts and Reach out are what's waiting on you. <strong>Find someone</strong> (⌘K, or
+          Ctrl K) opens anyone, a group chat or a page as you type.</p>
         <dl className="defs">
           <dt><Link to="/drafts">Drafts</Link></dt>
           <dd>Everything waiting, by tab: To review, Approved, Needs attention (failed or unknown sends),
@@ -200,7 +203,8 @@ export default function Help() {
           Install it on the Mac and phone with the same account; in its admin console turn on MagicDNS and HTTPS
           certificates; run <code>crm phone on</code>; then on the phone open the address it prints and enter a
           pairing code from <Link to="/settings">Settings</Link> → Phone. Only your Tailscale login gets in, and the
-          Mac still does the sending. The phone stays logged in for 30 days. <code>crm phone off</code>
+          Mac still does the sending. The phone stays logged in for 30 days. Pages are along the bottom: Today, Drafts,
+          People, Calendar, and More for the rest. <code>crm phone off</code>
           stops it and logs every phone out.</p>
       </section>
 

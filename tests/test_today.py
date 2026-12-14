@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from crm import api, cli, config, db, family, manage, replies, sender, tags, textdigest, today
+from crm import api, cli, config, db, family, manage, reminders, replies, sender, tags, textdigest, tidy, today
 
 DAY = date(2026, 12, 10)
 TOKEN = "test-token"
@@ -114,3 +114,20 @@ def test_api_today(env):
     assert body["day"] == "2026-12-10"
     assert [(o["name"], o["plan"]) for o in body["occasions"]] == [("Ada", "sent")]
     assert set(body) >= {"drafts_waiting", "reminders", "reach_out", "reach_out_total", "coming_up"}
+
+
+def test_counts_for_the_menu(env):
+    settings, conn, _ = env
+    ada, o1 = _occasion(conn, "Ada", "+15550000001")
+    bo, o2 = _occasion(conn, "Bo", "+15550000002")
+    _message(conn, ada, o1, "draft")
+    _message(conn, bo, o2, "draft")
+    _message(conn, bo, o2, "sent", send_on="2025-12-10")
+    assert today.counts(conn, DAY) == {"drafts": 2, "reach_out": 0}
+    tidy.archive(conn, bo)                                 # skips Bo's draft
+    reminders.add(conn, ada, "Ask about the trip", DAY, DAY)
+    reminders.add(conn, ada, "Later", date(2026, 12, 20), DAY)
+    assert today.counts(conn, DAY) == {"drafts": 1, "reach_out": 1}
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    assert client.get("/counts").status_code == 401
+    assert client.get("/counts", params={"today": "2026-12-10"}, headers=H).json() == {"drafts": 1, "reach_out": 1}
