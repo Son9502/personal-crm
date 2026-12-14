@@ -40,6 +40,7 @@ from . import (
     family,
     gifts,
     holidays,
+    maccalendar,
     maccontacts,
     manage,
     media,
@@ -228,6 +229,15 @@ class EventIn(BaseModel):
     starts_at: str | None = None      # "7pm", "19:30"
     ends_at: str | None = None
     follow_up: str | None = None      # the message after it ({first} {last} {name} {event})
+
+
+class CalendarRange(BaseModel):
+    start: date
+    end: date
+
+
+class CalendarImport(BaseModel):
+    items: list[dict] = Field(min_length=1)   # picked from the preview, as it gave them
 
 
 class EventEdit(BaseModel):
@@ -1158,6 +1168,20 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     def events_list(q: str | None = None, conn=Depends(get_conn)):
         """Every event, newest first; q matches the name, place, notes or who was there."""
         return events.list_events(conn, q, date.today())
+
+    @app.post("/events/calendar/preview", dependencies=guarded)
+    def events_calendar_preview(payload: CalendarRange, conn=Depends(get_conn)):
+        """Read this Mac's Calendar app for events starting from start to end: each as it
+        would come in, with the contacts among its attendees and whether it's in already.
+        Nothing is saved."""
+        items = maccalendar.preview(conn, maccalendar.read(payload.start, payload.end))
+        return {"items": items, "calendars": sorted({x["calendar"] for x in items if x["calendar"]})}
+
+    @app.post("/events/calendar/import", dependencies=guarded)
+    def events_calendar_import(payload: CalendarImport, today: date | None = None, conn=Depends(get_conn)):
+        """Add the picked preview items that aren't in yet."""
+        r = maccalendar.import_items(conn, payload.items, today or date.today())
+        return {"added": len(r["added"]), "skipped": r["skipped"], "by_key": r["by_key"]}
 
     @app.post("/events", dependencies=guarded, status_code=201)
     def event_add(payload: EventIn, today: date | None = None, conn=Depends(get_conn)):

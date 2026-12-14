@@ -4,6 +4,7 @@ import { del, get, patch, post, setUnauthorizedHandler } from './api.ts'
 import Calendar from './pages/Calendar.tsx'
 import EventPage from './pages/Event.tsx'
 import Events from './pages/Events.tsx'
+import ImportCalendar from './pages/ImportCalendar.tsx'
 import Contact from './pages/Contact.tsx'
 import Contacts from './pages/Contacts.tsx'
 import Drafts from './pages/Drafts.tsx'
@@ -108,6 +109,7 @@ export default function App() {
         <Route path="/suggestions" element={<Suggestions />} />
         <Route path="/calendar" element={<Calendar />} />
         <Route path="/events" element={<Events />} />
+        <Route path="/events/import" element={<ImportCalendar />} />
         <Route path="/events/:id" element={<EventPage />} />
         <Route path="/help" element={<Help />} />
         <Route path="/settings" element={<Settings />} />

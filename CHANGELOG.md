@@ -98,6 +98,10 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   archived people), labelled "After <event>", to approve in Drafts as usual. Anyone added
   later gets theirs at the next run, or **Draft now**; taking someone off, removing the
   message or deleting the event drops drafts that haven't gone out. Schema v33.
+- **Import events from the Calendar app** (Events → Import from Calendar, or `crm event
+  import`): pick the days, see each event with its time, place, calendar and which
+  attendees are your contacts, turn calendars off, tick and import. Each comes in once.
+  Only the title, times, location, calendar and attendees are read, never notes.
 
 ## v4: WhatsApp, tidying up, bulk changes
 
