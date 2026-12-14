@@ -138,9 +138,12 @@ def dismiss(conn, a: int, b: int) -> None:
 # ---------- reading ----------
 
 def _family_pairs(conn) -> dict[tuple[int, int], str]:
-    """Family links between two contacts (from relations), as pair -> word ("sister")."""
+    """Family links between two contacts (from relations), as pair -> word ("sister"). Each
+    pair has a row from both sides ("mum" and "child"): the one with the word you typed
+    wins, then the first one made."""
     out: dict[tuple[int, int], str] = {}
-    for r in conn.execute("SELECT * FROM relations WHERE other_id IS NOT NULL AND other_id != contact_id"):
+    for r in conn.execute("""SELECT * FROM relations WHERE other_id IS NOT NULL AND other_id != contact_id
+                             ORDER BY label IS NULL, id"""):
         out.setdefault(tuple(sorted((r["contact_id"], r["other_id"]))), family.word(r))
     return out
 
