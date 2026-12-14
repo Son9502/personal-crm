@@ -1,13 +1,33 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError, get, post } from '../api.ts'
-import { friendlyDay } from '../dates.ts'
+import { daysFromToday, friendlyDay, todayIso } from '../dates.ts'
+import { fmtClock, fmtDay } from '../prefs.ts'
 import type { Holiday } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
 
 type Sort = 'date' | 'name'
+const SOON_DAYS = 60   // within this many days: a card of its own
+
+/** Who gets it: "9 people · tags family, close-friends", or "Nobody yet". */
+function whoGets(h: Holiday): string {
+  const n = h.contacts ?? 0
+  const people = n === 0 ? 'Nobody yet' : `${n} ${n === 1 ? 'person' : 'people'}`
+  return h.tags.length ? `${people} · ${h.tags.length === 1 ? 'tag' : 'tags'} ${h.tags.join(', ')}` : people
+}
+
+/** The day as a little calendar page: "DEC" over "25". */
+function DayBadge({ day }: { day: string }) {
+  const [y, m, d] = day.split('-').map(Number)
+  return (
+    <span className="day-badge holiday" aria-hidden="true">
+      <span className="day-badge-mon">{new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short' })}</span>
+      <span className="day-badge-day">{d}</span>
+    </span>
+  )
+}
 
 export default function Holidays() {
   const [rows, setRows] = useState<Holiday[] | null>(null)
@@ -42,12 +62,18 @@ export default function Holidays() {
     return list
   }, [rows, sort])
 
-  const paged = usePaged(shown, 'holidays', sort)
+  const isSoon = (h: Holiday) => Boolean(h.next && daysFromToday(h.next) >= 0 && daysFromToday(h.next) <= SOON_DAYS)
+  const soon = sort === 'date' && !selecting ? shown.filter(isSoon) : []
+  const later = sort === 'date' && !selecting ? shown.filter((h) => !isSoon(h)) : shown
+  const paged = usePaged(later, 'holidays', `${sort}|${selecting}`)
 
   return (
-    <main className="page">
+    <main className="page page-wide">
       <div className="page-head">
-        <h1>Holidays</h1>
+        <div>
+          <h1>Holidays</h1>
+          <p className="muted">Who gets a message on each one, and when it goes.</p>
+        </div>
         <div className="actions">
           <div className="field inline">
             <label htmlFor="hol-sort">Sort</label>
@@ -77,34 +103,55 @@ export default function Holidays() {
       {flash && <p className="ok" role="status">{flash}</p>}
       {error && <p className="error">{error}</p>}
       {rows === null && !error && <p className="muted">Loading…</p>}
-      <Pager paged={paged} noun="holidays" />
-      <ul className="contact-list">
-        {paged.rows.map((h) => (
-          <li key={h.id} className={selecting ? 'pick-row' : undefined}>
-            {selecting && (
-              <input type="checkbox" aria-label={`Pick ${h.name}`} checked={picked.has(h.id)}
-                onChange={(e) => setPicked((prev) => {
-                  const next = new Set(prev)
-                  if (e.target.checked) next.add(h.id); else next.delete(h.id)
-                  return next
-                })} />
-            )}
-            <Link to={`/holidays/${h.id}`} className="card contact-row">
-              <div>
-                <strong>{h.name}</strong> <span className="id-chip" title="Its id, for crm commands">#{h.id}</span>
-                <div className="muted small">{h.when}</div>
-              </div>
-              <div className="row-meta small">
-                {h.tags.map((t) => <span key={t} className="badge">{t}</span>)}
-                <span className="muted">{h.contacts} contact(s)</span>
-                <span className={h.next ? 'muted' : 'error'}>
-                  {h.next ? `next ${friendlyDay(h.next)}` : 'no date listed: add one'}
+      {sort === 'date' && !selecting && soon.length > 0 && <>
+        <h2 className="section-label">Coming up</h2>
+        <ul className="plain stack">
+          {soon.map((h) => (
+            <li key={h.id}>
+              <Link to={`/holidays/${h.id}`} className="card holiday-card">
+                <DayBadge day={h.next!} />
+                <span className="holiday-card-main">
+                  <span className="holiday-card-head">
+                    <strong>{h.name}</strong>
+                    <span className="small muted">{friendlyDay(h.next!)}</span>
+                  </span>
+                  <span className="small">{whoGets(h)}</span>
+                  <span className="small muted">Drafted {h.lead_days} {h.lead_days === 1 ? 'day' : 'days'} ahead
+                    {h.send_at ? ` · sends at ${fmtClock(h.send_at)}${h.send_exact ? '' : ' (spread out)'}` : ' · sends at the daily run'}
+                    {h.greeting ? ` · “${h.greeting}”` : ''}</span>
                 </span>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {later.length > 0 && <h2 className="section-label">Later</h2>}
+      </>}
+      <Pager paged={paged} noun="holidays" />
+      {paged.rows.length > 0 && (
+        <div className="card table-card">
+          <table className="data-table holiday-table">
+            <tbody>
+              {paged.rows.map((h) => (
+                <tr key={h.id}>
+                  {selecting && (
+                    <td className="ct-check"><input type="checkbox" aria-label={`Pick ${h.name}`} checked={picked.has(h.id)}
+                      onChange={(e) => setPicked((prev) => {
+                        const next = new Set(prev)
+                        if (e.target.checked) next.add(h.id); else next.delete(h.id)
+                        return next
+                      })} /></td>
+                  )}
+                  <td className="holiday-date">{h.next ? fmtDay(h.next, h.next.slice(0, 4) !== todayIso().slice(0, 4))
+                    : <span className="error">no date</span>}</td>
+                  <td><Link to={`/holidays/${h.id}`}><strong>{h.name}</strong></Link>
+                    <div className="small muted">{h.when}</div></td>
+                  <td className="small">{whoGets(h)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </main>
   )
 }

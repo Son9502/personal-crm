@@ -96,6 +96,7 @@ def test_list_and_search(env):
     assert [r["id"] for r in rows] == [new, old]                         # newest first
     assert (rows[1]["people"], rows[1]["met"], rows[1]["names"]) == (2, 1, ["Ana Diaz", "Sam Lee"])
     assert (rows[0]["people"], rows[0]["names"]) == (0, [])
+    assert [f["name"] for f in rows[1]["faces"]] == ["Ana Diaz", "Sam Lee"] and rows[0]["faces"] == []   # met first
     assert [r["id"] for r in events.list_events(conn, "ana downtown")] == [old]   # a person's name, the place
     assert [r["id"] for r in events.list_events(conn, "GIFT")] == [new]          # notes, any case
     assert events.list_events(conn, "nothing like it") == []

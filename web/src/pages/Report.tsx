@@ -138,11 +138,13 @@ export default function Report() {
           </select>
         </div>
         <div className="field">
-          <label htmlFor="rep-view">Show</label>
-          <select id="rep-view" value={view} onChange={(e) => setView(e.target.value as View)}>
-            <option value="people">People</option>
-            <option value="tags">Tags</option>
-          </select>
+          <span className="label" id="rep-view">Show</span>
+          <div className="seg" role="group" aria-labelledby="rep-view">
+            {([['people', 'People'], ['tags', 'By tag']] as const).map(([k, l]) => (
+              <button key={k} type="button" className={view === k ? 'on' : ''} aria-pressed={view === k}
+                onClick={() => setView(k)}>{l}</button>
+            ))}
+          </div>
         </div>
         {view === 'people' && (
           <>

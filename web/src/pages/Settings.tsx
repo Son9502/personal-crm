@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { todayIso } from '../dates.ts'
 import { addMinutes, fmtClock, fmtDateTime, fmtDay, type Prefs } from '../prefs.ts'
 import { PrefsContext } from '../prefsContext.ts'
@@ -9,6 +9,21 @@ import { CleanupSection, StartOverSection } from '../components/CleanupSection.t
 
 /** Settings: how the app looks, how dates read, results per page, when the daily run
  *  happens, and exporting contacts as a .vcf file. Saved as soon as you change them. */
+
+/** The sections, in the order the list on the left shows them. */
+const SECTIONS = [
+  { key: 'appearance', label: 'Appearance' },
+  { key: 'dates', label: 'Dates and times' },
+  { key: 'lists', label: 'Lists' },
+  { key: 'reach-out', label: 'Reach-out reminders' },
+  { key: 'daily-run', label: 'Daily run' },
+  { key: 'phone', label: 'Phone' },
+  { key: 'export', label: 'Export' },
+  { key: 'tidy-up', label: 'Tidy-up' },
+  { key: 'clean-up', label: 'Clean up' },
+  { key: 'start-over', label: 'Start over' },
+] as const
+type Section = typeof SECTIONS[number]['key']
 
 const ACCENT_SWATCH: Record<string, string> = {
   green: '#2f6f5e', blue: '#2459a8', purple: '#6a3fa0', orange: '#a6501a', pink: '#a33a6b', gray: '#4a4d52',
@@ -62,6 +77,10 @@ export default function Settings() {
   const act = useAction()
   const [flash, setFlash] = useState<string | null>(null)
   const [runTime, setRunTime] = useState<string | null>(null)  // null: not being edited
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('section')
+  const section: Section = SECTIONS.some((x) => x.key === asked) ? asked as Section : 'appearance'
+  const go = (key: Section) => { setFlash(null); setParams({ section: key }, { replace: true }) }
 
   if (!info) return <main className="page"><h1>Settings</h1><p className="muted">Loading…</p></main>
   const v = info.values
@@ -112,112 +131,127 @@ export default function Settings() {
       {act.error && <p className="error">{act.error}</p>}
       {flash && !act.error && <p className="ok" role="status">{flash}</p>}
 
-      <section className="card stack">
-        <h2>Appearance</h2>
-        <Choices name="theme" label="Theme" value={v.theme} options={info.choices.theme} onPick={pick} busy={act.busy} />
-        <Choices name="accent" label="Accent colour" value={v.accent} options={info.choices.accent}
-          onPick={pick} busy={act.busy} swatch />
-        <Choices name="font" label="Font" value={v.font} options={info.choices.font} onPick={pick} busy={act.busy} />
-        <Choices name="text_size" label="Text size" value={v.text_size} options={info.choices.text_size}
-          onPick={pick} busy={act.busy} />
-        <p className="preview card">The quick brown fox: <button className="primary" type="button" tabIndex={-1}>A button</button>
-          {' '}<span className="badge">a tag</span> <span className="muted">and some quieter text.</span></p>
-      </section>
-
-      <section className="card stack">
-        <h2>Dates and times</h2>
-        <Choices name="date_format" label="Dates" value={v.date_format} options={info.choices.date_format}
-          onPick={pick} busy={act.busy} />
-        <Choices name="time_format" label="Times" value={v.time_format} options={info.choices.time_format}
-          onPick={pick} busy={act.busy} />
-        <Choices name="week_start" label="Weeks start on (Calendar)" value={v.week_start}
-          options={info.choices.week_start} onPick={pick} busy={act.busy} />
-        <p className="muted small">Today is {fmtDay(todayIso())}; the daily run is at {fmtClock(v.daily_run_time)}.</p>
-      </section>
-
-      <section className="card stack">
-        <h2>Lists</h2>
-        <Choices name="page_size" label="Results per page to start with" value={v.page_size}
-          options={info.choices.page_size} onPick={pick} busy={act.busy} />
-        <p className="muted small">Changing this applies to every list, including ones where you'd picked a
-          different number.</p>
-        <Choices name="import_ticked" label="Importing contacts: start with" value={v.import_ticked}
-          options={info.choices.import_ticked} onPick={pick} busy={act.busy} />
-      </section>
-
-      <section className="card stack">
-        <h2>Daily run</h2>
-        <p>Every morning the app reads Messages and WhatsApp, makes new drafts, <strong>sends the day's approved
-          messages</strong>, and texts you the digest. Choose when (between {fmtClock(run.earliest)} and
-          {' '}{fmtClock(run.latest)}); it starts within 5 minutes of that time, or when the Mac wakes.</p>
-        <form className="field inline" onSubmit={saveRunTime}>
-          <label htmlFor="run-time" className="sr-only">Daily run time</label>
-          <select id="run-time" value={timeShown} disabled={act.busy} onChange={(e) => setRunTime(e.target.value)}>
-            {runTimes(run.earliest, run.latest, v.daily_run_time).map((t) => (
-              <option key={t} value={t}>{fmtClock(t)}</option>
-            ))}
-          </select>
-          <button className="primary" disabled={act.busy || runTime === null || runTime === v.daily_run_time}>
-            Save time</button>
-          {timeShown < run.early && <span className="warn-text small">Early: messages go out then too.</span>}
-        </form>
-        <Choices name="send_spread" label="Spread the day's messages over" value={v.send_spread}
-          options={info.choices.send_spread} onPick={pick} busy={act.busy} />
-        <p className="muted small">
-          {v.send_spread === '0'
-            ? 'Off: everyone gets theirs at the daily run, at the same moment.'
-            : `Each message goes at its own random minute between ${fmtClock(v.daily_run_time)} and ` +
-              `${fmtClock(addMinutes(v.daily_run_time, Number(v.send_spread)))} (for people with a time zone, ` +
-              'that window in their time), so people don’t all get theirs at once.'}
-        </p>
-        <p className="muted small">Last scheduled run: {fmtDateTime(run.last_scheduled_run, 'not yet')}.
-          If you set the daily job up before this setting existed, run <code>ops/install-daily.sh</code> once
-          so it follows this time.</p>
-      </section>
-
-      <PhoneSection />
-
-      <section className="card stack">
-        <h2>Export</h2>
-        <p>Download everyone as a <strong>.vcf</strong> file for Apple Contacts, Google Contacts or a phone:
-          names, nicknames, every number and email, birthdays, anniversaries, and tags as groups. Group chats
-          aren't included. The file isn't encrypted.</p>
-        <p><a className="button-link" href="/export/contacts.vcf" download onClick={exportVcf}>Download contacts (.vcf)</a></p>
-        <p className="muted small">Everything else (CSV files, plus the same .vcf) comes from <code>crm export</code>,
-          saved owner-only. To bring contacts in instead, see <Link to="/contacts/import">Import</Link>.</p>
-      </section>
-
-      <section className="card stack">
-        <h2>Reach-out reminders</h2>
-        <Choices name="reach_out" label="“It’s been a while with …” reminders" value={v.reach_out}
-          options={info.choices.reach_out} onPick={pick} busy={act.busy} />
-        <p className="muted small">On: people past their interval (from a tag or their own) or well past your usual
-          rhythm show up on <Link to="/reach-out">Reach out</Link>, in the digest and the menu bar. Turn them off for a
-          tag on its page under Tags, or for one person on their page (Keep in touch → Off). Someone with their own
-          interval still gets theirs when their tag is off. Your own follow-up reminders aren’t affected.</p>
-      </section>
-
-      <section className="card stack">
-        <h2>Tidy-up</h2>
-        <p className="muted small">Once a month, <Link to="/suggestions">Suggestions</Link> lists people to archive
-          (no contact for a while) and people to add (you talk, but they aren’t contacts).</p>
-        <Choices name="tidy_archive_months" label="Suggest archiving after no contact for" value={v.tidy_archive_months}
-          options={info.choices.tidy_archive_months} onPick={pick} busy={act.busy} />
-        <Choices name="tidy_protected_months" label="…or, with a birthday, anniversary or protected tag"
-          value={v.tidy_protected_months} options={info.choices.tidy_protected_months} onPick={pick} busy={act.busy} />
-        <Choices name="tidy_add_min" label="Suggest adding after (in 3 months, both ways)" value={v.tidy_add_min}
-          options={info.choices.tidy_add_min} onPick={pick} busy={act.busy} />
-        <p className="muted small">Protect a tag (e.g. family) on its page under Tags. Those people never wait less than
-          everyone else: a shorter time there counts as the first one.</p>
-        <Choices name="erase_skipped_days" label="Erase skipped messages after their day by" value={v.erase_skipped_days}
-          options={info.choices.erase_skipped_days} onPick={pick} busy={act.busy} />
-        <p className="muted small">The daily run does it. Skipped messages still to come are always kept: they remember
-          you skipped them, so they aren’t drafted again.</p>
-      </section>
-
-      <CleanupSection />
-
-      <StartOverSection resetSettings={resetAll} busy={act.busy} />
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="Settings sections">
+          {SECTIONS.map((x) => (
+            <button key={x.key} type="button" className={section === x.key ? 'on' : ''}
+              aria-current={section === x.key ? 'page' : undefined} onClick={() => go(x.key)}>{x.label}</button>
+          ))}
+        </nav>
+        <div className="settings-body">
+        {section === 'appearance' && (
+          <section className="card stack">
+            <h2>Appearance</h2>
+            <Choices name="theme" label="Theme" value={v.theme} options={info.choices.theme} onPick={pick} busy={act.busy} />
+            <Choices name="accent" label="Accent colour" value={v.accent} options={info.choices.accent}
+              onPick={pick} busy={act.busy} swatch />
+            <Choices name="font" label="Font" value={v.font} options={info.choices.font} onPick={pick} busy={act.busy} />
+            <Choices name="text_size" label="Text size" value={v.text_size} options={info.choices.text_size}
+              onPick={pick} busy={act.busy} />
+            <p className="preview card">The quick brown fox: <button className="primary" type="button" tabIndex={-1}>A button</button>
+              {' '}<span className="badge">a tag</span> <span className="muted">and some quieter text.</span></p>
+          </section>
+        )}
+        {section === 'dates' && (
+          <section className="card stack">
+            <h2>Dates and times</h2>
+            <Choices name="date_format" label="Dates" value={v.date_format} options={info.choices.date_format}
+              onPick={pick} busy={act.busy} />
+            <Choices name="time_format" label="Times" value={v.time_format} options={info.choices.time_format}
+              onPick={pick} busy={act.busy} />
+            <Choices name="week_start" label="Weeks start on (Calendar)" value={v.week_start}
+              options={info.choices.week_start} onPick={pick} busy={act.busy} />
+            <p className="muted small">Today is {fmtDay(todayIso())}; the daily run is at {fmtClock(v.daily_run_time)}.</p>
+          </section>
+        )}
+        {section === 'lists' && (
+          <section className="card stack">
+            <h2>Lists</h2>
+            <Choices name="page_size" label="Results per page to start with" value={v.page_size}
+              options={info.choices.page_size} onPick={pick} busy={act.busy} />
+            <p className="muted small">Changing this applies to every list, including ones where you'd picked a
+              different number.</p>
+            <Choices name="import_ticked" label="Importing contacts: start with" value={v.import_ticked}
+              options={info.choices.import_ticked} onPick={pick} busy={act.busy} />
+          </section>
+        )}
+        {section === 'reach-out' && (
+          <section className="card stack">
+            <h2>Reach-out reminders</h2>
+            <Choices name="reach_out" label="“It’s been a while with …” reminders" value={v.reach_out}
+              options={info.choices.reach_out} onPick={pick} busy={act.busy} />
+            <p className="muted small">On: people past their interval (from a tag or their own) or well past your usual
+              rhythm show up on <Link to="/reach-out">Reach out</Link>, in the digest and the menu bar. Turn them off for a
+              tag on its page under Tags, or for one person on their page (Keep in touch → Off). Someone with their own
+              interval still gets theirs when their tag is off. Your own follow-up reminders aren’t affected.</p>
+          </section>
+        )}
+        {section === 'daily-run' && (
+          <section className="card stack">
+            <h2>Daily run</h2>
+            <p>Every morning the app reads Messages and WhatsApp, makes new drafts, <strong>sends the day's approved
+              messages</strong>, and texts you the digest. Choose when (between {fmtClock(run.earliest)} and
+              {' '}{fmtClock(run.latest)}); it starts within 5 minutes of that time, or when the Mac wakes.</p>
+            <form className="field inline" onSubmit={saveRunTime}>
+              <label htmlFor="run-time" className="sr-only">Daily run time</label>
+              <select id="run-time" value={timeShown} disabled={act.busy} onChange={(e) => setRunTime(e.target.value)}>
+                {runTimes(run.earliest, run.latest, v.daily_run_time).map((t) => (
+                  <option key={t} value={t}>{fmtClock(t)}</option>
+                ))}
+              </select>
+              <button className="primary" disabled={act.busy || runTime === null || runTime === v.daily_run_time}>
+                Save time</button>
+              {timeShown < run.early && <span className="warn-text small">Early: messages go out then too.</span>}
+            </form>
+            <Choices name="send_spread" label="Spread the day's messages over" value={v.send_spread}
+              options={info.choices.send_spread} onPick={pick} busy={act.busy} />
+            <p className="muted small">
+              {v.send_spread === '0'
+                ? 'Off: everyone gets theirs at the daily run, at the same moment.'
+                : `Each message goes at its own random minute between ${fmtClock(v.daily_run_time)} and ` +
+                  `${fmtClock(addMinutes(v.daily_run_time, Number(v.send_spread)))} (for people with a time zone, ` +
+                  'that window in their time), so people don’t all get theirs at once.'}
+            </p>
+            <p className="muted small">Last scheduled run: {fmtDateTime(run.last_scheduled_run, 'not yet')}.
+              If you set the daily job up before this setting existed, run <code>ops/install-daily.sh</code> once
+              so it follows this time.</p>
+          </section>
+        )}
+        {section === 'phone' && <PhoneSection />}
+        {section === 'export' && (
+          <section className="card stack">
+            <h2>Export</h2>
+            <p>Download everyone as a <strong>.vcf</strong> file for Apple Contacts, Google Contacts or a phone:
+              names, nicknames, every number and email, birthdays, anniversaries, and tags as groups. Group chats
+              aren't included. The file isn't encrypted.</p>
+            <p><a className="button-link" href="/export/contacts.vcf" download onClick={exportVcf}>Download contacts (.vcf)</a></p>
+            <p className="muted small">Everything else (CSV files, plus the same .vcf) comes from <code>crm export</code>,
+              saved owner-only. To bring contacts in instead, see <Link to="/contacts/import">Import</Link>.</p>
+          </section>
+        )}
+        {section === 'tidy-up' && (
+          <section className="card stack">
+            <h2>Tidy-up</h2>
+            <p className="muted small">Once a month, <Link to="/suggestions">Suggestions</Link> lists people to archive
+              (no contact for a while) and people to add (you talk, but they aren’t contacts).</p>
+            <Choices name="tidy_archive_months" label="Suggest archiving after no contact for" value={v.tidy_archive_months}
+              options={info.choices.tidy_archive_months} onPick={pick} busy={act.busy} />
+            <Choices name="tidy_protected_months" label="…or, with a birthday, anniversary or protected tag"
+              value={v.tidy_protected_months} options={info.choices.tidy_protected_months} onPick={pick} busy={act.busy} />
+            <Choices name="tidy_add_min" label="Suggest adding after (in 3 months, both ways)" value={v.tidy_add_min}
+              options={info.choices.tidy_add_min} onPick={pick} busy={act.busy} />
+            <p className="muted small">Protect a tag (e.g. family) on its page under Tags. Those people never wait less than
+              everyone else: a shorter time there counts as the first one.</p>
+            <Choices name="erase_skipped_days" label="Erase skipped messages after their day by" value={v.erase_skipped_days}
+              options={info.choices.erase_skipped_days} onPick={pick} busy={act.busy} />
+            <p className="muted small">The daily run does it. Skipped messages still to come are always kept: they remember
+              you skipped them, so they aren’t drafted again.</p>
+          </section>
+        )}
+        {section === 'clean-up' && <CleanupSection />}
+        {section === 'start-over' && <StartOverSection resetSettings={resetAll} busy={act.busy} />}
+        </div>
+      </div>
     </main>
   )
 }
