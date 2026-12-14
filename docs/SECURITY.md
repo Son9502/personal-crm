@@ -87,6 +87,12 @@ What the app reads, what it stores, and how it's locked down.
   names, nickname, numbers, emails, birthday, other dates and group names are asked for;
   never notes, addresses or photos. Nothing is saved until you import, and then only the
   people you pick. Tests can't reach the real Contacts app (`conftest.py` blocks it).
+- **The Calendar app is read only when you ask** (Events → Import from Calendar, or
+  `crm event import`), over Apple events, so macOS asks you once. Only each event's title,
+  start and end, all day or not, location, calendar name, id and attendees' names and
+  emails are asked for; never its notes, description or alarms. Nothing is saved until
+  you import, and then only the events you pick. Demo mode refuses it, and tests can't
+  reach the real Calendar app (`conftest.py` blocks it).
 - **Full Disk Access goes to a private Python** (`~/.personal-crm/runtime`), not the shared
   one, so other scripts can't read your files through it. The daily log is owner-only and
   trimmed to the last 30 runs.

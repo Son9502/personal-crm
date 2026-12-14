@@ -98,7 +98,9 @@ export default function Help() {
             who was there (after). Tick <strong>Met here</strong> for people you met there, and add a line about
             anyone. Being at a past event with someone counts as being in touch; events show on the calendar and
             on each person’s timeline. A <strong>Message after</strong> is drafted for everyone there the day
-            after, to approve in Drafts.</dd>
+            after, to approve in Drafts. <Link to="/events/import">Import from Calendar</Link> brings in events from
+            this Mac’s Calendar app (title, time, place and attendees who are your contacts; never notes), each
+            only once.</dd>
           <dt><Link to="/contacts">Contacts</Link></dt>
           <dd>Everyone, with search, tags and "most in touch". A contact's page has tabs: Overview
             (details, keep-in-touch, write a message), Notes, Activity (chart and conversation patterns),

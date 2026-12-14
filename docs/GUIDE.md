@@ -221,6 +221,15 @@ passed, then **Who was there**. Give it a start and end time if you like; the ca
 shows it. Being at a past event with someone counts as being in touch, the same as a
 logged catch-up, so their reach-out reminder waits.
 
+**Import from Calendar** (the Events page, or `crm event import`) reads the events in
+this Mac's Calendar app that start between two days (30 days back to 30 ahead to start
+with; about half a minute for two months). It shows each one with its time, place and
+calendar, and which attendees are your contacts (by email, or the only contact with that
+name). Turn calendars off (Birthdays, Holidays…; remembered on that browser), tick what
+you want and **Import**. Each comes in once: an event already imported is marked, never
+added twice (a repeating event comes in once for each day it's in the range asked). Its
+notes are never read. Add anyone who isn't matched on the event's page afterwards.
+
 **Message after:** add one on the event's page ("So good to see you at {event}, {first}!";
 also `{last}` and `{name}`), and the day after the event the daily run drafts it for
 everyone there, labelled "After <event>". Approve, change or skip each one in Drafts like
@@ -333,7 +342,7 @@ opens it logged in. It's for trying things out, showing the app, and screenshots
   made-up people, activity, reminders, family, gift ideas and messages in every state
 - its own API token, kept in that folder: never your Keychain token
 - always dry run, and the digest is never texted to anyone
-- it never reads Messages, WhatsApp, call history or the Contacts app, and never runs
+- it never reads Messages, WhatsApp, call history, the Contacts app or Calendar, and never runs
   Tailscale; anything that would is refused
 - a **Demo** badge in the top bar
 

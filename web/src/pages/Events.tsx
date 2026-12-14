@@ -38,7 +38,10 @@ export default function Events() {
     <main className="page">
       <div className="page-head">
         <h1>Events</h1>
-        <button className="primary" onClick={() => setAdding((v) => !v)}>{adding ? 'Cancel' : 'New event'}</button>
+        <div className="actions">
+          <Link to="/events/import" className="button-link">Import from Calendar</Link>
+          <button className="primary" onClick={() => setAdding((v) => !v)}>{adding ? 'Cancel' : 'New event'}</button>
+        </div>
       </div>
       <p className="muted small">
         Parties, dinners, weddings: who’s going, who was there and who you met. Being at one with someone counts

@@ -592,3 +592,22 @@ export interface EventDetail {
   created_at: string
   people: EventPerson[]
 }
+
+/** One event from the Calendar app, as it would come in (POST /events/calendar/preview). */
+export interface CalendarItem {
+  /** Calendar's id and the day: what makes it "in already". */
+  key: string
+  title: string
+  day: string
+  starts_at: string | null
+  ends_at: string | null
+  all_day: boolean
+  place: string | null
+  calendar: string | null
+  /** Attendees who are your contacts. */
+  people: { id: number; name: string; how: 'email' | 'name' }[]
+  /** Attendees who aren't, and their names (up to 20). */
+  others: number
+  other_names: string[]
+  event_id: number | null
+}

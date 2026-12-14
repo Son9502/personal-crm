@@ -25,6 +25,7 @@ from . import (
     gifts,
     holidays,
     lookup,
+    maccalendar,
     maccontacts,
     manage,
     media,
@@ -564,6 +565,19 @@ def build_parser() -> argparse.ArgumentParser:
     ee.add_argument("--time", help='start time ("" clears it and the end)')
     ee.add_argument("--until", help='end time ("" clears it)')
     ee.add_argument("--message", help='the message after it ("" removes it and its unsent drafts)')
+    eim = _command(esub, "import", "bring in events from this Mac's Calendar app",
+                   "Shows what it found first (with the contacts among each one's attendees) and asks "
+                   "before adding; one already imported is never added again. Reads only the title, "
+                   "times, location, calendar and attendees, never notes. macOS asks once to allow it.",
+                   examples=["crm event import", "crm event import --from 2026-11-01 --to 2026-12-31",
+                             'crm event import --calendar "Partiful" --yes'])
+    eim.add_argument("--from", dest="start", metavar="YYYY-MM-DD", type=date.fromisoformat,
+                     help="the first day (default 30 days ago)")
+    eim.add_argument("--to", dest="end", metavar="YYYY-MM-DD", type=date.fromisoformat,
+                     help="the last day (default 30 days from now)")
+    eim.add_argument("--calendar", action="append", metavar="NAME",
+                     help="only this calendar (repeat for more)")
+    eim.add_argument("--yes", action="store_true", help="import without asking")
     efu = _command(esub, "follow-up", "draft the message after it now (it's over) for anyone without one",
                    examples=["crm event follow-up 3"])
     efu.add_argument("event", type=int)
@@ -1868,6 +1882,32 @@ def _event(args, conn, today) -> int:
     elif a == "note":
         events.set_person(conn, args.event, args.id, note=args.text)
         print("Note saved" if args.text.strip() else "Note cleared")
+    elif a == "import":
+        start = args.start or today - timedelta(days=30)
+        end = args.end or today + timedelta(days=30)
+        items = maccalendar.preview(conn, maccalendar.read(start, end))
+        if args.calendar:
+            wanted = {c.lower() for c in args.calendar}
+            items = [x for x in items if (x["calendar"] or "").lower() in wanted]
+        new = [x for x in items if not x["event_id"]]
+        print(f"Calendar, {start} to {end}: {len(items)} event(s), {len(new)} not imported yet")
+        for x in items:
+            when = x["day"] + (f" {x['starts_at']}" if x["starts_at"] else "")
+            who = ", ".join(p["name"] for p in x["people"])
+            more = f"{' + ' if who else ''}{x['others']} not in contacts" if x["others"] else ""
+            state = f"  (in already: #{x['event_id']})" if x["event_id"] else ""
+            print(f"  {when:<16} {x['title']}" + (f" at {x['place']}" if x["place"] else "")
+                  + (f"  [{x['calendar']}]" if x["calendar"] else "") + state)
+            if who or more:
+                print(f"      with {who}{more}")
+        if not new:
+            return 0
+        if not args.yes:
+            if input(f"Import these {len(new)}? [y/N] ").strip().lower() not in ("y", "yes"):
+                print("Nothing imported")
+                return 0
+        r = maccalendar.import_items(conn, new, today)
+        print(f"Imported {len(r['added'])} event(s): crm event list")
     elif a == "follow-up":
         e = events.get(conn, args.event, today)
         if e["upcoming"] or e["day"] == today.isoformat():

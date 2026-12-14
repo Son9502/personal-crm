@@ -81,6 +81,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M53 | Tags from a list, show filter, About, the contact that's you | None |
 | M54 | A contact's timeline | None |
 | M55 | Events | None |
+| M56 | Import from Calendar | None |
 
 ### M1. Setup and encryption
 
@@ -1237,6 +1238,25 @@ About 20 minutes. Merge, then `make restart` (schema v33; a backup is made first
 | 55.21 | On the next-Saturday event: **Message after → Add one** → Save | "Drafted for everyone there on <the Sunday> (by the daily run)" | |
 | 55.22 | `crm event show <id>` for both | "Who was there:" with each message's status; "Who's going:" and "Message after (goes …)" | |
 | 55.23 | **Delete** all the test events | They're gone from Events, the calendar and the timelines; their skipped drafts stay in history | |
+
+### M56. Import from Calendar
+
+About 10 minutes. Merge, then `make restart` (no schema change). Nothing is sent; this reads your Calendar and adds only what you pick.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 56.1 | Events → **Import from Calendar** | From 30 days ago, To 30 days from now, **Look in Calendar** | |
+| 56.2 | **Look in Calendar** | "Reading Calendar…"; macOS may ask to let Python control Calendar the first time → **Allow**. Then "N events in Calendar" after about half a minute | |
+| 56.3 | If it said Calendar wasn't allowed | System Settings → Privacy & Security → Automation → the Python under it → turn **Calendar** on; **Look in Calendar** again | |
+| 56.4 | The list | Each event with its day and time (or "all day"), place and calendar; "With …" for attendees who are your contacts, "not in contacts: …" for the rest | |
+| 56.5 | Click calendars you don't want (Birthdays, Holidays…) | They fade and their events go; reload the page and look again: still off | |
+| 56.6 | Search a word from one event's title | Only matching events | |
+| 56.7 | Tick two events → **Import 2** | "Imported 2 events." with **See events**; both now say **in Carmen** and can't be ticked | |
+| 56.8 | **Show ones already in** | They're listed, with **in Carmen** linking to each event | |
+| 56.9 | Open one of them | The title, day, time and place from Calendar; matched attendees under Who was there / Who's going | |
+| 56.10 | **Look in Calendar** again, then **Show ones already in** | Those two are still marked **in Carmen** (never added twice) | |
+| 56.11 | `crm event import --calendar "<one calendar>"` → **n** | The same events, "(in already: #…)" for the two; "Nothing imported" | |
+| 56.12 | Delete the two imported events if you don't want them | They're gone; **Look in Calendar** offers them again | |
 
 ## 3. When to run what
 

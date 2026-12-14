@@ -154,6 +154,7 @@ crm timeline 4                                        # everything about them by
 crm event add "Jo's party" --on 2026-12-05 --time 7pm --until 11pm --with 4 5 --met 9   # (--at, --notes)
 crm event edit 3 --message "So good to see you at {event}, {first}!"   # drafted for everyone there the day after
 crm event follow-up 3                                 # draft that message now, once it's over
+crm event import                                      # from the Calendar app (--from, --to, --calendar NAME, --yes)
 crm event list                                        # newest first (--search jo); crm event show 3
 crm event with 3 7 --met                              # add people (without, met 3 7 [--not], note 3 7 "...")
 crm remind add 4 "ask how the interview went" --in 2w # or --on 2027-01-15
