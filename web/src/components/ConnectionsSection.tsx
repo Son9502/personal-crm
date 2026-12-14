@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { ApiError, del, get, post, put } from '../api.ts'
 import { fmtDay } from '../prefs.ts'
-import type { Contact, ContactConnections, EventRow, LinkKind, Suggestion } from '../types.ts'
+import type { Contact, ContactConnections, EventRow, LinkKind, NamedCircle, Suggestion } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import PersonSelect from './PersonSelect.tsx'
 import { LINK_KINDS, kindLabel, personOptions } from '../connectionsShared.ts'
@@ -97,11 +97,81 @@ export default function ConnectionsSection({ contactId, name, isMe }: { contactI
           ))}
         </ul>
       )}
+      {!isMe && <CirclesRow contactId={contactId} first={first} inCircles={data.circles} onDone={done} />}
       {count === 0 && !adding && <p className="muted">{isMe ? 'Nobody linked to you yet.'
         : `None yet. Say who you met ${first} through, how you know ${first}, or who ${first} knows.`}</p>}
       {!isMe && <p className="small"><Link to={`/connections?focus=${contactId}`}>See {first} on the connections graph</Link></p>}
       <Suggestions items={data.suggestions} focus={contactId} onDone={done} />
     </section>
+  )
+}
+
+/** "In circles: Uni friends ×, Book club ×  [Add to a circle ▾]": the named circles
+ *  they're in, with a way to put them in another (or a new one). */
+function CirclesRow({ contactId, first, inCircles, onDone }: {
+  contactId: number; first: string; inCircles: { id: number; name: string }[]; onDone: (m: string) => void
+}) {
+  const [all, setAll] = useState<NamedCircle[]>([])
+  const [pick, setPick] = useState('')
+  const [newName, setNewName] = useState('')
+  const act = useAction()
+  useEffect(() => { get<NamedCircle[]>('/circles').then(setAll).catch(() => {}) }, [inCircles])
+  const mine = new Set(inCircles.map((c) => c.id))
+  const others = all.filter((c) => !mine.has(c.id))
+
+  async function add(e: FormEvent) {
+    e.preventDefault()
+    const r = await act.run(() => pick === 'new'
+      ? post('/circles', { name: newName, contact_ids: [contactId] })
+      : post(`/circles/${pick}/people`, { contact_ids: [contactId] }))
+    if (r) {
+      const name = pick === 'new' ? newName.trim() : all.find((c) => String(c.id) === pick)?.name
+      setPick(''); setNewName(''); onDone(`Added ${first} to ${name}.`)
+    }
+  }
+  async function takeOut(c: { id: number; name: string }) {
+    if (await act.run(() => post(`/circles/${c.id}/people/remove`, { contact_ids: [contactId] }))) {
+      onDone(`Took ${first} out of ${c.name}.`)
+    }
+  }
+
+  return (
+    <form className="stack conn-circles" onSubmit={add}>
+      <div className="filters">
+        <div className="field grow">
+          <span className="muted small">In circles</span>
+          {inCircles.length > 0 ? (
+            <ul className="plain chips">
+              {inCircles.map((c) => (
+                <li key={c.id} className="chip">
+                  <Link to={`/connections?circle=${c.id}`}>{c.name}</Link>
+                  <button type="button" className="link" disabled={act.busy} aria-label={`Take ${first} out of ${c.name}`}
+                    onClick={() => takeOut(c)}>×</button>
+                </li>
+              ))}
+            </ul>
+          ) : <span className="muted small">None yet: circles are groups you name, like “Uni friends”.</span>}
+        </div>
+        <div className="field">
+          <label htmlFor={`circle-pick-${contactId}`}>Add to a circle</label>
+          <select id={`circle-pick-${contactId}`} value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">Choose…</option>
+            {others.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <option value="new">New circle…</option>
+          </select>
+        </div>
+        {pick === 'new' && (
+          <div className="field">
+            <label htmlFor={`circle-new-${contactId}`}>Its name</label>
+            <input id={`circle-new-${contactId}`} value={newName} maxLength={60} placeholder="Uni friends" autoFocus
+              onChange={(e) => setNewName(e.target.value)} />
+          </div>
+        )}
+        {pick && <div className="field"><span aria-hidden="true">&nbsp;</span>
+          <button className="primary" disabled={act.busy || (pick === 'new' && !newName.trim())}>Add</button></div>}
+      </div>
+      {act.error && <p className="error">{act.error}</p>}
+    </form>
   )
 }
 

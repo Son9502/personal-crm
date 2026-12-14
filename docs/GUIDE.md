@@ -318,6 +318,14 @@ apart: "Your family" is the one you're in, others take a surname most of them sh
 **tag** with two or more people on the graph. Families are always shaded softly, with their
 name above (**Shade families** turns that off). **Show** hides group chats or events.
 
+You can make circles of your own too ("Uni friends", "Book club"): **New circle** under
+Your circles (a name, then pick people), or **Add to a circle** on someone's People & gifts,
+where the circles they're in show with × to take them out. Yours are listed first under
+**Yours**; **Edit** renames one, changes who's in it or deletes it (its people stay). Their
+people show on the graph even before you've linked them. From the terminal:
+`crm circle new "Uni friends" 4 7 9`, `crm circle add 1 12`, `crm circle remove 1 12`,
+`crm circle rename 1 "College"`, `crm circle delete 1`, `crm circle list`.
+
 To move around: drag the background, or use the arrow keys (click the graph first). To
 zoom: scroll, pinch, double-click, the **+ − Fit** buttons, or + and − (0 fits everything
 again). Drag people to arrange them (**Reset** puts them back). Search a name and press

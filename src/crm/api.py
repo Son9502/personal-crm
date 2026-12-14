@@ -257,6 +257,15 @@ class PairIn(BaseModel):
     b: int
 
 
+class CircleIn(BaseModel):
+    name: str
+    contact_ids: list[int] = []
+
+
+class CircleEdit(BaseModel):
+    name: str
+
+
 class CalendarRange(BaseModel):
     start: date
     end: date
@@ -1330,6 +1339,33 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         """"Not related": the pair isn't suggested again."""
         connections.dismiss(conn, payload.a, payload.b)
         return {"dismissed": [payload.a, payload.b]}
+
+    @app.get("/circles", dependencies=guarded)
+    def circles_list(conn=Depends(get_conn)):
+        """Your named circles, each with its people."""
+        return connections.list_circles(conn)
+
+    @app.post("/circles", dependencies=guarded, status_code=201)
+    def circle_add(payload: CircleIn, conn=Depends(get_conn)):
+        return {"id": connections.new_circle(conn, payload.name, payload.contact_ids)}
+
+    @app.patch("/circles/{circle_id}", dependencies=guarded)
+    def circle_rename(circle_id: int, payload: CircleEdit, conn=Depends(get_conn)):
+        connections.rename_circle(conn, circle_id, payload.name)
+        return dict(connections.get_circle(conn, circle_id))
+
+    @app.delete("/circles/{circle_id}", dependencies=guarded)
+    def circle_remove(circle_id: int, conn=Depends(get_conn)):
+        connections.delete_circle(conn, circle_id)
+        return {"removed": circle_id}
+
+    @app.post("/circles/{circle_id}/people", dependencies=guarded)
+    def circle_people_add(circle_id: int, payload: ContactIds, conn=Depends(get_conn)):
+        return {"added": connections.add_to_circle(conn, circle_id, payload.contact_ids)}
+
+    @app.post("/circles/{circle_id}/people/remove", dependencies=guarded)
+    def circle_people_remove(circle_id: int, payload: ContactIds, conn=Depends(get_conn)):
+        return {"removed": connections.remove_from_circle(conn, circle_id, payload.contact_ids)}
 
     @app.get("/today", dependencies=guarded)
     def today_view(today: date | None = None, conn=Depends(get_conn)):

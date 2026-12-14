@@ -641,7 +641,16 @@ export interface ContactConnections {
   introduced: { id: number; name: string; note: string | null }[]
   /** id is null for a family link from Family & gifts (edit it there). */
   links: { id: number | null; other: { id: number; name: string; me: boolean }; kind: LinkKind; word: string; note: string | null }[]
+  /** The named circles they're in. */
+  circles: { id: number; name: string }[]
   suggestions: Suggestion[]
+}
+
+/** A circle you named yourself (GET /circles). */
+export interface NamedCircle {
+  id: number
+  name: string
+  members: { id: number; name: string; archived: boolean }[]
 }
 
 export type GraphEdgeKind = 'met' | LinkKind | 'member' | 'at' | 'you'
@@ -675,7 +684,8 @@ export interface GraphEdge {
 export interface ConnectionsGraph {
   nodes: GraphNode[]
   edges: GraphEdge[]
-  circles: { key: string; kind: 'family' | 'through' | 'group' | 'event' | 'tag'; name: string; id: number | string; members: number[] }[]
+  /** Your named circles (kind custom, with circle_id) first, then the ones found on their own. */
+  circles: { key: string; kind: 'custom' | 'family' | 'through' | 'group' | 'event' | 'tag'; name: string; id: number | string; circle_id?: number; members: number[] }[]
   most_connected: { id: number; name: string; links: number } | null
   connector: { id: number; name: string; introduced: number } | null
   people: number

@@ -152,6 +152,11 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   shaded softly on the graph with its name; every tag with two or more people on the
   graph is a circle too. Click any circle to light it up and shade it. **Shade families**
   turns the soft shading off.
+- **Circles you name yourself** ("Uni friends", "Book club"): **New circle** on the
+  Connections page, or **Add to a circle** on someone's People & gifts. They're listed first
+  under Your circles (Edit renames, changes who's in it or deletes it), light up and shade
+  like the others, and put their people on the graph even with no link yet. Merging moves
+  them; `crm circle` (new, add, remove, rename, delete, list) does it from the terminal.
 
 ## v4: WhatsApp, tidying up, bulk changes
 
