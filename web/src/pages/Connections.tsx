@@ -43,6 +43,21 @@ const SHOWS: { key: Show; label: string }[] = [
   { key: 'people', label: 'People only' },
 ]
 
+type Spacing = 'dense' | 'normal' | 'spread'
+/** How far apart the map lays people out, compared with the size of their names. */
+const SPACINGS: { key: Spacing; label: string; scale: number }[] = [
+  { key: 'dense', label: 'Dense', scale: 0.6 },
+  { key: 'normal', label: 'Normal', scale: 1 },
+  { key: 'spread', label: 'Spread out', scale: 1.7 },
+]
+const SPACING_KEY = 'connections:spacing'
+function loadSpacing(): Spacing {
+  try {
+    const v = localStorage.getItem(SPACING_KEY)
+    return v === 'dense' || v === 'spread' ? v : 'normal'
+  } catch { return 'normal' }
+}
+
 const key = (id: number | string) => String(id)
 const PHRASES: Record<LinkKind, string> = {
   family: 'is family of', friends: 'is friends with', close: 'is close friends with', work: 'works with',
@@ -89,6 +104,7 @@ export default function Connections() {
   const [show, setShow] = useState<Show>('all')
   const [suggested, setSuggested] = useState(true)
   const [shade, setShade] = useState(true)   // a soft area behind each family
+  const [spacing, setSpacing] = useState<Spacing>(loadSpacing)
   const [adding, setAdding] = useState<number | null | false>(false)   // false: closed; a number: from them
   const [editing, setEditing] = useState<number | 'new' | null>(null)  // a named circle (its id), or a new one
   const [moved, setMoved] = useState<Map<string, Pos>>(new Map())
@@ -120,6 +136,7 @@ export default function Connections() {
   const sizes = useMemo(() => new Map(nodes.map((n) => [key(n.id), sizeOf(n)])), [nodes])
 
   const placed = useMemo(() => {
+    const scale = SPACINGS.find((s) => s.key === spacing)?.scale ?? 1
     const le: LayoutEdge[] = edges.map((e) => ({
       a: key(e.a), b: key(e.b),
       strength: e.kind === 'you' ? 0.15 : e.kind === 'member' || e.kind === 'at' ? 0.5 : 1,
@@ -127,9 +144,12 @@ export default function Connections() {
     }))
     const pinned = me ? key(me.id) : null
     const pos = layout(nodes.map((n) => key(n.id)), le, pinned, W, H)
-    separate(pos, sizes, pinned)
+    // Spacing stretches (or squeezes) the map around you; names stay the same size, so
+    // the gaps between them grow or shrink. Then nothing is left overlapping.
+    for (const p of pos.values()) { p.x = W / 2 + (p.x - W / 2) * scale; p.y = H / 2 + (p.y - H / 2) * scale }
+    separate(pos, sizes, pinned, 8 * scale)
     return pos
-  }, [nodes, edges, me, sizes])
+  }, [nodes, edges, me, sizes, spacing])
   const at = (id: string): Pos => moved.get(id) ?? placed.get(id) ?? { x: W / 2, y: H / 2 }
 
   // The view that fits everything (with a margin), used until you zoom or pan.
@@ -309,6 +329,19 @@ export default function Connections() {
           <select id="cg-show" value={show} onChange={(e) => setShow(e.target.value as Show)}>
             {SHOWS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
+        </div>
+        <div className="field">
+          <span className="label" id="cg-spacing">Spacing</span>
+          <div className="seg" role="group" aria-labelledby="cg-spacing">
+            {SPACINGS.map((s) => (
+              <button key={s.key} type="button" aria-pressed={spacing === s.key} className={spacing === s.key ? 'on' : ''}
+                onClick={() => {
+                  // a new layout: drop where you'd dragged people to, and fit it all in again
+                  setSpacing(s.key); setMoved(new Map()); setView(null)
+                  try { localStorage.setItem(SPACING_KEY, s.key) } catch { /* storage off */ }
+                }}>{s.label}</button>
+            ))}
+          </div>
         </div>
         <label className="check">
           <input type="checkbox" checked={shade} onChange={(e) => setShade(e.target.checked)} />

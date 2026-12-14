@@ -22,7 +22,6 @@ const KINDS: { kind: CalendarKind; label: string }[] = [
   { kind: 'reach_out', label: 'Reach out' },
 ]
 const SHOWN_KEY = 'calendar:hidden'
-const MAX_CHIPS = 3
 
 const STATUS_TEXT: Record<string, string> = {
   draft: 'to review', approved: 'approved', sent: 'sent', failed: 'failed', unknown: 'check Messages',
@@ -91,6 +90,21 @@ function chipText(e: CalendarEvent): string {
     case 'message': return `To ${e.name}`
     case 'reminder': return `${e.name}: ${e.title}`
     case 'reach_out': return `Reach out: ${e.name}`
+  }
+}
+
+/** Where a chip in the grid goes: the page you'd change that item on. */
+function chipHref(e: CalendarEvent): string | null {
+  switch (e.kind) {
+    case 'event': return e.event_id ? `/events/${e.event_id}` : null
+    case 'holiday': return e.holiday_id ? `/holidays/${e.holiday_id}` : null
+    case 'message': return '/drafts'
+    case 'reach_out': return '/reach-out'
+    case 'birthday':
+    case 'anniversary':
+      if (e.relation_id) return `/contacts/${e.contact_id}?tab=people`
+      return e.contact_id ? `/contacts/${e.contact_id}` : null
+    default: return e.contact_id ? `/contacts/${e.contact_id}` : null
   }
 }
 
@@ -218,41 +232,36 @@ export default function Calendar() {
   const shownCount = [...byDay.values()].reduce((n, list) => n + list.length, 0)
 
   return (
-    <main className="page wide calendar">
-      <div className="page-head">
-        <div>
-          <h1>Calendar</h1>
-          <p className="muted">Birthdays and other dates, holidays, events, messages going out, reminders, and who’s
-            due a message. Click a day to see everything on it.</p>
-        </div>
-      </div>
-      {error && <p className="error">{error}</p>}
-
+    <main className="page page-wide calendar">
       <div className="cal-bar">
-        <div className="actions">
-          <button onClick={() => step(-1)} aria-label={view === 'month' ? 'Previous month' : 'Previous week'}>‹</button>
+        <div className="cal-nav">
+          <button className="cal-step" onClick={() => step(-1)} aria-label={view === 'month' ? 'Previous month' : 'Previous week'}>‹</button>
+          <h1 className="cal-title">{title}</h1>
+          <button className="cal-step" onClick={() => step(1)} aria-label={view === 'month' ? 'Next month' : 'Next week'}>›</button>
           <button onClick={() => go({ day: today })} disabled={anchor === today}>Today</button>
-          <button onClick={() => step(1)} aria-label={view === 'month' ? 'Next month' : 'Next week'}>›</button>
-          <h2 className="cal-title">{title}</h2>
         </div>
-        <div className="tabs cal-views" role="tablist">
+        <div className="seg" role="group" aria-label="View">
           {(['month', 'week'] as const).map((v) => (
-            <button key={v} role="tab" aria-selected={view === v} className={`tab${view === v ? ' active' : ''}`}
+            <button key={v} type="button" aria-pressed={view === v} className={view === v ? 'on' : ''}
               onClick={() => go({ view: v })}>{v === 'month' ? 'Month' : 'Week'}</button>
           ))}
         </div>
       </div>
+      <p className="muted small cal-intro">Birthdays and other dates, holidays, events, messages going out, reminders,
+        and who’s due a message. Click a day to see everything on it, or click an item to open it.</p>
+      {error && <p className="error">{error}</p>}
 
       <fieldset className="cal-filters plain-fieldset">
         <legend className="sr-only">Show</legend>
         {KINDS.map(({ kind, label }) => (
-          <label key={kind} className={`check k-${kind}`}>
+          <label key={kind} className={`check cal-filter k-${kind}${hidden.has(kind) ? ' off' : ''}`}>
             <input type="checkbox" checked={!hidden.has(kind)} onChange={() => toggle(kind)} />
             <span className="cal-dot" aria-hidden />{label}
           </label>
         ))}
       </fieldset>
 
+      <div className="cal-layout">
       <div className={`cal-grid cal-${view}`} role="grid" aria-label={title}>
         <div className="cal-row cal-head" role="row">
           {headers.map((h) => <div key={h} role="columnheader" className="cal-weekday">{h}</div>)}
@@ -261,31 +270,37 @@ export default function Calendar() {
           <div className="cal-row" role="row" key={week[0]}>
             {week.map((d) => {
               const list = byDay.get(d) ?? []
-              const limit = view === 'week' ? list.length : MAX_CHIPS
               const classes = ['cal-cell', d === today && 'today', d === selected && 'selected',
                 view === 'month' && !d.startsWith(month) && 'outside'].filter(Boolean).join(' ')
+              // The cell selects its day; each chip opens its own page.
               return (
-                <button key={d} role="gridcell" className={classes} aria-selected={d === selected}
-                  aria-label={`${friendlyDay(d)}: ${list.length === 0 ? 'nothing' : `${list.length} item${list.length === 1 ? '' : 's'}`}`}
+                <div key={d} role="gridcell" className={classes} aria-selected={d === selected}
                   onClick={() => go({ day: d })}>
-                  <span className="cal-num">{view === 'week' ? fmtDay(d, false) : toDate(d).getDate()}</span>
+                  <button type="button" className="cal-num"
+                    aria-label={`${friendlyDay(d)}: ${list.length === 0 ? 'nothing' : `${list.length} item${list.length === 1 ? '' : 's'}`}`}
+                    onClick={(ev) => { ev.stopPropagation(); go({ day: d }) }}>
+                    {view === 'week' ? fmtDay(d, false) : toDate(d).getDate()}
+                  </button>
                   <span className="cal-chips">
-                    {list.slice(0, limit).map((e) => (
-                      <span key={eventKey(e)} className={`cal-chip k-${e.kind}${isQuiet(e) ? ' quiet' : ''}`}>
-                        <span className="cal-dot" aria-hidden />{chipText(e)}
-                      </span>
-                    ))}
-                    {list.length > limit && <span className="cal-more">+{list.length - limit} more</span>}
+                    {list.map((e) => {
+                      const cls = `cal-chip k-${e.kind}${isQuiet(e) ? ' quiet' : ''}`
+                      const text = chipText(e)
+                      const href = chipHref(e)
+                      return href
+                        ? <Link key={eventKey(e)} to={href} className={cls} title={text}
+                          onClick={(ev) => ev.stopPropagation()}><span className="cal-dot" aria-hidden />{text}</Link>
+                        : <span key={eventKey(e)} className={cls} title={text}><span className="cal-dot" aria-hidden />{text}</span>
+                    })}
                   </span>
-                </button>
+                </div>
               )
             })}
           </div>
         ))}
       </div>
-      {data && shownCount === 0 && <p className="muted small">Nothing on these days{hidden.size ? ' (some kinds are hidden)' : ''}.</p>}
-
       <DayList day={selected} events={byDay.get(selected) ?? []} today={data?.today ?? today} />
+      </div>
+      {data && shownCount === 0 && <p className="muted small">Nothing on these days{hidden.size ? ' (some kinds are hidden)' : ''}.</p>}
     </main>
   )
 }

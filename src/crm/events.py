@@ -195,9 +195,13 @@ def remove(conn, event_id: int) -> None:
     conn.commit()
 
 
+FACES = 4   # a few faces on each event in the list
+
+
 def list_events(conn, search: str | None = None, today: date | None = None) -> list[dict]:
-    """Every event, newest first, with how many were there and how many you met. search:
-    words in the name, place, notes or a person's name."""
+    """Every event, newest first, with how many were there and how many you met, and faces:
+    a few of them ({id, name, photo_id}; people you met there and with photos first).
+    search: words in the name, place, notes or a person's name."""
     today_s = (today or date.today()).isoformat()
     rows = [dict(r) for r in conn.execute(
         """SELECT e.id, e.name, e.day, e.starts_at, e.ends_at, e.place, e.notes, e.calendar_uid,
@@ -207,7 +211,13 @@ def list_events(conn, search: str | None = None, today: date | None = None) -> l
            FROM events e LEFT JOIN event_people ep ON ep.event_id = e.id
            LEFT JOIN contacts c ON c.id = ep.contact_id
            GROUP BY e.id ORDER BY e.day DESC, COALESCE(e.starts_at, '') DESC, e.id DESC""")]
+    faces: dict[int, list[dict]] = {}
+    for p in conn.execute(
+            """SELECT ep.event_id, c.id, c.name, c.photo_id FROM event_people ep JOIN contacts c ON c.id = ep.contact_id
+               ORDER BY ep.met DESC, c.photo_id IS NULL, c.name COLLATE NOCASE"""):
+        faces.setdefault(p["event_id"], []).append({"id": p["id"], "name": p["name"], "photo_id": p["photo_id"]})
     for r in rows:
+        r["faces"] = faces.get(r["id"], [])[:FACES]
         r["names"] = sorted((r["names"] or "").split("|") if r["names"] else [], key=str.lower)
         r["upcoming"] = r["day"] > today_s
         r["has_follow_up"] = bool(r["has_follow_up"])

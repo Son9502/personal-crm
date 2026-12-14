@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError, get, post } from '../api.ts'
+import Avatar from '../components/Avatar.tsx'
 import PeopleChooser from '../components/PeopleChooser.tsx'
 import Pager from '../components/Pager.tsx'
 import { DEFAULT_FOLLOW_UP, eventWhen, localToday } from '../eventsShared.ts'
@@ -9,71 +10,110 @@ import type { Contact, EventRow } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import { usePaged } from '../usePaged.ts'
 
-function names(e: EventRow): string {
+function who(e: EventRow): string {
   if (e.names.length === 0) return 'nobody added yet'
-  const shown = e.names.slice(0, 3).join(', ')
-  return e.names.length > 3 ? `${shown} and ${e.names.length - 3} more` : shown
+  const first = e.names.map((n) => n.split(' ')[0])
+  if (first.length <= 2) return `with ${first.join(' and ')}`
+  return `with ${first.slice(0, 2).join(', ')} and ${first.length - 2} more`
 }
 
-/** Every event, newest first: what, when, where and who's going or was there. */
+/** The day as a little calendar page: "DEC" over "16". */
+function DayBadge({ day }: { day: string }) {
+  const [y, m, d] = day.split('-').map(Number)
+  const date = new Date(y, m - 1, d)
+  return (
+    <span className="day-badge" aria-hidden="true">
+      <span className="day-badge-mon">{date.toLocaleDateString(undefined, { month: 'short' })}</span>
+      <span className="day-badge-day">{d}</span>
+    </span>
+  )
+}
+
+type When = 'upcoming' | 'past'
+
+/** Events as cards: coming up (soonest first) or past (newest first), with a few faces. */
 export default function Events() {
   const [rows, setRows] = useState<EventRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [q, setQ] = useState('')
+  const [when, setWhen] = useState<When | null>(null)     // null: coming up if there are any, else past
 
   useEffect(() => {
     get<EventRow[]>('/events').then(setRows)
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load events'))
   }, [])
 
+  const upcomingCount = (rows ?? []).filter((e) => e.upcoming).length
+  const tab: When = when ?? (upcomingCount > 0 ? 'upcoming' : 'past')
   const shown = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
-    return (rows ?? []).filter((e) => words.every((w) =>
+    const list = (rows ?? []).filter((e) => (tab === 'upcoming') === e.upcoming && words.every((w) =>
       [e.name, e.place ?? '', e.notes ?? '', ...e.names].join(' ').toLowerCase().includes(w)))
-  }, [rows, q])
-  const paged = usePaged(shown, 'events', q)
+    return tab === 'upcoming' ? list.reverse() : list    // the API gives newest first
+  }, [rows, q, tab])
+  const paged = usePaged(shown, 'events', `${q}|${tab}`)
 
   return (
-    <main className="page">
+    <main className="page page-wide">
       <div className="page-head">
-        <h1>Events</h1>
+        <div>
+          <h1>Events</h1>
+          <p className="muted">Parties, dinners, weddings: who’s going, who was there and who you met.</p>
+        </div>
         <div className="actions">
           <Link to="/events/import" className="button-link">Import from Calendar</Link>
           <button className="primary" onClick={() => setAdding((v) => !v)}>{adding ? 'Cancel' : 'New event'}</button>
         </div>
       </div>
-      <p className="muted small">
-        Parties, dinners, weddings: who’s going, who was there and who you met. Being at one with someone counts
-        as being in touch, it shows on their timeline and the calendar, and a message after can be drafted for
-        everyone the next day.
-      </p>
+
       {adding && <NewEvent />}
       {error && <p className="error">{error}</p>}
       {rows === null && !error && <p className="muted">Loading…</p>}
-      {rows?.length === 0 && <p className="muted empty">No events yet.</p>}
+      {rows?.length === 0 && <p className="muted empty">No events yet. Being at one with someone counts as being in
+        touch, shows on their timeline and the calendar, and a message after can be drafted for everyone.</p>}
       {rows && rows.length > 0 && (
-        <div className="field toolbar">
-          <label htmlFor="ev-search">Search</label>
-          <input id="ev-search" type="search" value={q} onChange={(e) => setQ(e.target.value)}
-            placeholder="A name, a place, someone who was there" />
+        <div className="filters toolbar">
+          <div className="field">
+            <span className="label" id="ev-when">Show</span>
+            <div className="seg" role="group" aria-labelledby="ev-when">
+              {([['upcoming', `Coming up (${upcomingCount})`], ['past', `Past (${rows.length - upcomingCount})`]] as const)
+                .map(([k, label]) => <button key={k} type="button" aria-pressed={tab === k} className={tab === k ? 'on' : ''}
+                  onClick={() => setWhen(k)}>{label}</button>)}
+            </div>
+          </div>
+          <div className="field grow">
+            <label htmlFor="ev-search">Search</label>
+            <input id="ev-search" type="search" value={q} onChange={(e) => setQ(e.target.value)}
+              placeholder="A name, a place, someone who was there" />
+          </div>
         </div>
       )}
-      {rows && rows.length > 0 && shown.length === 0 && <p className="muted">No events match.</p>}
-      <ul className="contact-list">
+      {rows && rows.length > 0 && shown.length === 0 && <p className="muted">{q ? 'No events match.'
+        : tab === 'upcoming' ? 'Nothing coming up.' : 'No past events.'}</p>}
+      <Pager paged={paged} noun="events" />
+      <ul className="plain card-grid">
         {paged.rows.map((e) => (
           <li key={e.id}>
-            <Link to={`/events/${e.id}`} className="card contact-row">
-              <div>
-                <strong>{e.name}</strong> <span className="id-chip" title="Its id, for crm commands">#{e.id}</span>
-                <div className="muted small">{e.upcoming && e.names.length ? 'Going: ' : ''}{names(e)}</div>
-              </div>
-              <div className="row-meta small">
-                {e.upcoming && <span className="badge">coming up</span>}
-                {e.met > 0 && <span className="badge">{e.upcoming ? 'meeting' : 'met'} {e.met}</span>}
-                {e.has_follow_up && <span className="badge" title="A message after it is drafted the next day">✉ after</span>}
-                <span className="muted">{eventWhen(e)}{e.place ? ` · ${e.place}` : ''}</span>
-              </div>
+            <Link to={`/events/${e.id}`} className="card event-card">
+              <DayBadge day={e.day} />
+              <span className="event-card-main">
+                <strong>{e.name}</strong>
+                <span className="small muted">{eventWhen(e)}{e.place ? ` · ${e.place}` : ''}</span>
+                <span className="event-card-who">
+                  {/* faces is new: a server still running older code doesn't send it */}
+                  {(e.faces ?? []).length > 0 && (
+                    <span className="face-stack">
+                      {(e.faces ?? []).map((f) => <Avatar key={f.id} id={f.id} name={f.name} photoId={f.photo_id} size={26} />)}
+                    </span>
+                  )}
+                  <span className="small muted">{who(e)}</span>
+                </span>
+                <span className="event-card-badges">
+                  {e.met > 0 && <span className="badge">{e.upcoming ? 'meeting' : 'met'} {e.met}</span>}
+                  {e.has_follow_up && <span className="badge" title="A message after it is drafted the next day">✉ after</span>}
+                </span>
+              </span>
             </Link>
           </li>
         ))}

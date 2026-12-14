@@ -90,6 +90,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M62 | Family and tag circles | None |
 | M63 | Circles you name yourself | None |
 | M64 | Contacts, Reach out and Tags layouts | None |
+| M65 | Calendar, Events, Holidays, Report, Settings and Help layouts; Connections spacing | None |
 
 ### M1. Setup and encryption
 
@@ -1441,6 +1442,33 @@ About 10 minutes. Merge, then `make restart` (and ⌘R in an open tab). Nothing 
 | 64.15 | Open **Tags** | A card per tag: faces, people count, Reach out (every … / Not set / Off), Slipping, Messages 30 days, Holidays | |
 | 64.16 | Phone width: Contacts, Reach out, Tags | Contacts keeps name, rhythm and last in touch (no sideways scroll); the bulk bar sits above the tab bar; Reach out buttons wrap; tag cards stack | |
 | 64.17 | Clean up: tick A and B → **Take a tag off** → Test bulk; **Set how often** → Go by their tags; delete the Test bulk circle; unsnooze the person from 64.13 on their page | All back as before | |
+
+### M65. Calendar, Events, Holidays, Report, Settings and Help layouts; Connections spacing
+
+About 10 minutes. Merge, then `make restart` (and ⌘R in an open tab). Nothing is sent or changed.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 65.1 | Open **Calendar** | The month as the title with ‹ › either side and **Today**; Month / Week switch on the right; the kinds as pills | |
+| 65.2 | ‹, ›, then **Today** | The month changes; Today comes back to this month (greyed out when you're on it) | |
+| 65.3 | Untick **Holidays** | Its pill fades and holidays leave the grid | |
+| 65.4 | Wide window (1280px+): click a day | Everything on it shows beside the month; narrower, it's below | |
+| 65.5 | **Week** | The week's days with everything on each | |
+| 65.6 | Open **Events** | **Coming up (n)** selected when there are any: cards with the day as a little calendar page, when and where, a few faces and "with …", soonest first | |
+| 65.7 | **Past (n)**; search a person's name | Past events newest first; only those with them | |
+| 65.8 | Open **Holidays** | "Coming up": cards for the next two months (date, who gets them, drafted N days ahead, when they send, the greeting); "Later": a table | |
+| 65.9 | Sort by **Name**; **Delete several…** | One table of all of them, with tick boxes when deleting (then **Done**, without deleting) | |
+| 65.10 | Open **Report**; switch **Show** to **By tag** and back | The switch looks like the others; the tag view and the people table each come back | |
+| 65.11 | Open **Settings** | Sections listed down the left; Appearance shown | |
+| 65.12 | Click **Daily run**, then reload the page | Daily run stays shown (`?section=daily-run` in the address) | |
+| 65.13 | On Reach out with reminders off, or Help, click a **Settings** link | It opens the right section (Reach-out reminders, Daily run, Phone or Tidy-up) | |
+| 65.14 | Phone width: Calendar, Events, Holidays, Settings | Calendar title fits, days show dots; event cards stack; settings sections are a row along the top that scrolls sideways | |
+| 65.15 | Calendar: click an event's name in a day's square | Its event page opens (a holiday opens the holiday, a birthday the person) | |
+| 65.16 | Calendar: a day with more items than fit | Every item is there; scroll inside the square to see the rest. Click the day number or the empty space: the day is picked, nothing opens | |
+| 65.17 | Calendar on a wide window: pick a busy day | The list beside the month scrolls on its own when it's taller than the window | |
+| 65.18 | Connections: **Spacing** → **Dense**, then **Spread out** | Dense: people closer together, names bigger; Spread out: more room between them. Dragged people go back; the choice stays after a reload | |
+| 65.19 | Open **Help** | Sections down the left, How it works shown; click **When something goes wrong**, reload: it stays (`?section=trouble`) | |
+| 65.20 | Help at phone width | The sections are a row along the top that scrolls sideways | |
 
 ## 3. When to run what
 

@@ -59,7 +59,7 @@ export default function Suggestions() {
       {data && data.made_on === null && (
         <p className="muted">No suggestions yet: the first daily run of each month makes them, or Check now.</p>
       )}
-      {data?.made_on && <p className="muted small">From {fmtDay(data.made_on)}. Cutoffs: <Link to="/settings">Settings</Link> →
+      {data?.made_on && <p className="muted small">From {fmtDay(data.made_on)}. Cutoffs: <Link to="/settings?section=tidy-up">Settings</Link> →
         Tidy-up.</p>}
 
       {data && data.archive.length > 0 && (

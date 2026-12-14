@@ -202,7 +202,14 @@ in for 30 days, through restarts. So far it has:
   approve it for a later date, or send it now. Every send shows the exact text and asks
   first, and the menu says when sending is paused or in dry run.
   Their personal holiday messages are listed and written there too.
-- **Holidays:** every holiday with its next date; add one (same date every year, a weekday
+- **Calendar:** the month (or a week) with ‹ › and **Today**; birthdays, anniversaries and
+  other dates, holidays, events, messages going out, reminders and who's due, each kind a
+  pill you can turn off. Click an item to open it (an event, a holiday, the person), or a
+  day for everything on it: beside the month on a wide window, below it otherwise. A busy
+  day scrolls inside its square, and the list beside the month scrolls too.
+- **Holidays:** the ones in the next two months are cards (who gets them, how many days
+  ahead they're drafted, when they go, the greeting); the rest of the year is a table
+  below. Add one (same date every year, a weekday
   rule, or a date per year); on its page, edit the name, greeting, days ahead and date
   rule, add or remove listed dates, give it to tags, exclude or include people, see who
   gets it, and write its messages (personal, tag, pool) or import a pool.
@@ -237,9 +244,11 @@ in for 30 days, through restarts. So far it has:
   local model is set up. Report has a **You start** column.
 - **Import contacts:** Contacts → Import from Contacts (.vcf): choose an exported vCard
   file, narrow it (name, birthday, messaged recently), untick anyone, add tags, import.
-- **Settings** (bottom of the menu): theme, accent colour, font, text size, date and time format,
-  results per page, when the daily run happens, and downloading your contacts as a .vcf.
-- **Help** (bottom of the menu): how a message goes from draft to sent, each page, approving by
+- **Settings** (bottom of the menu): its sections are listed down the left (along the top on
+  a phone) and shown one at a time: Appearance (theme, accent colour, font, text size), Dates
+  and times, Lists, Reach-out reminders, Daily run, Phone, Export (your contacts as a .vcf),
+  Tidy-up, Clean up and Start over. Links elsewhere open the right section.
+- **Help** (bottom of the menu, sections down the left like Settings, one at a time): how a message goes from draft to sent, each page, approving by
   reply, the menu bar icon, privacy, what to do when something goes wrong, and the
   commands used most.
 
@@ -254,7 +263,8 @@ you met there, and add a line about anyone ("talked about her new job"). A futur
 fine too: its page says **Who's going** (and "Meeting them there") until the day has
 passed, then **Who was there**. Give it a start and end time if you like; the calendar
 shows it. Being at a past event with someone counts as being in touch, the same as a
-logged catch-up, so their reach-out reminder waits.
+logged catch-up, so their reach-out reminder waits. The Events page shows them as cards,
+**Coming up** (soonest first) or **Past** (newest first), each with a few faces.
 
 **Import from Calendar** (the Events page, or `crm event import`) reads the events in
 this Mac's Calendar app that start between two days (30 days back to 30 ahead to start
@@ -342,7 +352,9 @@ people show on the graph even before you've linked them. From the terminal:
 To move around: drag the background, or use the arrow keys (click the graph first). To
 zoom: scroll, pinch, double-click, the **+ − Fit** buttons, or + and − (0 fits everything
 again). Drag people to arrange them (**Reset** puts them back). Search a name and press
-Enter to go to them, or pick a tag.
+Enter to go to them, or pick a tag. **Spacing** packs people closer together (**Dense**:
+bigger names, less room) or spreads them out (**Spread out**: more room between them, zoom in
+to read the names); it's remembered, and puts dragged people back.
 
 **Suggestions** are pairs who might know each other because they're in the same group
 chat (from its members, never its messages), were at the same event (of up to 15 of your

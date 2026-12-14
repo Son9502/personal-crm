@@ -163,6 +163,17 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   shows each person as a bar against their usual gap, with **Write** beside Called, Saw
   them and Snooze; reminders and who has no rhythm yet are on the right. **Tags** are cards
   with a few faces, the reach-out rhythm, who's slipping and messages in the last 30 days.
+- **New layouts for Calendar, Events, Holidays, Report and Settings.** The **Calendar**
+  has the month as its title with ‹ › and Today, the kinds as pills, and on a wide window
+  the day you click beside the month. **Events** are cards (the day as a little calendar
+  page, when and where, a few faces) under **Coming up** and **Past**. **Holidays** in the
+  next two months are cards (who gets them, how far ahead they're drafted, when they go);
+  the rest are a table. **Settings** lists its sections down the left and shows one at a
+  time (a row along the top on a phone), and so does **Help**. **Report** picks People or By
+  tag with a switch.
+- **Calendar items open.** Click an event (or a holiday, or the person) in a day's square to
+  open it; a busy day shows everything and scrolls inside its square instead of "+N more".
+- **Connections spacing.** Dense, Normal or Spread out, remembered.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

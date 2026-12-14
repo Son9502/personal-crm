@@ -119,7 +119,7 @@ export default function Contacts() {
         </div>
         <div className="field">
           <span className="label" id="contact-show">Show</span>
-          <div className="segmented" role="group" aria-labelledby="contact-show">
+          <div className="seg" role="group" aria-labelledby="contact-show">
             {SHOWS.map((o) => <button key={o.key} type="button" aria-pressed={show === o.key}
               className={show === o.key ? 'on' : ''} onClick={() => setShow(o.key)}>{o.label}</button>)}
           </div>

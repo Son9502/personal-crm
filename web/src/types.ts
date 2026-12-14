@@ -575,6 +575,8 @@ export interface EventRow {
   people: number
   met: number
   names: string[]
+  /** A few of them for the list (people you met and with photos first). */
+  faces?: { id: number; name: string; photo_id: number | null }[]   // up to 4, met there first
 }
 
 export interface EventPerson {

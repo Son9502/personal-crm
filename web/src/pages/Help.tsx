@@ -1,10 +1,10 @@
 import { useContext } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { StatusContext } from '../status.ts'
 
 /** Help: how the app works, each page, approving by reply, the menu bar icon, privacy,
- *  what to do when something goes wrong, and the commands used most. Static text; each
- *  new feature adds its section here. */
+ *  what to do when something goes wrong, and the commands used most. Static text, one
+ *  section at a time like Settings (?section=); each new feature adds its section here. */
 
 const SECTIONS = [
   ['how', 'How it works'],
@@ -18,6 +18,8 @@ const SECTIONS = [
   ['trouble', 'When something goes wrong'],
   ['commands', 'Commands'],
 ] as const
+type Section = typeof SECTIONS[number][0]
+const isSection = (v: string | null): v is Section => SECTIONS.some(([id]) => id === v)
 
 function Cmd({ children }: { children: string }) {
   return <code className="cmd">{children}</code>
@@ -37,6 +39,11 @@ export default function Help() {
   const mode = status.paused ? 'Sending is paused (CRM_PAUSE=1): drafts are still made, nothing is sent.'
     : status.dry_run ? 'Dry run (CRM_DRY_RUN=1): sends are only printed, nothing really goes out.'
       : 'Live: approved messages are really sent.'
+  const [params, setParams] = useSearchParams()
+  const hash = useLocation().hash.slice(1)   // old links: /help#trouble
+  const asked = params.get('section') ?? hash
+  const section: Section = isSection(asked) ? asked : 'how'
+  const go = (id: Section) => { setParams({ section: id }, { replace: true }); window.scrollTo(0, 0) }
 
   return (
     <main className="page help">
@@ -47,10 +54,16 @@ export default function Help() {
         </div>
       </div>
 
-      <nav className="card toc" aria-label="On this page">
-        {SECTIONS.map(([id, title]) => <a key={id} href={`#${id}`}>{title}</a>)}
-      </nav>
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="Help sections">
+          {SECTIONS.map(([id, title]) => (
+            <button key={id} type="button" className={section === id ? 'on' : ''}
+              aria-current={section === id ? 'page' : undefined} onClick={() => go(id)}>{title}</button>
+          ))}
+        </nav>
+        <div className="settings-body">
 
+      {section === 'how' && (
       <section id="how" className="card stack">
         <h2>How it works</h2>
         <ol className="steps">
@@ -66,7 +79,7 @@ export default function Help() {
             A greeting more than a day late isn't sent (it's marked missed). Approved messages due today
             also have <strong>Send now</strong>.</li>
         </ol>
-        <p><strong>The daily run</strong> (every morning at the time in <Link to="/settings">Settings</Link>, 9:05 unless
+        <p><strong>The daily run</strong> (every morning at the time in <Link to="/settings?section=daily-run">Settings</Link>, 9:05 unless
           you changed it; or when the Mac wakes): reads Messages,
           WhatsApp and your call history (times and counts only), checks the last week's sends were delivered, acts on your replies,
           makes new drafts, sends what's approved and due (at most 25 a run; someone with a time zone gets theirs
@@ -76,7 +89,9 @@ export default function Help() {
           new drafts, reminders due, who to reach out to, family birthdays this week, and gift ideas two weeks
           and one week before someone’s birthday.</p>
       </section>
+      )}
 
+      {section === 'pages' && (
       <section id="pages" className="card stack">
         <h2>The pages</h2>
         <p>They're in the menu down the left (on a phone, the bar along the bottom, with the rest under More).
@@ -96,15 +111,16 @@ export default function Help() {
           <dd>Who's due a message (past their tag's or their own interval, or well past their usual
             rhythm), each with a bar: the line is the gap, the bar how long it's been. Write to them, mark that you
             called or saw someone, or snooze them for a week. Your follow-up reminders are beside the list.
-            Reach-out reminders can be turned off for everyone (<Link to="/settings">Settings</Link>), for a tag (its
+            Reach-out reminders can be turned off for everyone (<Link to="/settings?section=reach-out">Settings</Link>), for a tag (its
             page), or for one person (their page → Keep in touch → Off).</dd>
           <dt><Link to="/calendar">Calendar</Link></dt>
-          <dd>Month or week: birthdays, anniversaries and other dates (with ages when you know the year),
+          <dd>Month or week (‹ › and Today at the top; the day you click shows beside it on a wide window): birthdays, anniversaries and other dates (with ages when you know the year),
             holidays and how many people get them, events, messages going out and their status, follow-up reminders,
-            and who's due a message (today, or the day they will be). Click a day for everything on it, with
-            links; the checkboxes hide kinds you don't want. Weeks start on Sunday or Monday (Settings).</dd>
+            and who's due a message (today, or the day they will be). Click an item to open it (an event, a holiday,
+            the person), or a day for everything on it, with links; a busy day scrolls inside its square. The pills
+            hide kinds you don't want. Weeks start on Sunday or Monday (Settings).</dd>
           <dt><Link to="/events">Events</Link></dt>
-          <dd>Parties, dinners, weddings: the day and time, where, your notes, and who’s going (before it) or
+          <dd>Cards for what’s coming up and what’s past. Parties, dinners, weddings: the day and time, where, your notes, and who’s going (before it) or
             who was there (after). Tick <strong>Met here</strong> for people you met there, and add a line about
             anyone. Being at a past event with someone counts as being in touch; events show on the calendar and
             on each person’s timeline. A <strong>Message after</strong> is drafted for everyone there the day
@@ -140,12 +156,14 @@ export default function Help() {
             circle (a family, everyone introduced by one person, a group chat, an event or a tag) to light it up and shade
             it; families are shaded softly all the time (Shade families turns it off). Make your own circles
             (“Uni friends”) with <strong>New circle</strong>, or <strong>Add to a circle</strong> on someone’s People
-            &amp; gifts; Edit renames one or changes who’s in it. Drag to
+            &amp; gifts; Edit renames one or changes who’s in it. <strong>Spacing</strong> packs people closer
+            (Dense) or spreads them out (Spread out); the choice is remembered. Drag to
             arrange; scroll, pinch, double-click or + / − to zoom; arrow keys move; 0 fits it all. Suggestions come from people in the same group chat (its members, never its messages), at
             the same small event, or with the same tag (“Coworkers” suggests work): <strong>Link them</strong> or <strong>Not related</strong>. Never in texts,
             the digest, the menu bar or exports.</dd>
           <dt><Link to="/holidays">Holidays</Link></dt>
-          <dd>Every holiday and its next date. On a holiday's page: its date rule, who gets it (tags,
+          <dd>The next two months’ holidays as cards (who gets them, when they’re drafted and sent), then the rest
+            of the year. On a holiday's page: its date rule, who gets it (tags,
             people, exclusions), and its messages (personal, tag, pool).</dd>
           <dt><Link to="/tags">Tags</Link></dt>
           <dd>Groups of people, as cards with who's in each, its reach-out rhythm, who's slipping and messages in
@@ -157,12 +175,14 @@ export default function Help() {
             usual rhythm, slipping, who starts. Also by tag. A call counts as being in touch, like a message. The Graph view splits
             Messages from WhatsApp and compares up to 3 people month by month; By tag ranks tags by messages.</dd>
           <dt><Link to="/settings">Settings</Link></dt>
-          <dd>Theme (light, dark or follow the Mac), accent colour, font, text size, date and time format, the first day of the week,
+          <dd>Sections down the left, one at a time. Theme (light, dark or follow the Mac), accent colour, font, text size, date and time format, the first day of the week,
             results per page, when the daily run happens, downloading your contacts as a .vcf file, and pairing your
             phone.</dd>
         </dl>
       </section>
+      )}
 
+      {section === 'reply' && (
       <section id="reply" className="card stack">
         <h2>Approving by reply</h2>
         <p>Reply to the digest text from your phone, <strong>in the same conversation the digest arrived in</strong>
@@ -190,7 +210,9 @@ export default function Help() {
           and its text hasn't changed since; otherwise approve it here. <Cmd>crm replies --list</Cmd> shows
           what was done.</p>
       </section>
+      )}
 
+      {section === 'whatsapp' && (
       <section id="whatsapp" className="card stack">
         <h2>Sending on WhatsApp</h2>
         <p>WhatsApp can't be sent to automatically (not without breaking its rules), so it's one tap instead.
@@ -203,27 +225,33 @@ export default function Help() {
           your phone (the app over Tailscale). Group chats can't: WhatsApp has no link for them. Marked sent by
           mistake? Sent → <strong>Not sent after all</strong>, or <Cmd>crm whatsapp undo 7</Cmd>.</p>
       </section>
+      )}
 
+      {section === 'tidy' && (
       <section id="tidy" className="card stack">
         <h2>Tidying up</h2>
         <p>Once a month, <Link to="/suggestions">Suggestions</Link> lists people you’ve lost touch with (archive
           them?) and people you message who aren’t contacts (add them?). <strong>Archive</strong> keeps everything but
           stops drafts and reminders and takes them out of lists; <strong>Unarchive</strong> brings them back. People
-          with a birthday, an anniversary or a protected tag wait longer. Cutoffs are in <Link to="/settings">Settings</Link> →
+          with a birthday, an anniversary or a protected tag wait longer. Cutoffs are in <Link to="/settings?section=tidy-up">Settings</Link> →
           Tidy-up. Nothing is ever deleted.</p>
       </section>
+      )}
 
+      {section === 'phone' && (
       <section id="phone" className="card stack">
         <h2>On your phone</h2>
         <p>Over <strong>Tailscale</strong>, a private network of only your own devices (never the open internet).
           Install it on the Mac and phone with the same account; in its admin console turn on MagicDNS and HTTPS
           certificates; run <code>crm phone on</code>; then on the phone open the address it prints and enter a
-          pairing code from <Link to="/settings">Settings</Link> → Phone. Only your Tailscale login gets in, and the
+          pairing code from <Link to="/settings?section=phone">Settings</Link> → Phone. Only your Tailscale login gets in, and the
           Mac still does the sending. The phone stays logged in for 30 days. Pages are along the bottom: Today, Drafts,
           People, Calendar, and More for the rest. <code>crm phone off</code>
           stops it and logs every phone out.</p>
       </section>
+      )}
 
+      {section === 'menubar' && (
       <section id="menubar" className="card stack">
         <h2>The menu bar icon</h2>
         <p>Turn it on with <Cmd>make menubar</Cmd> (off: <Cmd>make menubar-off</Cmd>). It shows counts
@@ -237,7 +265,9 @@ export default function Help() {
         <p>Its menu opens the right page, starts the web app if it isn't running, and says when the daily
           run last ran (and if it's late).</p>
       </section>
+      )}
 
+      {section === 'privacy' && (
       <section id="privacy" className="card stack">
         <h2>Privacy</h2>
         <ul>
@@ -259,7 +289,9 @@ export default function Help() {
           <li><strong>Losing the Keychain key means losing the database.</strong> Back it up (docs/GUIDE.md → Backups and key loss).</li>
         </ul>
       </section>
+      )}
 
+      {section === 'trouble' && (
       <section id="trouble" className="card stack">
         <h2>When something goes wrong</h2>
         <Faq q="A send says “unknown”">
@@ -282,7 +314,7 @@ export default function Help() {
         <Faq q="The daily run didn't run">
           <p>Check <Cmd>tail -40 ~/.personal-crm/daily.log</Cmd> (each run starts with a dated line) and
             <Cmd>launchctl list | grep personal-crm</Cmd>. It runs once a day at or after the time in
-            <Link to="/settings">Settings</Link>; <Cmd>crm settings</Cmd> shows when it last ran. Run it now with
+            <Link to="/settings?section=daily-run">Settings</Link>; <Cmd>crm settings</Cmd> shows when it last ran. Run it now with
             <Cmd>crm run-daily</Cmd>, or reinstall the job with <Cmd>ops/install-daily.sh</Cmd> (needed once if
             it was set up before the daily run time setting existed).</p>
         </Faq>
@@ -305,7 +337,9 @@ export default function Help() {
             nothing is sent. Restart the web app and the menu bar icon to see it.</p>
         </Faq>
       </section>
+      )}
 
+      {section === 'commands' && (
       <section id="commands" className="card stack">
         <h2>Commands</h2>
         <p className="muted small">In Terminal, from the project folder. <Cmd>crm help</Cmd> lists everything;
@@ -327,6 +361,9 @@ export default function Help() {
           </tbody>
         </table>
       </section>
+      )}
+        </div>
+      </div>
     </main>
   )
 }

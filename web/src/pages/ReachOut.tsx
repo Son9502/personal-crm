@@ -86,7 +86,7 @@ export default function ReachOut() {
         </div>
       </div>
       {reachOutOff && (
-        <p className="note">Reach-out reminders are off for everyone (<Link to="/settings">Settings</Link>). Your own
+        <p className="note">Reach-out reminders are off for everyone (<Link to="/settings?section=reach-out">Settings</Link>). Your own
           follow-up reminders still work.</p>
       )}
       {error && <p className="error">{error}</p>}
