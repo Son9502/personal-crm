@@ -56,6 +56,7 @@ from . import (
     sessions,
     tags,
     tidy,
+    timeline,
     vcard,
     zones,
 )
@@ -1076,6 +1077,14 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     def notes_list(contact_id: int, conn=Depends(get_conn)):
         """Notes and logged calls / catch-ups, newest first (type: note or touch)."""
         return notes.timeline(conn, contact_id)
+
+    @app.get("/contacts/{contact_id}/timeline", dependencies=guarded)
+    def contact_timeline(contact_id: int, types: str | None = None, today: date | None = None,
+                         conn=Depends(get_conn)):
+        """Everything about them by date, newest first. types: comma-separated
+        (message, note, touch, call, texts, gift, reminder, milestone, contact); none = all."""
+        wanted = [t.strip() for t in types.split(",") if t.strip()] if types else None
+        return timeline.build(conn, contact_id, today or date.today(), wanted)
 
     @app.get("/notes", dependencies=guarded)
     def notes_recent(q: str | None = None, limit: int = Query(20, ge=1, le=200),
