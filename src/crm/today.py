@@ -89,6 +89,20 @@ COMING_UP_DAYS = 7
 REACH_OUT_TOP = 5
 
 
+def _drafts_waiting(conn) -> int:
+    return conn.execute(
+        "SELECT COUNT(*) FROM outbox x JOIN contacts c ON c.id = x.contact_id "
+        "WHERE x.status = 'draft' AND c.archived_at IS NULL").fetchone()[0]
+
+
+def counts(conn, day: date) -> dict:
+    """The numbers beside Drafts and Reach out in the web app's menu: drafts to review
+    plus WhatsApp messages to send by hand, and people due a message plus reminders due."""
+    return {"drafts": _drafts_waiting(conn) + onetap.count_due(conn, day),
+            "reach_out": len(reminders.due(conn, day))
+            + len(reminders.list_reminders(conn, day, due_only=True))}
+
+
 def overview(conn, day: date) -> dict:
     """Everything for the web app's Today page: today's occasions, how many drafts wait,
     WhatsApp messages to send, reminders due, the most overdue people to reach out to, and
@@ -101,9 +115,7 @@ def overview(conn, day: date) -> dict:
     return {
         "day": day.isoformat(),
         "occasions": occasions(conn, day),
-        "drafts_waiting": conn.execute(
-            "SELECT COUNT(*) FROM outbox x JOIN contacts c ON c.id = x.contact_id "
-            "WHERE x.status = 'draft' AND c.archived_at IS NULL").fetchone()[0],
+        "drafts_waiting": _drafts_waiting(conn),
         "whatsapp_due": onetap.count_due(conn, day),
         "reminders": reminders.list_reminders(conn, day, due_only=True),
         "reach_out": [{"id": r["id"], "name": r["name"], "summary": reminders.describe_due(r)}

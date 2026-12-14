@@ -1337,6 +1337,11 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         waiting, reminders due, who to reach out to first, and the week's dates."""
         return today_mod.overview(conn, today or date.today())
 
+    @app.get("/counts", dependencies=guarded)
+    def counts_view(today: date | None = None, conn=Depends(get_conn)):
+        """The numbers in the menu: {drafts, reach_out}."""
+        return today_mod.counts(conn, today or date.today())
+
     @app.get("/calendar", dependencies=guarded)
     def calendar_view(start: date, end: date, today: date | None = None, conn=Depends(get_conn)):
         """Everything from start to end (both included, at most 100 days): birthdays,

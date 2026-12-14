@@ -165,6 +165,12 @@ Run `crm open` (or click the menu bar icon) and the app opens already logged in.
 also open http://127.0.0.1:8765/app/ and paste `crm api-token`. Either way you stay logged
 in for 30 days, through restarts. So far it has:
 
+- **The menu** down the left: Today, Drafts and Reach out (with how many drafts wait
+  and how many people and reminders are due), then People (Contacts, Connections, Tags),
+  Dates (Calendar, Events, Holidays) and Insight (Report); Settings, Help, Log out and the
+  Dry run / Sending paused pill at the bottom. **Find someone** (or ⌘K, Ctrl K elsewhere)
+  jumps to anyone, a group chat or a page as you type. On a phone the menu is a bar along
+  the bottom: Today, Drafts, People, Calendar and **More** for the rest.
 - **Drafts:** tabs for To review, Approved, Needs attention (failed / unknown), Sent and
   Skipped. Each draft can be approved, edited, redrafted, rerolled (pool), switched to
   another tag's message, skipped or unskipped; an unknown send can be marked sent or not.
@@ -178,7 +184,7 @@ in for 30 days, through restarts. So far it has:
 - **A contact's page:** edit their details and tags, add, edit and remove occasions, see
   what's waiting to send and their history, and **Write a message**: save it as a draft,
   approve it for a later date, or send it now. Every send shows the exact text and asks
-  first, and the top bar says when sending is paused or in dry run.
+  first, and the menu says when sending is paused or in dry run.
   Their personal holiday messages are listed and written there too.
 - **Holidays:** every holiday with its next date; add one (same date every year, a weekday
   rule, or a date per year); on its page, edit the name, greeting, days ahead and date
@@ -208,9 +214,9 @@ in for 30 days, through restarts. So far it has:
   local model is set up. Report has a **You start** column.
 - **Import contacts:** Contacts → Import from Contacts (.vcf): choose an exported vCard
   file, narrow it (name, birthday, messaged recently), untick anyone, add tags, import.
-- **Settings** (top bar): theme, accent colour, font, text size, date and time format,
+- **Settings** (bottom of the menu): theme, accent colour, font, text size, date and time format,
   results per page, when the daily run happens, and downloading your contacts as a .vcf.
-- **Help** (top bar): how a message goes from draft to sent, each page, approving by
+- **Help** (bottom of the menu): how a message goes from draft to sent, each page, approving by
   reply, the menu bar icon, privacy, what to do when something goes wrong, and the
   commands used most.
 
@@ -219,7 +225,7 @@ http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.
 
 ### Events and the timeline
 
-**Events** (top bar, or `crm event`) are the parties, dinners and weddings you go to: the
+**Events** (the menu, or `crm event`) are the parties, dinners and weddings you go to: the
 day, where, your notes, and who was there. On an event's page tick **Met here** for people
 you met there, and add a line about anyone ("talked about her new job"). A future event is
 fine too: its page says **Who's going** (and "Meeting them there") until the day has
@@ -416,7 +422,7 @@ opens it logged in. It's for trying things out, showing the app, and screenshots
 - always dry run, and the digest is never texted to anyone
 - it never reads Messages, WhatsApp, call history, the Contacts app or Calendar, and never runs
   Tailscale; anything that would is refused
-- a **Demo** badge in the top bar
+- a **Demo** badge in the menu
 
 It runs next to your real app (port 8765) without touching it. `crm --demo <command>`
 runs any command on the demo's data; `crm demo --reset` starts it over. Ctrl-C stops it.
