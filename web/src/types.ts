@@ -611,3 +611,60 @@ export interface CalendarItem {
   other_names: string[]
   event_id: number | null
 }
+
+export type LinkKind = 'family' | 'friends' | 'close' | 'work' | 'acquaintances' | 'other'
+
+export interface Suggestion {
+  a: { id: number; name: string }
+  b: { id: number; name: string }
+  /** "both in Book club", "both at Jo's party", "both tagged Coworkers" */
+  reasons: string[]
+  /** The likely link: work for a tag like "Coworkers", else friends. */
+  kind: LinkKind
+}
+
+/** One person's connections (GET /contacts/{id}/connections). */
+export interface ContactConnections {
+  met_through: { id: number; name: string; note: string | null; event: { id: number; name: string; day: string } | null } | null
+  introduced: { id: number; name: string; note: string | null }[]
+  /** id is null for a family link from Family & gifts (edit it there). */
+  links: { id: number | null; other: { id: number; name: string; me: boolean }; kind: LinkKind; word: string; note: string | null }[]
+  suggestions: Suggestion[]
+}
+
+export type GraphEdgeKind = 'met' | LinkKind | 'member' | 'at' | 'you'
+
+export interface GraphNode {
+  /** A contact id; "e<id>" for an event; "you" when no contact is marked as you. */
+  id: number | string
+  name: string
+  kind: 'me' | 'person' | 'group' | 'event'
+  /** Events only. */
+  day?: string
+  tags: string[]
+  about: string | null
+  links: number
+  introduced: number
+}
+
+export interface GraphEdge {
+  a: number | string
+  b: number
+  kind: GraphEdgeKind
+  word: string
+  note: string | null
+  /** "met" only: the event you met them at. */
+  event?: { id: number; name: string; day: string } | null
+}
+
+/** The connections graph (GET /connections). */
+export interface ConnectionsGraph {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  circles: { key: string; kind: 'through' | 'group' | 'event'; name: string; id: number | string; members: number[] }[]
+  most_connected: { id: number; name: string; links: number } | null
+  connector: { id: number; name: string; introduced: number } | null
+  people: number
+  links: number
+  suggestions: Suggestion[]
+}

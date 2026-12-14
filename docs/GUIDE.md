@@ -242,6 +242,46 @@ newest first: events, messages Carmen sent or skipped, notes, catch-ups, calls, 
 you texted each month (counts only), gifts given, reminders done, milestones and when they
 were added. Click a type to hide it (remembered on that browser), or search.
 
+### Connections
+
+The **Connections** page draws who you met through whom and who knows whom, with you in
+the middle. Add to it from anyone's page (**Connections** tab) or **Add a connection**:
+
+- **Met through**: "You met Sam through Jo", with where or when ("2021, Jo's birthday")
+  or one of your events. One per person; it can't go round in a circle.
+- **Links**: two people who know each other: **family**, **friends**, **close friends**,
+  **work together**, **acquaintances** or **other**, with a note. One of them can be
+  **you**: pick **You** under Who ("You and Sam: close friends"). Someone can have both: you met Sam through Jo, *and* you and Sam are friends.
+  Partners, parents and children linked under Family & gifts (yours too) show as family on
+  their own.
+
+People are picked from a dropdown: click it for everyone, or type to narrow it.
+
+On the graph people are ovals, group chats squares (#) and events diamonds (◆), each with
+the name inside. An arrow is an introduction, coloured lines are links (orange family,
+green friends, thick pink close friends, blue work, thin teal acquaintances, grey other), dotted lines join a group chat or an event to its people, and faint lines
+join you to people you know directly (no introduction, and you haven't said how). Events
+show when two of your people on the graph were there, or you met someone at one. Click
+someone to see their links, who introduced you (and at which event), and their events;
+click an event for who was there. Or click a **circle** on the right: everyone one person
+introduced you to, a group chat, or an event. **Show** hides group chats or events.
+
+To move around: drag the background, or use the arrow keys (click the graph first). To
+zoom: scroll, pinch, double-click, the **+ − Fit** buttons, or + and − (0 fits everything
+again). Drag people to arrange them (**Reset** puts them back). Search a name and press
+Enter to go to them, or pick a tag.
+
+**Suggestions** are pairs who might know each other because they're in the same group
+chat (from its members, never its messages), were at the same event (of up to 15 of your
+people), or share a tag (of up to 25 people, so a big "Friends" tag doesn't pair everyone).
+**Link them** links them as friends, or as the tag suggests: a tag with work, colleague,
+office, team or job in its name means work; family, cousin or relative means family; close,
+best or bff means close friends (change it on either page); **Not related**
+stops suggesting them. They come five at a time (**Show more**, **Show all**), in a list
+that scrolls; the graph draws dashed lines for the first 20. You and archived people are left out. `crm connect` does all of
+this in Terminal. Connections never leave this Mac: not in texts, the digest, the menu
+bar or exports.
+
 ### Which number or email messages go to
 
 Someone with several numbers or emails (their page → Edit → Other numbers and emails) gets

@@ -1,0 +1,230 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
+import { ApiError, del, get, post, put } from '../api.ts'
+import { fmtDay } from '../prefs.ts'
+import type { Contact, ContactConnections, EventRow, LinkKind, Suggestion } from '../types.ts'
+import { useAction } from '../useAction.ts'
+import PersonSelect from './PersonSelect.tsx'
+import { LINK_KINDS, kindLabel, personOptions } from '../connectionsShared.ts'
+
+/** A contact's connections: who you met them through, who you met through them, who they
+ *  know, and suggestions from group chats and events. */
+export default function ConnectionsSection({ contactId, name, isMe }: { contactId: number; name: string; isMe: boolean }) {
+  const [data, setData] = useState<ContactConnections | null>(null)
+  const [contacts, setContacts] = useState<Contact[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [flash, setFlash] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const act = useAction()
+  const first = name.split(' ')[0]
+
+  const load = useCallback(async () => {
+    try {
+      const [d, cs] = await Promise.all([get<ContactConnections>(`/contacts/${contactId}/connections`),
+        get<Contact[]>('/contacts')])
+      setData(d); setContacts(cs); setError(null)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load connections')
+    }
+  }, [contactId])
+  // oxlint-disable-next-line react/set-state-in-effect
+  useEffect(() => { void load() }, [load])
+
+  const done = (m: string | null) => { setFlash(m); void load() }
+
+  async function clearMet() {
+    if (await act.run(() => put(`/contacts/${contactId}/met-through`, { through_id: null }))) done('Cleared.')
+  }
+
+  async function unlink(id: number, other: string) {
+    if (!window.confirm(`Remove the link between ${name} and ${other}?`)) return
+    if (await act.run(() => del(`/connections/${id}`))) done('Removed.')
+  }
+
+  if (error) return <section className="card"><p className="error">{error}</p></section>
+  if (!data) return <section className="card"><p className="muted">Loading…</p></section>
+
+  const count = data.links.length + (data.met_through ? 1 : 0) + data.introduced.length
+  const met = data.met_through
+
+  return (
+    <section className="card stack">
+      <div className="section-head">
+        <h2>Connections ({count})</h2>
+        <button onClick={() => setAdding((v) => !v)}>{adding ? 'Cancel' : 'Add a connection'}</button>
+      </div>
+      {flash && <p className="ok" role="status">{flash}</p>}
+      {act.error && <p className="error">{act.error}</p>}
+      {isMe && <p className="muted small">You’re the middle of the <Link to="/connections">connections graph</Link>.
+        Link yourself to people here (friends, work, family or other, with a note like “best friends”); people you
+        don’t link hang off you with a faint line.</p>}
+      {adding && <AddConnection contactId={contactId} first={first} isMe={isMe} contacts={contacts}
+        onDone={(m) => { setAdding(false); done(m) }} />}
+
+      {met && (
+        <div className="conn-met">
+          <div>
+            You met {first} through <Link to={`/contacts/${met.id}?tab=connections`}><strong>{met.name}</strong></Link>
+            <div className="muted small">
+              {met.note}
+              {met.event && <>{met.note ? ' · ' : ''}<Link to={`/events/${met.event.id}`}>{met.event.name}</Link>, {fmtDay(met.event.day)}</>}
+            </div>
+          </div>
+          <button className="link small" disabled={act.busy} onClick={clearMet}>Clear</button>
+        </div>
+      )}
+      {data.introduced.length > 0 && (
+        <div>
+          <span className="muted small">You met through {first}:</span>{' '}
+          {data.introduced.map((p, i) => (
+            <span key={p.id}>{i ? ', ' : ''}<Link to={`/contacts/${p.id}?tab=connections`}>{p.name}</Link></span>
+          ))}
+        </div>
+      )}
+      {data.links.length > 0 && (
+        <ul className="plain event-people">
+          {data.links.map((x) => (
+            <li key={`${x.id ?? 'f'}-${x.other.id}`} className="event-person">
+              <div className="meta">
+                {x.other.me ? <strong>You</strong> : <Link to={`/contacts/${x.other.id}?tab=connections`}>{x.other.name}</Link>}
+                <span className={`badge conn-k-${x.kind}`}>{x.word}</span>
+                {x.note && <span className="muted small">{x.note}</span>}
+                {x.id !== null ? (
+                  <button className="link small" disabled={act.busy} onClick={() => unlink(x.id as number, x.other.name)}>Remove</button>
+                ) : <Link to={`/contacts/${contactId}?tab=family`} className="small muted">from Family</Link>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {count === 0 && !adding && <p className="muted">{isMe ? 'Nobody linked to you yet.'
+        : `None yet. Say who you met ${first} through, how you know ${first}, or who ${first} knows.`}</p>}
+      {!isMe && <p className="small"><Link to={`/connections?focus=${contactId}`}>See {first} on the connections graph</Link></p>}
+      <Suggestions items={data.suggestions} focus={contactId} onDone={done} />
+    </section>
+  )
+}
+
+function AddConnection({ contactId, first, isMe, contacts, onDone }: {
+  contactId: number; first: string; isMe: boolean; contacts: Contact[]; onDone: (m: string) => void
+}) {
+  const [other, setOther] = useState<number | null>(null)
+  const [how, setHow] = useState<'met' | 'introduced' | LinkKind>(isMe ? 'friends' : 'met')
+  const [note, setNote] = useState('')
+  const [eventId, setEventId] = useState('')
+  const [evs, setEvs] = useState<EventRow[]>([])
+  const act = useAction()
+  useEffect(() => { get<EventRow[]>('/events').then(setEvs).catch(() => {}) }, [])
+  const me = contacts.find((c) => c.is_me)
+  const withYou = !isMe && other !== null && other === me?.id    // you and this person
+  const linkOnly = isMe || withYou
+  const kind = linkOnly && (how === 'met' || how === 'introduced') ? 'friends' : how
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (other === null) return
+    const ev = eventId ? Number(eventId) : null
+    const r = await act.run(() => kind === 'met'
+      ? put(`/contacts/${contactId}/met-through`, { through_id: other, note: note || null, event_id: ev })
+      : kind === 'introduced'
+        ? put(`/contacts/${other}/met-through`, { through_id: contactId, note: note || null, event_id: ev })
+        : post('/connections', { a: contactId, b: other, kind, note: note || null }))
+    if (r) onDone('Saved.')
+  }
+
+  const introducing = kind === 'met' || kind === 'introduced'
+  return (
+    <form className="stack edit-box" onSubmit={submit}>
+      <div className="filters">
+        <PersonSelect label="Who" value={other} onChange={setOther}
+          options={personOptions(contacts, { withMe: !isMe, without: [contactId] })} />
+        <div className="field">
+          <label htmlFor="conn-how">How</label>
+          <select id="conn-how" value={kind} onChange={(e) => setHow(e.target.value as typeof how)}>
+            {LINK_KINDS.filter((k) => k.key !== 'other').map((k) => <option key={k.key} value={k.key}>
+              {linkOnly ? `You and ${isMe ? 'them' : first}: ${k.label.toLowerCase()}` : k.label}</option>)}
+            {!linkOnly && <option value="met">Met through: you met {first} through them</option>}
+            {!linkOnly && <option value="introduced">Met through: you met them through {first}</option>}
+            <option value="other">{linkOnly ? `You and ${isMe ? 'them' : first}: other` : 'Other'}</option>
+          </select>
+        </div>
+        <div className="field grow">
+          <label htmlFor="conn-note">{introducing ? 'Where or when (optional)' : 'Note (optional)'}</label>
+          <input id="conn-note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)}
+            placeholder={introducing ? '2021, Jo’s birthday' : linkOnly ? 'best friends' : 'same team at work'} />
+        </div>
+        {introducing && evs.length > 0 && (
+          <div className="field">
+            <label htmlFor="conn-event">At an event (optional)</label>
+            <select id="conn-event" value={eventId} onChange={(e) => setEventId(e.target.value)}>
+              <option value="">None</option>
+              {evs.filter((e) => !e.upcoming).map((e) => <option key={e.id} value={e.id}>{e.name} ({fmtDay(e.day)})</option>)}
+            </select>
+          </div>
+        )}
+      </div>
+      {!isMe && <p className="muted small">Pick <strong>You</strong> under Who for how you and {first} know each other.
+        You can have both: met through someone, and friends.</p>}
+      {act.error && <p className="error">{act.error}</p>}
+      <div className="actions"><button className="primary" disabled={act.busy || other === null}>Add</button></div>
+    </form>
+  )
+}
+
+const BATCH = 5
+
+/** "Sam and Tom are both in Climbing crew. Do they know each other?" Link them / Not related.
+ *  A few at a time (Show more), in a list that scrolls once it's long. */
+export function Suggestions({ items, focus, onDone }: {
+  items: Suggestion[]; focus?: number; onDone: (m: string) => void
+}) {
+  const act = useAction()
+  const [shown, setShown] = useState(BATCH)
+  if (items.length === 0) return null
+  const left = items.length - shown
+
+  async function linkThem(s: Suggestion) {
+    if (await act.run(() => post('/connections', { a: s.a.id, b: s.b.id, kind: s.kind }))) {
+      onDone(`Linked ${s.a.name} and ${s.b.name}: ${kindLabel(s.kind).toLowerCase()} (change it on either page).`)
+    }
+  }
+  async function notRelated(s: Suggestion) {
+    if (await act.run(() => post('/connections/dismiss', { a: s.a.id, b: s.b.id }))) onDone('Won’t suggest them again.')
+  }
+
+  return (
+    <div className="stack conn-suggest">
+      <h3>Suggested ({items.length})</h3>
+      {act.error && <p className="error">{act.error}</p>}
+      <ul className="plain stack conn-suggest-list">
+        {items.slice(0, shown).map((s) => {
+          const [x, y] = focus === s.b.id ? [s.b, s.a] : [s.a, s.b]
+          return (
+            <li key={`${s.a.id}-${s.b.id}`} className="conn-suggestion">
+              <span>
+                <Link to={`/contacts/${x.id}?tab=connections`}>{x.name}</Link> and{' '}
+                <Link to={`/contacts/${y.id}?tab=connections`}>{y.name}</Link> are {s.reasons.join(', and ')}.
+                Do they know each other?
+              </span>
+              <span className="actions small">
+                <button disabled={act.busy} onClick={() => linkThem(s)}
+                  title={`Link them as ${kindLabel(s.kind).toLowerCase()}`}>
+                  Link them{s.kind !== 'friends' ? ` (${kindLabel(s.kind).toLowerCase()})` : ''}</button>
+                <button className="link" disabled={act.busy} onClick={() => notRelated(s)}>Not related</button>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      {(left > 0 || shown > BATCH) && (
+        <div className="actions small">
+          {left > 0 && <button className="link" onClick={() => setShown(shown + BATCH)}>
+            Show {Math.min(BATCH, left)} more ({left} left)</button>}
+          {left > BATCH && <button className="link" onClick={() => setShown(items.length)}>Show all</button>}
+          {shown > BATCH && <button className="link" onClick={() => setShown(BATCH)}>Show fewer</button>}
+        </div>
+      )}
+      <p className="muted small">From group chat members, who was at an event and shared tags, never message text.</p>
+    </div>
+  )
+}

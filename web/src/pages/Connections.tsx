@@ -1,0 +1,601 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { ApiError, get, post, put } from '../api.ts'
+import { Suggestions } from '../components/ConnectionsSection.tsx'
+import PersonSelect from '../components/PersonSelect.tsx'
+import { LINK_KINDS, personOptions } from '../connectionsShared.ts'
+import { bounds, layout, separate, type LayoutEdge, type Pos, type Size } from '../graphLayout.ts'
+import { fmtDay } from '../prefs.ts'
+import type { Contact, ConnectionsGraph, GraphEdge, GraphEdgeKind, GraphNode, LinkKind } from '../types.ts'
+import { useAction } from '../useAction.ts'
+
+const W = 1000
+const H = 640
+const LEGEND: { kind: GraphEdgeKind | 'suggested'; label: string }[] = [
+  { kind: 'met', label: 'Met through' },
+  { kind: 'family', label: 'Family' },
+  { kind: 'friends', label: 'Friends' },
+  { kind: 'close', label: 'Close friends' },
+  { kind: 'work', label: 'Work' },
+  { kind: 'acquaintances', label: 'Acquaintances' },
+  { kind: 'other', label: 'Other' },
+  { kind: 'member', label: 'In a group chat' },
+  { kind: 'at', label: 'At an event' },
+  { kind: 'you', label: 'You know them' },
+  { kind: 'suggested', label: 'Suggested' },
+]
+type Show = 'all' | 'groups' | 'events' | 'people'
+const SHOWS: { key: Show; label: string }[] = [
+  { key: 'all', label: 'People, group chats and events' },
+  { key: 'groups', label: 'People and group chats' },
+  { key: 'events', label: 'People and events' },
+  { key: 'people', label: 'People only' },
+]
+
+const key = (id: number | string) => String(id)
+const PHRASES: Record<LinkKind, string> = {
+  family: 'is family of', friends: 'is friends with', close: 'is close friends with', work: 'works with',
+  acquaintances: 'is an acquaintance of', other: 'knows',
+}
+const MAX_LABEL = 18
+
+function label(n: GraphNode): string {
+  return n.name.length > MAX_LABEL ? `${n.name.slice(0, MAX_LABEL - 1).trimEnd()}…` : n.name
+}
+
+/** Each node has its name inside: people are ovals, group chats squares, events diamonds,
+ *  each wide enough for the name. */
+function sizeOf(n: GraphNode): Size {
+  if (n.kind === 'me') return { w: 76, h: 40 }
+  const text = label(n).length * 6.9 + (n.kind === 'person' ? 0 : 14)   // room for the # or ◆
+  if (n.kind === 'person') return { w: Math.round(text / 0.9 + 12), h: 32 }      // the name fits across the middle
+  if (n.kind === 'event') return { w: Math.round(text / 0.62 + 10), h: 46 }      // a diamond is narrow at the ends
+  return { w: Math.round(text + 24), h: 30 }
+}
+
+function Shape({ n, w, h }: { n: GraphNode; w: number; h: number }) {
+  if (n.kind === 'event') return <polygon className="shape" points={`0,${-h / 2} ${w / 2},0 0,${h / 2} ${-w / 2},0`} />
+  if (n.kind === 'group') return <rect className="shape" x={-w / 2} y={-h / 2} width={w} height={h} rx={2} />
+  return <ellipse className="shape" rx={w / 2} ry={h / 2} />
+}
+
+interface View { x: number; y: number; k: number }
+const MIN_K = 0.2
+const MAX_K = 4
+const clampK = (k: number) => Math.min(MAX_K, Math.max(MIN_K, k))
+
+/** Who you met through whom, and who knows whom, drawn as a graph. */
+export default function Connections() {
+  const [data, setData] = useState<ConnectionsGraph | null>(null)
+  const [contacts, setContacts] = useState<Contact[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [flash, setFlash] = useState<string | null>(null)
+  const [params] = useSearchParams()
+  const [selected, setSelected] = useState<string | null>(params.get('focus'))
+  const [circle, setCircle] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const [tag, setTag] = useState('')
+  const [show, setShow] = useState<Show>('all')
+  const [suggested, setSuggested] = useState(true)
+  const [adding, setAdding] = useState<number | null | false>(false)   // false: closed; a number: from them
+  const [moved, setMoved] = useState<Map<string, Pos>>(new Map())
+  const [view, setView] = useState<View | null>(null)                // null: fit everything in
+  const svg = useRef<SVGSVGElement | null>(null)
+  const drag = useRef<{ node: string | null; x: number; y: number; moved: boolean } | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const [g, cs] = await Promise.all([get<ConnectionsGraph>('/connections'), get<Contact[]>('/contacts')])
+      setData(g); setContacts(cs); setError(null)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load connections')
+    }
+  }, [])
+  // oxlint-disable-next-line react/set-state-in-effect
+  useEffect(() => { void load() }, [load])
+
+  const done = (m: string | null) => { setFlash(m); setAdding(false); void load() }
+
+  const nodes = useMemo(() => (data?.nodes ?? []).filter((n) =>
+    (n.kind !== 'group' || show === 'all' || show === 'groups') && (n.kind !== 'event' || show === 'all' || show === 'events')),
+  [data, show])
+  const edges = useMemo(() => {
+    const shown = new Set(nodes.map((n) => key(n.id)))
+    return (data?.edges ?? []).filter((e) => shown.has(key(e.a)) && shown.has(key(e.b)))
+  }, [data, nodes])
+  const me = nodes.find((n) => n.kind === 'me')
+  const sizes = useMemo(() => new Map(nodes.map((n) => [key(n.id), sizeOf(n)])), [nodes])
+
+  const placed = useMemo(() => {
+    const le: LayoutEdge[] = edges.map((e) => ({
+      a: key(e.a), b: key(e.b),
+      strength: e.kind === 'you' ? 0.15 : e.kind === 'member' || e.kind === 'at' ? 0.5 : 1,
+      length: e.kind === 'you' ? 260 : e.kind === 'member' || e.kind === 'at' ? 90 : 120,
+    }))
+    const pinned = me ? key(me.id) : null
+    const pos = layout(nodes.map((n) => key(n.id)), le, pinned, W, H)
+    separate(pos, sizes, pinned)
+    return pos
+  }, [nodes, edges, me, sizes])
+  const at = (id: string): Pos => moved.get(id) ?? placed.get(id) ?? { x: W / 2, y: H / 2 }
+
+  // The view that fits everything (with a margin), used until you zoom or pan.
+  const fit = useMemo((): View => {
+    if (placed.size === 0) return { x: 0, y: 0, k: 1 }
+    const b = bounds(placed.entries(), sizes)
+    const k = clampK(Math.min((W - 40) / (b.x1 - b.x0), (H - 40) / (b.y1 - b.y0), 1.4))
+    return { k, x: W / 2 - ((b.x0 + b.x1) / 2) * k, y: H / 2 - ((b.y0 + b.y1) / 2) * k }
+  }, [placed, sizes])
+  const v = view ?? fit
+  const fitRef = useRef(fit)
+  useEffect(() => { fitRef.current = fit }, [fit])
+
+  const zoomAt = useCallback((px: number, py: number, factor: number) => {
+    setView((prev) => {
+      const cur = prev ?? fitRef.current
+      const k = clampK(cur.k * factor)
+      return { k, x: px - ((px - cur.x) / cur.k) * k, y: py - ((py - cur.y) / cur.k) * k }
+    })
+  }, [])
+  const pan = (dx: number, dy: number) => setView((prev) => {
+    const cur = prev ?? fitRef.current
+    return { ...cur, x: cur.x + dx, y: cur.y + dy }
+  })
+
+  // The wheel (and a trackpad pinch) zooms around the pointer. React's wheel listener can't
+  // stop the page scrolling, so this one is added by hand.
+  const hasGraph = Boolean(data && data.people > 0)
+  useEffect(() => {
+    const el = svg.current
+    if (!el) return
+    const onWheel = (e: globalThis.WheelEvent) => {
+      e.preventDefault()
+      const rect = el.getBoundingClientRect()
+      const s = W / rect.width
+      const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
+      zoomAt((e.clientX - rect.left) * s, (e.clientY - rect.top) * s, Math.exp(-step * (e.ctrlKey ? 0.01 : 0.002)))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [hasGraph, zoomAt])
+
+  function centerOn(id: string) {
+    const p = at(id)
+    const k = Math.max(v.k, 1)
+    setView({ k, x: W / 2 - p.x * k, y: H / 2 - p.y * k })
+  }
+
+  const byId = useMemo(() => new Map(nodes.map((n) => [key(n.id), n])), [nodes])
+  const tags = useMemo(() => [...new Set(nodes.flatMap((n) => n.tags))].sort(), [nodes])
+  const needle = q.trim().toLowerCase()
+  const circleIds = useMemo(() => {
+    const c = data?.circles.find((x) => x.key === circle)
+    return c ? new Set([...c.members.map(String), key(c.id)]) : null
+  }, [data, circle])
+  const neighbours = useMemo(() => {
+    if (!selected) return null
+    const out = new Set([selected])
+    for (const e of edges) {
+      if (e.kind === 'you') continue
+      if (key(e.a) === selected) out.add(key(e.b))
+      if (key(e.b) === selected) out.add(key(e.a))
+    }
+    return out
+  }, [selected, edges])
+
+  function lit(n: GraphNode): boolean {
+    const id = key(n.id)
+    if (neighbours) return neighbours.has(id)
+    if (circleIds) return circleIds.has(id)
+    if (needle) return n.name.toLowerCase().includes(needle)
+    if (tag) return n.tags.includes(tag) || n.kind === 'me'
+    return true
+  }
+
+  // ----- drag, pan and keys -----
+
+  function scale(): number {
+    const rect = svg.current?.getBoundingClientRect()
+    return rect ? W / rect.width : 1
+  }
+
+  function down(e: PointerEvent<SVGElement>, node: string | null) {
+    e.stopPropagation()
+    ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
+    drag.current = { node, x: e.clientX, y: e.clientY, moved: false }
+  }
+
+  function move(e: PointerEvent<SVGElement>) {
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.x
+    const dy = e.clientY - d.y
+    if (!d.moved && Math.abs(dx) + Math.abs(dy) < 3) return
+    d.moved = true
+    d.x = e.clientX; d.y = e.clientY
+    const s = scale()
+    if (d.node) {
+      const p = at(d.node)
+      setMoved(new Map(moved).set(d.node, { x: p.x + (dx * s) / v.k, y: p.y + (dy * s) / v.k }))
+    } else {
+      pan(dx * s, dy * s)
+    }
+  }
+
+  function up() {
+    const d = drag.current
+    drag.current = null
+    if (d && !d.moved) {
+      if (d.node) { setSelected(d.node === selected ? null : d.node); setCircle(null) } else setSelected(null)
+    }
+  }
+
+  function onKey(e: KeyboardEvent<SVGSVGElement>) {
+    const stepPan = 60
+    const handled = (() => {
+      switch (e.key) {
+        case 'ArrowLeft': pan(stepPan, 0); return true
+        case 'ArrowRight': pan(-stepPan, 0); return true
+        case 'ArrowUp': pan(0, stepPan); return true
+        case 'ArrowDown': pan(0, -stepPan); return true
+        case '+': case '=': zoomAt(W / 2, H / 2, 1.25); return true
+        case '-': case '_': zoomAt(W / 2, H / 2, 0.8); return true
+        case '0': setView(null); return true
+        case 'Escape': setSelected(null); setCircle(null); return true
+        default: return false
+      }
+    })()
+    if (handled) e.preventDefault()
+  }
+
+  if (error && !data) return <main className="page"><p className="error">{error}</p></main>
+  if (!data) return <main className="page"><p className="muted">Loading…</p></main>
+
+  const sel = selected ? byId.get(selected) ?? null : null
+  const suggestedEdges = suggested ? data.suggestions.slice(0, 20).filter((s) => byId.has(String(s.a.id)) && byId.has(String(s.b.id))) : []
+
+  return (
+    <main className="page page-wide">
+      <div className="page-head">
+        <div>
+          <h1>Connections</h1>
+          <p className="muted">Who you met through whom, and the circles your people form. {data.people} people,
+            {' '}{data.links} links.</p>
+        </div>
+        <button className="primary" onClick={() => setAdding(adding === false ? null : false)}>
+          {adding === false ? 'Add a connection' : 'Cancel'}</button>
+      </div>
+      {flash && <p className="ok" role="status">{flash}</p>}
+      {adding !== false && <AddLink contacts={contacts} from={adding} onDone={done} />}
+
+      <div className="filters toolbar">
+        <div className="field grow">
+          <label htmlFor="cg-search">Search</label>
+          <input id="cg-search" type="search" value={q} placeholder="A name (Enter goes to them)"
+            onChange={(e) => { setQ(e.target.value); setSelected(null) }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              const hit = nodes.find((n) => n.kind !== 'me' && n.name.toLowerCase().includes(needle))
+              if (hit) { setSelected(key(hit.id)); centerOn(key(hit.id)) }
+            }} />
+        </div>
+        {tags.length > 0 && (
+          <div className="field">
+            <label htmlFor="cg-tag">Tag</label>
+            <select id="cg-tag" value={tag} onChange={(e) => { setTag(e.target.value); setSelected(null) }}>
+              <option value="">All</option>
+              {tags.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+        )}
+        <div className="field">
+          <label htmlFor="cg-show">Show</label>
+          <select id="cg-show" value={show} onChange={(e) => setShow(e.target.value as Show)}>
+            {SHOWS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+          </select>
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={suggested} onChange={(e) => setSuggested(e.target.checked)} />
+          Suggestions
+        </label>
+      </div>
+
+      <div className="cg-layout">
+        <section className="card cg-canvas">
+          <ul className="plain cg-legend small" aria-label="What the lines mean">
+            {LEGEND.map((l) => (
+              <li key={l.kind}><svg width="26" height="8" aria-hidden="true"><line x1="1" y1="4" x2="25" y2="4"
+                className={`cg-edge k-${l.kind}`} /></svg>{l.label}</li>
+            ))}
+          </ul>
+          {data.people === 0 ? (
+            <div className="cg-empty">
+              <p><strong>No connections yet.</strong></p>
+              <p className="muted">Say who introduced you to someone, how you know someone, or who knows whom:
+                {' '}<strong>Add a connection</strong> above, or the Connections tab on anyone’s page.
+                {data.suggestions.length > 0 && ' Or start with the suggestions.'}</p>
+            </div>
+          ) : (
+            <div className="cg-frame">
+              <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="cg-svg" role="img" tabIndex={0}
+                aria-label={`Connections graph: ${data.people} people and ${data.links} links. Arrow keys move, + and - zoom, 0 fits.`}
+                onPointerDown={(e) => { svg.current?.focus(); down(e, null) }} onPointerMove={move} onPointerUp={up}
+                onDoubleClick={(e) => {
+                  const rect = svg.current?.getBoundingClientRect()
+                  if (rect) zoomAt((e.clientX - rect.left) * scale(), (e.clientY - rect.top) * scale(), 1.6)
+                }}
+                onKeyDown={onKey}>
+                <defs>
+                  <marker id="cg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M 0 0 L 10 5 L 0 10 z" className="cg-arrow" />
+                  </marker>
+                </defs>
+                <g transform={`translate(${v.x} ${v.y}) scale(${v.k})`}>
+                  {edges.map((e, i) => <Edge key={`e${i}`} e={e} at={at} sizes={sizes}
+                    dim={Boolean(neighbours && !(neighbours.has(key(e.a)) && neighbours.has(key(e.b)) && e.kind !== 'you'))
+                      || Boolean(!neighbours && circleIds && !(circleIds.has(key(e.a)) && circleIds.has(key(e.b))))} />)}
+                  {suggestedEdges.map((s) => {
+                    const a = at(String(s.a.id))
+                    const b = at(String(s.b.id))
+                    return <line key={`s${s.a.id}-${s.b.id}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="cg-edge k-suggested">
+                      <title>Suggested: {s.reasons.join(', ')}</title></line>
+                  })}
+                  {nodes.map((n) => {
+                    const id = key(n.id)
+                    const p = at(id)
+                    const { w, h } = sizes.get(id)!
+                    return (
+                      <g key={id} transform={`translate(${p.x} ${p.y})`}
+                        className={`cg-node k-${n.kind}${lit(n) ? '' : ' dim'}${selected === id ? ' on' : ''}`}
+                        onPointerDown={(e) => down(e, id)}>
+                        <title>{n.name}{n.day ? ` · ${fmtDay(n.day)}` : ''}</title>
+                        <Shape n={n} w={w} h={h} />
+                        <text dy="0.35em" textAnchor="middle">{n.kind === 'event' ? '◆ ' : n.kind === 'group' ? '# ' : ''}{label(n)}</text>
+                      </g>
+                    )
+                  })}
+                </g>
+              </svg>
+              <div className="cg-zoom" role="group" aria-label="Zoom">
+                <button type="button" title="Zoom in (+)" aria-label="Zoom in" onClick={() => zoomAt(W / 2, H / 2, 1.3)}>+</button>
+                <button type="button" title="Zoom out (−)" aria-label="Zoom out" onClick={() => zoomAt(W / 2, H / 2, 1 / 1.3)}>−</button>
+                <button type="button" title="Fit everything (0)" onClick={() => { setView(null) }}>Fit</button>
+                {moved.size > 0 && <button type="button" title="Put everyone back where they were"
+                  onClick={() => { setMoved(new Map()); setView(null) }}>Reset</button>}
+              </div>
+            </div>
+          )}
+          <p className="muted small">Click someone to see their links · drag people to arrange them · drag the background
+            to move around · scroll, pinch, double-click or + / − to zoom · arrow keys move · 0 fits it all</p>
+        </section>
+
+        <aside className="stack cg-side">
+          {sel && sel.kind === 'event' && <EventPanel n={sel} edges={edges} byId={byId} />}
+          {sel && (sel.kind === 'person' || sel.kind === 'group') && (
+            <Selected n={sel} data={data} edges={edges} byId={byId}
+              onLink={() => setAdding(typeof sel.id === 'number' ? sel.id : null)} />
+          )}
+          {sel?.kind === 'me' && <YouPanel edges={edges} byId={byId} meId={key(sel.id)} />}
+          <section className="card stack">
+            <h2>Your circles</h2>
+            {data.circles.length === 0 ? <p className="muted small">Circles show here once someone has introduced you
+              to people, or a group chat or event has two of your people in it.</p> : (
+              <ul className="plain stack">
+                {data.circles.map((c) => (
+                  <li key={c.key}>
+                    <button className={`link cg-circle${circle === c.key ? ' on' : ''}`}
+                      onClick={() => { setCircle(circle === c.key ? null : c.key); setSelected(null) }}>
+                      {c.name}</button>
+                    <span className="muted small"> {c.members.length} {c.members.length === 1 ? 'person' : 'people'}
+                      {c.kind === 'group' ? ' · group chat' : c.kind === 'event' ? ' · event' : ''}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {(data.most_connected || data.connector) && (
+              <p className="small">
+                {data.most_connected && <>Most connected: <Link to={`/contacts/${data.most_connected.id}?tab=connections`}>
+                  {data.most_connected.name}</Link> ({data.most_connected.links}). </>}
+                {data.connector && <>Connector: <Link to={`/contacts/${data.connector.id}?tab=connections`}>
+                  {data.connector.name}</Link>, who introduced you to {data.connector.introduced}.</>}
+              </p>
+            )}
+          </section>
+          <section className="card">
+            <Suggestions items={data.suggestions} onDone={done} />
+            {data.suggestions.length === 0 && <p className="muted small">No suggestions: they come from people in the
+              same group chat or at the same event.</p>}
+          </section>
+          <p className="muted small">Stays on this Mac, encrypted like the rest of Carmen. Never in your texts, the digest,
+            the menu bar or exports.</p>
+        </aside>
+      </div>
+    </main>
+  )
+}
+
+function Edge({ e, at, sizes, dim }: {
+  e: GraphEdge; at: (id: string) => Pos; sizes: Map<string, Size>; dim: boolean
+}) {
+  const a = at(key(e.a))
+  const b = at(key(e.b))
+  let x2 = b.x
+  let y2 = b.y
+  if (e.kind === 'met') {                // stop the arrow at the edge of their oval
+    const s = sizes.get(key(e.b)) ?? { w: 20, h: 20 }
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const t = Math.min(1 / Math.max(Math.hypot(dx / (s.w / 2 + 3), dy / (s.h / 2 + 3)), 0.01), 1)
+    x2 = b.x - dx * t
+    y2 = b.y - dy * t
+  }
+  const event = e.event ? ` at ${e.event.name}` : ''
+  return (
+    <line x1={a.x} y1={a.y} x2={x2} y2={y2} className={`cg-edge k-${e.kind}${dim ? ' dim' : ''}`}
+      markerEnd={e.kind === 'met' ? 'url(#cg-arrow)' : undefined}>
+      <title>{e.word}{event}{e.note ? `: ${e.note}` : ''}</title>
+    </line>
+  )
+}
+
+function YouPanel({ edges, byId, meId }: { edges: GraphEdge[]; byId: Map<string, GraphNode>; meId: string }) {
+  const mine = edges.filter((e) => !['you', 'met', 'member', 'at'].includes(e.kind) && (key(e.a) === meId || key(e.b) === meId))
+  const direct = edges.filter((e) => e.kind === 'you').length
+  return (
+    <section className="card stack">
+      <h2>You</h2>
+      {mine.length > 0 ? (
+        <div className="small">
+          <span className="muted">You and</span>
+          <ul className="plain">{mine.map((e) => {
+            const other = key(e.a) === meId ? e.b : e.a
+            return <li key={key(other)}>{byId.get(key(other))?.name} · {e.word}{e.note ? ` · ${e.note}` : ''}</li>
+          })}</ul>
+        </div>
+      ) : <p className="muted small">You haven’t linked yourself to anyone yet: on someone’s page, Connections tab,
+        pick <strong>You</strong> under Who.</p>}
+      {direct > 0 && <p className="muted small">{direct} more you know directly (faint lines): nobody introduced you, and
+        you haven’t said how you know them.</p>}
+      {/^\d+$/.test(meId) && <Link to={`/contacts/${meId}?tab=connections`} className="button-link">Your connections</Link>}
+    </section>
+  )
+}
+
+function EventPanel({ n, edges, byId }: { n: GraphNode; edges: GraphEdge[]; byId: Map<string, GraphNode> }) {
+  const id = key(n.id)
+  const there = edges.filter((e) => e.kind === 'at' && key(e.a) === id).map((e) => byId.get(key(e.b))).filter(Boolean) as GraphNode[]
+  const eventId = Number(id.slice(1))
+  const metHere = edges.filter((e) => e.kind === 'met' && e.event?.id === eventId)
+  return (
+    <section className="card stack">
+      <div>
+        <h2>{n.name}</h2>
+        <p className="muted small">Event{n.day ? ` · ${fmtDay(n.day)}` : ''}</p>
+      </div>
+      {metHere.length > 0 && (
+        <div className="small">
+          <span className="muted">You met here</span>
+          <ul className="plain">{metHere.map((e) => <li key={key(e.b)}>{byId.get(key(e.b))?.name}, through {byId.get(key(e.a))?.name}</li>)}</ul>
+        </div>
+      )}
+      <div className="small">
+        <span className="muted">Of your people, there</span>
+        <ul className="plain">{there.map((p) => <li key={key(p.id)}>{p.name}</li>)}</ul>
+      </div>
+      <div className="actions"><Link to={`/events/${eventId}`} className="button-link">Open the event</Link></div>
+    </section>
+  )
+}
+
+function Selected({ n, data, edges, byId, onLink }: {
+  n: GraphNode; data: ConnectionsGraph; edges: GraphEdge[]; byId: Map<string, GraphNode>; onLink: () => void
+}) {
+  const id = key(n.id)
+  const introduced = edges.filter((e) => e.kind === 'met' && key(e.a) === id)
+  const by = edges.find((e) => e.kind === 'met' && key(e.b) === id)
+  const links = edges.filter((e) => !['met', 'you', 'member', 'at'].includes(e.kind) && (key(e.a) === id || key(e.b) === id))
+  const events = edges.filter((e) => e.kind === 'at' && key(e.b) === id).map((e) => byId.get(key(e.a))).filter(Boolean) as GraphNode[]
+  const name = (x: number | string) => byId.get(key(x))?.name ?? '?'
+  const first = n.name.split(' ')[0]
+  const circles = data.circles.filter((c) => c.kind !== 'event' && c.members.includes(n.id as number))
+  return (
+    <section className="card stack">
+      <div>
+        <h2>{n.name} <span className="id-chip">#{n.id}</span></h2>
+        {n.about && <p className="muted small">{n.about}</p>}
+        {n.tags.length > 0 && <p className="small">{n.tags.map((t) => <span key={t} className="badge">{t}</span>)}</p>}
+      </div>
+      {n.kind === 'group' ? (
+        <p className="small">{n.links} of your people are in this group chat.</p>
+      ) : (
+        <>
+          <div className="cg-stats">
+            <div><strong>{n.introduced}</strong><span className="muted small">introduced</span></div>
+            <div><strong>{links.length}</strong><span className="muted small">links</span></div>
+          </div>
+          {by && (
+            <p className="small">You met {first} through <strong>{name(by.a)}</strong>
+              {by.event && <> at <Link to={`/events/${by.event.id}`}>{by.event.name}</Link> ({fmtDay(by.event.day)})</>}
+              {by.note ? ` · ${by.note}` : ''}</p>
+          )}
+          {introduced.length > 0 && (
+            <div className="small">
+              <span className="muted">Introduced you to</span>
+              <ul className="plain">{introduced.map((e) => <li key={key(e.b)}>{name(e.b)}
+                {e.event ? ` at ${e.event.name}` : ''}{e.note ? ` · ${e.note}` : ''}</li>)}</ul>
+            </div>
+          )}
+          {links.length > 0 && (
+            <div className="small">
+              <span className="muted">Knows</span>
+              <ul className="plain">{links.map((e) => {
+                const other = key(e.a) === id ? e.b : e.a
+                return <li key={key(other)}>{name(other)} · {e.word}{e.note ? ` · ${e.note}` : ''}</li>
+              })}</ul>
+            </div>
+          )}
+          {events.length > 0 && (
+            <p className="small"><span className="muted">At </span>
+              {events.map((ev, i) => <span key={key(ev.id)}>{i ? ', ' : ''}
+                <Link to={`/events/${key(ev.id).slice(1)}`}>{ev.name}</Link></span>)}</p>
+          )}
+          {circles.length > 0 && <p className="small muted">In {circles.map((c) => c.name).join(', ')}</p>}
+        </>
+      )}
+      <div className="actions">
+        <Link to={`/contacts/${n.id}?tab=${n.kind === 'group' ? 'overview' : 'connections'}`} className="button-link">
+          Open {first}’s page</Link>
+        {n.kind === 'person' && <button onClick={onLink}>Link {first} to someone</button>}
+      </div>
+    </section>
+  )
+}
+
+function AddLink({ contacts, from, onDone }: { contacts: Contact[]; from: number | null; onDone: (m: string) => void }) {
+  const [a, setA] = useState<number | null>(from)
+  const [b, setB] = useState<number | null>(null)
+  const [how, setHow] = useState<'met' | LinkKind>('friends')
+  const [note, setNote] = useState('')
+  const act = useAction()
+  const me = contacts.find((c) => c.is_me)
+  const youIn = me !== undefined && (a === me.id || b === me.id)
+  const kind = youIn && how === 'met' ? 'friends' : how
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (a === null || b === null) return
+    const r = await act.run(() => kind === 'met'
+      ? put(`/contacts/${b}/met-through`, { through_id: a, note: note || null })
+      : post('/connections', { a, b, kind, note: note || null }))
+    if (r) onDone('Saved.')
+  }
+
+  return (
+    <form className="card stack" onSubmit={submit}>
+      <div className="cg-add">
+        <PersonSelect label="Someone" value={a} onChange={setA}
+          options={personOptions(contacts, { withMe: true, without: b === null ? [] : [b] })} />
+        <div className="field">
+          <label htmlFor="cg-how">How</label>
+          <select id="cg-how" value={kind} onChange={(e) => setHow(e.target.value as typeof how)}>
+            {LINK_KINDS.filter((k) => k.key !== 'other').map((k) => <option key={k.key} value={k.key}>{PHRASES[k.key]}</option>)}
+            {!youIn && <option value="met">introduced you to (met through)</option>}
+            <option value="other">{PHRASES.other}</option>
+          </select>
+        </div>
+        <PersonSelect label="Someone else" value={b} onChange={setB}
+          options={personOptions(contacts, { withMe: true, without: a === null ? [] : [a] })} />
+      </div>
+      <div className="field">
+        <label htmlFor="cg-note">{kind === 'met' ? 'Where or when (optional)' : 'Note (optional)'}</label>
+        <input id="cg-note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)}
+          placeholder={kind === 'met' ? '2021, Jo’s birthday' : youIn ? 'best friends' : 'same team at work'} />
+      </div>
+      {act.error && <p className="error">{act.error}</p>}
+      <div className="actions">
+        <button className="primary" disabled={act.busy || a === null || b === null}>Add</button>
+      </div>
+    </form>
+  )
+}

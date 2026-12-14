@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, del, get, patch, post } from '../api.ts'
 import ActivityChart from '../components/ActivityChart.tsx'
 import Composer from '../components/Composer.tsx'
+import ConnectionsSection from '../components/ConnectionsSection.tsx'
 import DraftCard from '../components/DraftCard.tsx'
 import FamilySection from '../components/FamilySection.tsx'
 import GiftsSection from '../components/GiftsSection.tsx'
@@ -42,6 +43,7 @@ const TABS = [
   { key: 'activity', label: 'Activity' },
   { key: 'occasions', label: 'Occasions & messages' },
   { key: 'family', label: 'Family & gifts' },
+  { key: 'connections', label: 'Connections' },
   { key: 'timeline', label: 'Timeline' },
 ] as const
 type TabKey = typeof TABS[number]['key']
@@ -302,6 +304,7 @@ export default function Contact() {
           </>
         )}
 
+        {tab === 'connections' && <ConnectionsSection contactId={id} name={contact.name} isMe={Boolean(contact.is_me)} />}
         {tab === 'timeline' && <TimelineSection contactId={id} />}
       </div>
     </main>

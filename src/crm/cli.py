@@ -18,6 +18,7 @@ from . import (
     chatdb,
     chats,
     config,
+    connections,
     db,
     drafts,
     events,
@@ -57,7 +58,7 @@ _RAW = argparse.RawDescriptionHelpFormatter
 # Top-level help, grouped by task. Each command's own --help has details and examples.
 _GROUPS = [
     ("Setup", ["init", "import", "import-vcard", "export", "chats", "cleanup", "reset"]),
-    ("People and dates", ["contact", "family", "gift", "tag", "occasion", "holiday", "report", "patterns",
+    ("People and dates", ["contact", "connect", "family", "gift", "tag", "occasion", "holiday", "report", "patterns",
                           "stale", "sync-stats"]),
     ("Keeping in touch", ["due", "calendar", "note", "event", "timeline", "remind", "touched", "snooze", "tidy"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "send-at", "attach", "redraft", "reroll", "approve",
@@ -420,6 +421,44 @@ def build_parser() -> argparse.ArgumentParser:
                         help="partners: each keeps their own anniversary, or none")
     fr = _command(fsub, "remove", "remove a family link (both ways)", examples=["crm family remove 12"])
     fr.add_argument("link", type=int, help="link id")
+
+    cn = top("connect", "who you met through whom, and who knows whom (the connections graph)",
+             "Say who introduced you to someone, and link people who know each other (family, "
+             "friends, close friends, work, acquaintances or other). Partners and family linked "
+             "under Family count too. "
+             "Suggestions come from people in the same group chat (its members, never its "
+             "messages), at the same small event, or with the same tag. Stays on this Mac: never in texts, the "
+             "digest, the menu bar or exports. The web app's Connections page draws it.",
+             ["crm connect met 7 --through 4 --note \"2021, Jo's birthday\"", "crm connect link 7 9 --as work",
+              "crm connect link me 7 --note \"best friends\"",
+              "crm connect list 7", "crm connect suggest"])
+    csub = cn.add_subparsers(dest="action", metavar="<action>", required=True)
+    cl = _command(csub, "list", "someone's connections (or, with no id, the whole picture)",
+                  examples=["crm connect list 7", "crm connect list"])
+    cl.add_argument("id", type=int, nargs="?", help="contact id")
+    cm = _command(csub, "met", "who introduced you to someone (--clear: nobody)",
+                  examples=["crm connect met 7 --through 4", "crm connect met 7 --through 4 --event 3",
+                            "crm connect met 7 --clear"])
+    cm.add_argument("id", type=int, help="the person you met")
+    cm.add_argument("--through", type=int, metavar="ID", help="who introduced you")
+    cm.add_argument("--note", help="where or when")
+    cm.add_argument("--event", type=int, metavar="ID", help="the event it was at")
+    cm.add_argument("--clear", action="store_true")
+    ck = _command(csub, "link", "two people know each other (\"me\" for you)",
+                  examples=["crm connect link 7 9 --as work", "crm connect link me 7 --note \"best friends\""])
+    ck.add_argument("a", help="contact id, or me")
+    ck.add_argument("b", help="contact id, or me")
+    ck.add_argument("--as", dest="kind", default="friends", choices=connections.KINDS)
+    ck.add_argument("--note")
+    cu = _command(csub, "unlink", "remove a link (its id from crm connect list)", examples=["crm connect unlink 12"])
+    cu.add_argument("link", type=int)
+    cs = _command(csub, "suggest", "pairs who might know each other",
+                  examples=["crm connect suggest", "crm connect suggest 7"])
+    cs.add_argument("id", type=int, nargs="?", help="only suggestions with this person")
+    cnot = _command(csub, "not", "a suggested pair isn't related: don't suggest it again",
+                    examples=["crm connect not 7 9"])
+    cnot.add_argument("a", type=int)
+    cnot.add_argument("b", type=int)
 
     gf = top("gift", "gift ideas per person, shown in the digest before their birthday",
              "Two weeks before someone's birthday, and again one week before, the daily digest "
@@ -1364,6 +1403,8 @@ def _dispatch(args, conn, settings, today) -> int:
         return _timeline(args, conn, today)
     elif args.cmd == "event":
         return _event(args, conn, today)
+    elif args.cmd == "connect":
+        return _connect(args, conn)
     elif args.cmd == "message":
         return _message(args, conn, settings)
     elif args.cmd in ("redraft", "reroll"):
@@ -1817,6 +1858,74 @@ def _message(args, conn, settings) -> int:
     return 0
 
 
+
+
+def _connect(args, conn) -> int:
+    a = args.action
+    if a == "list" and args.id is not None:
+        c = manage.get_contact(conn, args.id)
+        info = connections.for_contact(conn, args.id)
+        print(c["name"])
+        m = info["met_through"]
+        if m:
+            where = ", ".join(x for x in (m["note"], m["event"] and m["event"]["name"]) if x)
+            print(f"  Met through {m['name']} (#{m['id']})" + (f": {where}" if where else ""))
+        if info["introduced"]:
+            print("  Introduced you to " + ", ".join(f"{p['name']} (#{p['id']})" for p in info["introduced"]))
+        for x in info["links"]:
+            lid = f"#{x['id']:<4}" if x["id"] else "     "
+            note = f", {x['note']}" if x["note"] else ""
+            print(f"  {lid} {x['other']['name']} (#{x['other']['id']}): {x['word']}{note}")
+        if not (m or info["introduced"] or info["links"]):
+            print(f"  No connections yet: crm connect met {args.id} --through <id>, or crm connect link {args.id} <id>")
+        for sug in info["suggestions"]:
+            other = sug["b"] if sug["a"]["id"] == args.id else sug["a"]
+            print(f"  Maybe: {other['name']} (#{other['id']}), {'; '.join(sug['reasons'])}")
+    elif a == "list":
+        g = connections.graph(conn)
+        print(f"{g['people']} people, {g['links']} links")
+        if g["most_connected"]:
+            print(f"Most connected: {g['most_connected']['name']} ({g['most_connected']['links']})")
+        if g["connector"]:
+            print(f"Connector: {g['connector']['name']}, who introduced you to {g['connector']['introduced']}")
+        for c in g["circles"]:
+            print(f"  {c['name']}: {len(c['members'])} people")
+        if g["suggestions"]:
+            print(f"{len(connections.suggestions(conn, limit=100_000))} suggestion(s): crm connect suggest")
+    elif a == "met":
+        if args.clear == (args.through is not None):
+            raise manage.UserError("Give --through <id>, or --clear")
+        connections.set_met_through(conn, args.id, None if args.clear else args.through,
+                                    note=args.note, event_id=args.event)
+        print("Cleared" if args.clear else "Saved")
+    elif a == "link":
+        ends = []
+        for x in (args.a, args.b):
+            if x.lower() == "me":
+                if (mine := manage.me_id(conn)) is None:
+                    raise manage.UserError("No contact is you yet: crm contact me <id>")
+                ends.append(mine)
+            elif x.isdigit():
+                ends.append(int(x))
+            else:
+                raise manage.UserError(f"Give a contact id or me, not {x!r}")
+        lid = connections.link(conn, ends[0], ends[1], args.kind, args.note)
+        print(f"Linked (#{lid}): {connections.WORDS[args.kind]}")
+    elif a == "unlink":
+        connections.unlink(conn, args.link)
+        print(f"Removed link #{args.link}")
+    elif a == "suggest":
+        rows = connections.suggestions(conn, args.id)
+        if not rows:
+            print("No suggestions")
+        for sug in rows:
+            likely = f" (likely {connections.WORDS[sug['kind']]})" if sug["kind"] != "friends" else ""
+            print(f"  {sug['a']['name']} (#{sug['a']['id']}) and {sug['b']['name']} (#{sug['b']['id']}): "
+                  + "; ".join(sug["reasons"]) + likely)
+    elif a == "not":
+        connections.dismiss(conn, args.a, args.b)
+        print("Won't suggest them again")
+    return 0
 
 def _event_when(e) -> str:
     if not e["starts_at"]:
