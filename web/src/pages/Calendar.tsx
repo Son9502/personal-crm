@@ -112,10 +112,10 @@ function Item({ e, today }: { e: CalendarEvent; today: string }) {
     case 'birthday':
     case 'anniversary':
       body = e.relation_id
-        ? <><Link to={`/contacts/${e.contact_id}?tab=family`}>{e.name}</Link>’s birthday
+        ? <><Link to={`/contacts/${e.contact_id}?tab=people`}>{e.name}</Link>’s birthday
           {e.detail && <span className="muted"> ({e.detail})</span>}</>
         : <><DatePhrase e={e} what={e.kind} />{e.detail && <span className="muted"> ({e.detail})</span>}{draftOn}
-          {e.gift_ideas ? <> · <Link to={`/contacts/${e.contact_id}?tab=family`}>{e.gift_ideas} gift
+          {e.gift_ideas ? <> · <Link to={`/contacts/${e.contact_id}?tab=people`}>{e.gift_ideas} gift
             idea{e.gift_ideas > 1 ? 's' : ''}</Link></> : null}</>
       break
     case 'occasion':

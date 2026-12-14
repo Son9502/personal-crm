@@ -86,6 +86,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M58 | Contact photos | None |
 | M59 | Extra charts | None |
 | M60 | The sidebar and phone tab bar | None |
+| M61 | Page layouts: Today, Drafts, a contact's page | None |
 
 ### M1. Setup and encryption
 
@@ -591,12 +592,12 @@ About 10 minutes, nothing is sent. Run `make restart`.
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 20.1 | Open a person's page | Tabs: **Overview, Notes & reminders, Activity, Occasions & messages, Family & gifts, Timeline**; Overview has details, waiting to send (with a count on the tab), Write a message and Keep in touch | |
+| 20.1 | Open a person's page | Their details, rhythm and Keep in touch down the left; tabs **Overview, Activity, Messages & dates, People & gifts**; Overview has waiting to send (with a count on the tab), Write a message, Notes, Reminders and the Timeline | |
 | 20.2 | Click each tab | Only that tab's sections show; the address ends in `?tab=…` | |
 | 20.3 | Reload on **Activity**, then use the browser's back button | Still on Activity after reload | |
 | 20.4 | Click a tab, then press → and ← | Moves between tabs | |
 | 20.5 | **Edit** from another tab | Jumps to Overview with the form | |
-| 20.6 | A group's page | The tab says **Activity & members**; **Occasions & messages → Add occasion** offers only Holiday and Custom | |
+| 20.6 | A group's page | The tab says **Activity & members**; **Messages & dates → Add occasion** offers only Holiday and Custom | |
 | 20.7 | `crm occasion add <group id> birthday 03-14` | Refused: groups don't have a birthday | |
 | 20.8 | Contacts (with more than 10 people) | "1–25 of N contacts", Prev / Next, **Show 10 / 25 / 50 / 100 / All** | |
 | 20.9 | Pick 10, go to page 2, then search | Back to page 1 of the results; reload keeps 10 per page | |
@@ -753,7 +754,7 @@ About 15 minutes, plus a look at the next morning's digest. Sends nothing to any
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 28.1 | A person's page → **Family & gifts** → Add someone: "wife" (or husband/partner), One of my contacts, pick their partner | Listed as Wife, with a link; the partner's page lists them as Partner | |
+| 28.1 | A person's page → **People & gifts** → Add someone: "wife" (or husband/partner), One of my contacts, pick their partner | Listed as Wife, with a link; the partner's page lists them as Partner | |
 | 28.2 | If only one of the two has an anniversary: open the other's Occasions | Their anniversary is there, "shared from …", with no date box under Edit | |
 | 28.3 | Change the original anniversary's date, then look at the partner's again | It followed | |
 | 28.4 | Untick **Share an anniversary**, then tick it again | The partner's copy goes away, then comes back | |
@@ -1201,9 +1202,9 @@ About 10 minutes. Merge, then `make restart` (no schema change). Nothing is sent
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 54.1 | Open someone you text and call a lot → **Timeline** tab | Newest first under year headings: texting per month ("55 sent, 42 received", named by month), calls ("You called 3×, they called", minutes), "Added to Carmen" | |
-| 54.2 | Old link: change `?tab=timeline` in the address to `?tab=history` | The Timeline tab opens | |
-| 54.3 | **Notes & reminders**: add a note "m54 test", log an **In person** catch-up, then back to **Timeline** | Both are at the top for today | |
+| 54.1 | Open someone you text and call a lot → **Overview**, down to **Timeline** | Newest first under year headings: texting per month ("55 sent, 42 received", named by month), calls ("You called 3×, they called", minutes), "Added to Carmen" | |
+| 54.2 | Old link: add `?tab=history` (or `?tab=timeline`) to the address | Overview opens and scrolls to the Timeline | |
+| 54.3 | **Notes** (on Overview): add a note "m54 test", log an **In person** catch-up, then down to **Timeline** | Both are at the top for today | |
 | 54.4 | Someone with a sent birthday message and a skipped one | The sent one shows its text; the skipped one has a **skipped** badge; drafts and approved ones aren't there | |
 | 54.5 | Someone with a birthday that has a year | **Born** on that date, at the bottom | |
 | 54.6 | Click **Texting** and **Calls** in the filters | They fade and those lines go; **Show all** brings them back | |
@@ -1211,7 +1212,7 @@ About 10 minutes. Merge, then `make restart` (no schema change). Nothing is sent
 | 54.8 | Search "m54" | Only the note; a search with no match says so, with **show everything** | |
 | 54.9 | Someone with over 25 things → **Next** | Page 2; its first line has its year heading | |
 | 54.10 | `crm timeline <id>` and `crm timeline <id> --only note --limit 0` | The same list in Terminal; then only notes, all of them | |
-| 54.11 | Delete the "m54 test" note and the catch-up from Notes & reminders | Gone from the Timeline too | |
+| 54.11 | Delete the "m54 test" note and the catch-up from Notes | Gone from the Timeline too | |
 
 ### M55. Events
 
@@ -1275,8 +1276,8 @@ You need a contact marked as you (Settings, or `crm contact me <id>`).
 | 57.4 | On B: **Add a connection**: Who **You** | How offers "You and B: family / friends / close friends / work together / acquaintances / other" (no met through) | |
 | 57.5 | How "You and B: close friends", Note "since school" → Add | **You** listed first with a pink **close friends** badge, "since school" and **Remove** | |
 | 57.6 | On B: **Add a connection**: Who C, How **Work together** → Add | C listed with a blue **work together** badge | |
-| 57.7 | Open A → Connections tab | "You met through A: B" | |
-| 57.8 | Your own contact → Connections tab | The note about being the middle; B listed: close friends · since school; **Add a connection** offers only link kinds | |
+| 57.7 | Open A → **People & gifts** | "You met through A: B" | |
+| 57.8 | Your own contact → **People & gifts** | The note about being the middle; B listed: close friends · since school; **Add a connection** offers only link kinds | |
 | 57.9 | B: **See B on the connections graph** | B picked: the panel shows "You met B through A · m57", Knows You · close friends · since school and C · work together; others fade | |
 | 57.10 | On the graph: an arrow from A to B, a thick pink line You–B, a blue line B–C. Click **You** | The "You" panel lists B (close friends, since school) and how many more you know directly | |
 | 57.11 | Hover over the graph and scroll; pinch on a trackpad; double-click empty space | It zooms around the pointer each time; the page itself doesn't scroll | |
@@ -1289,7 +1290,7 @@ You need a contact marked as you (Settings, or `crm contact me <id>`).
 | 57.18 | **Show** → People and group chats; People only | Events (◆), then group chats (#) too, disappear | |
 | 57.18a | **Suggested** with more than 5 | 5 shown, then **Show 5 more (N left)**, **Show all**, **Show fewer**; a long list scrolls inside its box | |
 | 57.19 | **Suggested**: if there are any, **Not related** on one | "Won't suggest them again."; it's gone (and its dashed line) | |
-| 57.20 | **Link them** on another (or skip if none) | "Linked … : friends"; a green line between them; then **Remove** it from either person's Connections tab | |
+| 57.20 | **Link them** on another (or skip if none) | "Linked … : friends"; a green line between them; then **Remove** it from either person's People & gifts tab | |
 | 57.20a | Tag A and C "m57 coworkers" (Tags page or their pages), back to Connections | Suggested: "A and C are both tagged m57 coworkers" with **Link them (work together)**; click it: a blue line A–C; then remove the link and the tag | |
 | 57.20b | On A: **Add a connection**, How menu | Family, Friends, Close friends, Work together, Acquaintances, then the two Met through options, then Other; pick C, **Acquaintances** → Add: a thin teal line; **Remove** it | |
 | 57.21 | **Add a connection** at the top: Someone A, "is family of", Someone else C → Add | An orange line A–C | |
@@ -1360,6 +1361,27 @@ About 5 minutes. Merge, then `make restart`. Nothing is sent and nothing changes
 | 60.6 | Make the window narrow (under 700 px) | The menu becomes a slim bar at the top (search button) and a tab bar at the bottom; nothing hides behind it at the bottom of a page | |
 | 60.7 | On the phone (M31's setup) | Today, Drafts (with its number), People, Calendar, More; More lists the other pages, Settings, Help and Log out, and lights up on those pages | |
 | 60.8 | Dark theme, and another accent colour | The menu, numbers and highlights follow them and stay readable | |
+
+### M61. Page layouts: Today, Drafts, a contact's page
+
+About 10 minutes. Merge, then `make restart`. Use dry run (nothing is sent). Have at least two drafts to review.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 61.1 | **Today** | Four counts at the top (each opens its page; 0s are grey); **Needs you** with the next drafts (at most 3) and reminders; On today, This week and Longest since in touch on the right | |
+| 61.2 | **Approve** a draft on Today | "…: done." or the send result; it leaves the list and the Drafts count in the menu goes down | |
+| 61.3 | Make the window narrow | Today's right-hand cards move under Needs you | |
+| 61.4 | **Drafts** on a wide window | The list on the left, the first one opened beside it | |
+| 61.5 | Press ↓ and ↑ (and J, K), then click a row | The open one follows | |
+| 61.6 | Press **A** on a draft, then **S** on the next | Approved, then skipped, each with a message; the next one opens | |
+| 61.7 | Click into a draft's Edit box and type an A or S | It types; nothing is approved or skipped | |
+| 61.8 | Drafts on a narrow window | The cards one after another, as before | |
+| 61.9 | A person's page | Photo, name, about, tags and **Message / Note / Remind** down the left, with Rhythm, details, Keep in touch and Edit … Remove; four tabs on the right | |
+| 61.10 | **Message**, **Note**, **Remind** | Each opens Overview and scrolls to Write a message, Notes, Reminders | |
+| 61.11 | Drop a photo on the panel's photo | The drop hint shows; dropping opens the frame | |
+| 61.12 | **People & gifts**; a group chat's page | Family, gift ideas, connections; for a group chat the tab says **Connections** and shows only that | |
+| 61.13 | Old links: `?tab=notes`, `?tab=family`, `?tab=connections` | Overview at Notes; People & gifts; People & gifts | |
+| 61.14 | A person's page on the phone | Who they are, then the tabs, then rhythm, details and Keep in touch below | |
 
 ## 3. When to run what
 

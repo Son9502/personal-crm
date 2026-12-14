@@ -140,6 +140,13 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   Insight), with how many drafts wait and how many people and reminders are due beside
   Drafts and Reach out. **Find someone** (⌘K) jumps to anyone, a group chat or a page as
   you type. On a phone: a tab bar along the bottom (Today, Drafts, People, Calendar, More).
+- **New page layouts:** **Today** opens with four counts, then the next drafts to approve
+  right there and reminders due, beside what's on today, the week ahead and who it's been
+  longest since. **Drafts** on a wide window: the list on the left, the one you pick beside
+  it (↑↓ or J K, A to approve, S to skip). **A contact's page**: who they are stays down
+  the left (photo, about, tags, Message / Note / Remind, rhythm, details, keep in touch),
+  with four tabs instead of seven: Overview (now with notes, reminders and the timeline),
+  Activity, Messages & dates, People & gifts. Old links to the merged tabs still work.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

@@ -732,6 +732,62 @@ dialog.find::backdrop { background: rgb(0 0 0 / 0.35); }
 .find-page-icon { width: 28px; text-align: center; color: var(--muted); }
 .find-hint { margin: 0; padding: 0.5rem 1rem 0.7rem; border-top: 1px solid var(--line); }
 
+/* ----- page layouts: Today, Drafts, a contact's page ----- */
+.today-head { margin-bottom: 1rem; }
+.today-head p { margin: 0; }
+a.tile { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.8rem 1rem; background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); text-decoration: none; }
+a.tile:hover { border-color: var(--muted); }
+.tile-n { font-size: 1.6rem; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tile-label { font-size: 0.85rem; color: var(--muted); }
+.tile-sub { font-size: 0.78rem; color: var(--muted); }
+a.tile.zero .tile-n { color: var(--muted); font-weight: 500; }
+.two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 1.25rem; align-items: start; }
+.card-title { font-size: 0.98rem; margin: 0; }
+.with-face.top { align-items: flex-start; }
+.block { display: block; }
+.week-list { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.45rem 0.75rem; align-items: baseline; }
+.week-list li { display: contents; }
+.week-day { white-space: nowrap; }
+.draft-split { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.draft-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem;
+  position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+.draft-row { width: 100%; display: flex; gap: 0.6rem; align-items: flex-start; text-align: left; padding: 0.65rem 0.75rem;
+  border-radius: var(--radius); background: var(--surface); }
+.draft-row.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.draft-row-text { flex: 1; min-width: 0; }
+.draft-row-top { display: flex; justify-content: space-between; gap: 0.5rem; }
+.draft-row-body { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumbs { margin: 0 0 0.75rem; color: var(--muted); }
+.profile-layout { display: grid; grid-template-columns: minmax(250px, 300px) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.profile-main { min-width: 0; }
+.profile-main > .tabs { margin-top: 0; }
+.profile-card .contact-head { flex-direction: column; align-items: center; text-align: center; gap: 0.6rem; }
+.profile-card .contact-photo { align-items: center; }
+.profile-name h1 { font-size: 1.35rem; display: inline; }
+.profile-name .id-chip { margin-left: 0.4rem; }
+.profile-name .about { margin-top: 0.3rem; font-size: 0.95rem; color: var(--muted); }
+.profile-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; justify-content: center; }
+.profile-tags .badge { margin: 0; }
+.profile-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
+.profile-actions button { padding: 0.45rem 0.3rem; }
+.profile .facts > div { overflow-wrap: anywhere; }
+.profile .slipping { border-color: var(--note-text); }
+.profile-more { padding: 0 0.25rem; }
+.inline-label { display: inline; color: var(--muted); font-size: inherit; }
+.overview-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.75rem; align-items: start; }
+.anchor { scroll-margin-top: 1rem; }
+.profile .card p { margin: 0; }
+@media (max-width: 960px) {
+  .profile-layout, .draft-split { grid-template-columns: minmax(0, 1fr); }
+  /* One column: who they are, then the tabs, then the rest of the panel. */
+  .profile { display: contents; }
+  .profile-card { order: 0; }
+  .profile-main { order: 1; }
+  .profile > :not(.profile-card) { order: 2; }
+}
+@media (max-width: 960px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
+
 /* Phones: the sidebar gives way to a slim top bar and a tab bar along the bottom. */
 @media (max-width: 700px) {
   .shell { grid-template-columns: minmax(0, 1fr); }

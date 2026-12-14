@@ -37,16 +37,17 @@ function theirClock(zone: string): string {
   } catch { return '?' }
 }
 
-/** The contact page's tabs, kept in the address (?tab=notes) so back and links work. */
+/** The contact page's tabs, kept in the address (?tab=activity) so back and links work.
+ *  Who they are stays in the panel beside them, whichever tab is open. */
 const TABS = [
   { key: 'overview', label: 'Overview' },
-  { key: 'notes', label: 'Notes & reminders' },
   { key: 'activity', label: 'Activity' },
-  { key: 'occasions', label: 'Occasions & messages' },
-  { key: 'family', label: 'Family & gifts' },
-  { key: 'connections', label: 'Connections' },
-  { key: 'timeline', label: 'Timeline' },
+  { key: 'occasions', label: 'Messages & dates' },
+  { key: 'people', label: 'People & gifts' },
 ] as const
+/** Tabs that were merged into others (old links still land in the right place). */
+const OLD_TABS: Record<string, string> = { notes: 'overview', timeline: 'overview', history: 'overview',
+  family: 'people', connections: 'people' }
 type TabKey = typeof TABS[number]['key']
 
 function day(ts: string | null): string {
@@ -65,7 +66,10 @@ export default function Contact() {
   const removing = useAction()
   const [params, setParams] = useSearchParams()
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const asked = params.get('tab') === 'history' ? 'timeline' : params.get('tab')  // old links
+  const askedRaw = params.get('tab') ?? ''
+  const asked = OLD_TABS[askedRaw] ?? askedRaw
+  // An old link to Notes or Timeline opens Overview at that part.
+  const oldPart = askedRaw === 'notes' ? 'notes' : askedRaw === 'timeline' || askedRaw === 'history' ? 'timeline' : null
   const tab: TabKey = TABS.find((t) => t.key === asked)?.key ?? 'overview'
 
   function openTab(key: TabKey) {
@@ -80,6 +84,12 @@ export default function Contact() {
     const j = (next + TABS.length) % TABS.length
     openTab(TABS[j].key)
     tabRefs.current[j]?.focus()
+  }
+
+  /** Open Overview and scroll to one of its parts (the panel's Message / Note / Remind). */
+  function jump(part: string) {
+    openTab('overview')
+    window.setTimeout(() => document.getElementById(part)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
   }
 
   const load = useCallback(async () => {
@@ -99,6 +109,13 @@ export default function Contact() {
   // Fetching on open; state is only set once the requests finish.
   // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => { void load() }, [load])
+
+  const loaded = contact !== null
+  useEffect(() => {
+    if (!loaded || !oldPart) return
+    const t = window.setTimeout(() => document.getElementById(oldPart)?.scrollIntoView({ block: 'start' }), 300)
+    return () => window.clearTimeout(t)
+  }, [loaded, oldPart])
 
   const changed = (message?: string) => { setFlash(message ?? null); void load() }
 
@@ -135,183 +152,202 @@ export default function Contact() {
     : contact.send_via === 'whatsapp' ? 'WhatsApp (one tap)'
       : contact.service ?? `auto (${contact.detected_service ?? 'imessage'})`
 
+  const first = contact.nickname ?? contact.name.split(' ')[0]
+  const rhythm = act?.last_synced && act.rhythm.text ? act.rhythm : null
+
   return (
-    <main className="page">
-      <p className="small"><Link to="/contacts">← All contacts</Link></p>
-      <div className="page-head">
-        <ContactPhoto id={contact.id} name={contact.name} kind={contact.kind} photoId={contact.photo_id}
-          source={contact.photo_source} onChange={changed}>
-        <div>
-          <h1>{contact.name} <span className="id-chip" title="Its id, for crm commands">#{contact.id}</span>
-            {contact.is_me && <span className="badge you">you</span>}</h1>
-          {contact.notes && <p className="about">{contact.notes}</p>}
-          <p className="muted">
-            {contact.nickname && <>“{contact.nickname}” · </>}
-            {contact.kind === 'group' ? 'Group chat' : contact.handle}
-            {contact.other_handles.length > 0 && <> (also {contact.other_handles.join(', ')})</>}
-            {service && <> · {service}</>}
-            {contact.timezone && <> · {contact.timezone} ({theirClock(contact.timezone)} there)</>}
-          </p>
-          {contact.kind === 'person' && contact.other_handles.length > 0 && (
-            <p className="small">
-              <label htmlFor="send-to">Messages go to </label>
-              <select id="send-to" value={contact.handle} disabled={removing.busy} onChange={async (e) => {
-                const handle = e.target.value
-                if (await removing.run(() => post(`/contacts/${contact.id}/send-to`, { handle }))) {
-                  changed(`Messages to ${contact.name} now go to ${handle}.`)
-                }
-              }}>
-                {[contact.handle, ...contact.other_handles].map((h) => <option key={h} value={h}>{h}</option>)}
-              </select>
-              <span className="muted"> · the others still count as being in touch</span>
-            </p>
-          )}
-        </div>
-        </ContactPhoto>
-        <div className="actions">
-          <button onClick={() => { setEditing((v) => !v); openTab('overview') }}>{editing ? 'Cancel' : 'Edit'}</button>
-          {contact.kind === 'person' && (
-            <Link className="button-link" to={`/contacts/duplicates?keep=${contact.id}`}>Merge with…</Link>)}
-          {contact.kind === 'person' && (
-            <button disabled={removing.busy} onClick={() => setMe(!contact.is_me)}
-              title={contact.is_me ? 'Treat them like anyone else' : 'This contact is you'}>
-              {contact.is_me ? 'Not me' : 'This is me'}</button>
-          )}
-          {contact.kind === 'person' && !contact.is_me && (
-            <button disabled={removing.busy} onClick={() => setArchived(!contact.archived_at)}>
-              {contact.archived_at ? 'Unarchive' : 'Archive'}</button>
-          )}
-          <button className="danger-quiet" disabled={removing.busy} onClick={remove}>Remove</button>
-        </div>
-      </div>
-      {contact.archived_at && (
-        <p className="note">Archived on {fmtUtcDay(contact.archived_at)}: no drafts or reach-out reminders, and not in
-          lists or reports. Everything below is kept.</p>
-      )}
-      {contact.is_me && (
-        <p className="muted small">This is you: no drafts, reach-out reminders or tidy-up suggestions, and you aren’t
-          in the Report. Write to yourself any time (test sends).</p>
-      )}
+    <main className="page wide">
+      <nav className="small crumbs" aria-label="Breadcrumb"><Link to="/contacts">Contacts</Link> / {contact.name}</nav>
       {removing.error && <p className="error">{removing.error}</p>}
       {flash && <p className="ok" role="status">{flash}</p>}
 
-      <div className="tabs" role="tablist" aria-label={`About ${contact.name}`}>
-        {TABS.map((t, i) => (
-          <button key={t.key} id={`tab-${t.key}`} role="tab" aria-selected={t.key === tab}
-            aria-controls={`panel-${t.key}`} tabIndex={t.key === tab ? 0 : -1}
-            ref={(el) => { tabRefs.current[i] = el }}
-            className={t.key === tab ? 'tab active' : 'tab'} onClick={() => openTab(t.key)}
-            onKeyDown={(e) => tabKeys(e, i)}>
-            {t.key === 'activity' && contact.kind === 'group' ? 'Activity & members' : t.label}
-            {counts[t.key] ? <span className="count">{counts[t.key]}</span> : null}
-          </button>
-        ))}
-      </div>
+      <div className="profile-layout">
+        <aside className="profile stack" aria-label={`About ${contact.name}`}>
+          <section className="card stack profile-card">
+            <ContactPhoto id={contact.id} name={contact.name} kind={contact.kind} photoId={contact.photo_id}
+              source={contact.photo_source} onChange={changed}>
+              <div className="profile-name">
+                <h1>{contact.name}{contact.is_me && <span className="badge you">you</span>}</h1>
+                <span className="id-chip" title="Its id, for crm commands">#{contact.id}</span>
+                {contact.notes && <p className="about">{contact.notes}</p>}
+              </div>
+            </ContactPhoto>
+            {contact.tags.length > 0 && (
+              <div className="profile-tags">
+                {contact.tags.map((t) => <Link key={t} className="badge" to={`/tags/${enc(t)}`}>{t}</Link>)}
+              </div>
+            )}
+            <div className="profile-actions">
+              <button className="primary" onClick={() => jump('compose')}>Message</button>
+              <button onClick={() => jump('notes')}>Note</button>
+              <button onClick={() => jump('reminders')}>Remind</button>
+            </div>
+          </section>
 
-      <div className="stack" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {tab === 'overview' && (
-          <>
-            {editing ? (
-              <EditContact contact={contact} onSaved={() => { setEditing(false); changed('Saved.') }} />
-            ) : (
-              <section className="card facts small">
-                <div><span className="muted">Tags</span>
-                  {contact.tags.length ? contact.tags.map((t) => <Link key={t} className="badge" to={`/tags/${enc(t)}`}>{t}</Link>)
-                    : <span className="muted"> none</span>}
+          {rhythm && (
+            <section className={`card stack small${rhythm.slipping ? ' slipping' : ''}`}>
+              <h2 className="card-title">Rhythm</h2>
+              <p>{rhythm.text.charAt(0).toUpperCase() + rhythm.text.slice(1)}.
+                {rhythm.slipping && <> <span className="warn-text">That’s well past your usual.</span></>}</p>
+            </section>
+          )}
+
+          <section className="card facts small">
+            {contact.nickname && <div><span className="muted">Called</span> “{contact.nickname}”</div>}
+            <div><span className="muted">{contact.kind === 'group' ? 'Group chat' : 'Sends to'}</span>{' '}
+              {contact.kind === 'group' ? null : contact.handle}{service && <span className="muted"> · {service}</span>}</div>
+            {contact.kind === 'person' && contact.other_handles.length > 0 && (
+              <div>
+                <label htmlFor="send-to" className="inline-label">Messages go to </label>
+                <select id="send-to" value={contact.handle} disabled={removing.busy} onChange={async (e) => {
+                  const handle = e.target.value
+                  if (await removing.run(() => post(`/contacts/${contact.id}/send-to`, { handle }))) {
+                    changed(`Messages to ${contact.name} now go to ${handle}.`)
+                  }
+                }}>
+                  {[contact.handle, ...contact.other_handles].map((h) => <option key={h} value={h}>{h}</option>)}
+                </select>
+                <span className="muted block">The others still count as being in touch.</span>
+              </div>
+            )}
+            {contact.timezone && <div><span className="muted">Time zone</span> {contact.timezone} ({theirClock(contact.timezone)} there)</div>}
+            <div><span className="muted">Last sent</span> {day(contact.last_sent_at)}
+              <span className="muted"> · heard from</span> {day(contact.last_received_at)}</div>
+            {(contact.whatsapp_last_sent_at || contact.whatsapp_last_received_at) && (
+              <div><span className="muted">WhatsApp: sent</span> {day(contact.whatsapp_last_sent_at)}
+                <span className="muted"> · heard from</span> {day(contact.whatsapp_last_received_at)}</div>
+            )}
+            {contact.calls?.last_call_at && (
+              <div><span className="muted">Last call</span> {day(contact.calls.last_call_at)}
+                <span className="muted"> · last {contact.calls.months} months:</span> {contact.calls.outgoing} made,{' '}
+                {contact.calls.incoming} taken{contact.calls.missed ? `, ${contact.calls.missed} missed` : ''},
+                {' '}{contact.calls.minutes} min</div>
+            )}
+            {contact.wants_personal ? <div>Wants a personal message for holidays</div> : null}
+            {contact.latest_note && (
+              <div><span className="muted">Latest note ({contact.latest_note.day})</span> {contact.latest_note.body}</div>
+            )}
+          </section>
+
+          <KeepInTouch contact={contact} onChanged={changed} />
+
+          <div className="actions small profile-more">
+            <button onClick={() => { setEditing((v) => !v); openTab('overview') }}>{editing ? 'Cancel editing' : 'Edit'}</button>
+            {contact.kind === 'person' && (
+              <Link className="button-link" to={`/contacts/duplicates?keep=${contact.id}`}>Merge with…</Link>)}
+            {contact.kind === 'person' && (
+              <button disabled={removing.busy} onClick={() => setMe(!contact.is_me)}
+                title={contact.is_me ? 'Treat them like anyone else' : 'This contact is you'}>
+                {contact.is_me ? 'Not me' : 'This is me'}</button>
+            )}
+            {contact.kind === 'person' && !contact.is_me && (
+              <button disabled={removing.busy} onClick={() => setArchived(!contact.archived_at)}>
+                {contact.archived_at ? 'Unarchive' : 'Archive'}</button>
+            )}
+            <button className="danger-quiet" disabled={removing.busy} onClick={remove}>Remove</button>
+          </div>
+        </aside>
+
+        <div className="profile-main">
+          {contact.archived_at && (
+            <p className="note">Archived on {fmtUtcDay(contact.archived_at)}: no drafts or reach-out reminders, and not in
+              lists or reports. Everything is kept.</p>
+          )}
+          {contact.is_me && (
+            <p className="muted small">This is you: no drafts, reach-out reminders or tidy-up suggestions, and you aren’t
+              in the Report. Write to yourself any time (test sends).</p>
+          )}
+
+          <div className="tabs" role="tablist" aria-label={`About ${contact.name}`}>
+            {TABS.map((t, i) => (
+              <button key={t.key} id={`tab-${t.key}`} role="tab" aria-selected={t.key === tab}
+                aria-controls={`panel-${t.key}`} tabIndex={t.key === tab ? 0 : -1}
+                ref={(el) => { tabRefs.current[i] = el }}
+                className={t.key === tab ? 'tab active' : 'tab'} onClick={() => openTab(t.key)}
+                onKeyDown={(e) => tabKeys(e, i)}>
+                {t.key === 'activity' && contact.kind === 'group' ? 'Activity & members'
+                  : t.key === 'people' && contact.kind === 'group' ? 'Connections' : t.label}
+                {counts[t.key] ? <span className="count">{counts[t.key]}</span> : null}
+              </button>
+            ))}
+          </div>
+
+          <div className="stack" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+            {tab === 'overview' && (
+              <>
+                {editing && <EditContact contact={contact} onSaved={() => { setEditing(false); changed('Saved.') }} />}
+
+                {!contact.timezone && contact.timezone_choices?.suggested && !editing && contact.send_via !== 'whatsapp' && (
+                  <TimezoneHint contactId={id} suggested={contact.timezone_choices.suggested} onChanged={changed} />
+                )}
+
+                {unsent.length > 0 && (
+                  <section className="stack">
+                    <h2>Waiting to send</h2>
+                    {unsent.map((x) => <DraftCard key={`${x.id}-${x.status}-${x.body}`} item={x}
+                      showName={false} onChanged={changed} />)}
+                  </section>
+                )}
+
+                <div id="compose" className="anchor">
+                  <Composer contactId={id} name={contact.name} whatsapp={contact.send_via === 'whatsapp'}
+                    group={contact.kind === 'group'} callName={first} onDone={changed} />
                 </div>
-                <div><span className="muted">Last sent</span> {day(contact.last_sent_at)}
-                  <span className="muted"> · last heard from</span> {day(contact.last_received_at)}</div>
-                {(contact.whatsapp_last_sent_at || contact.whatsapp_last_received_at) && (
-                  <div><span className="muted">On WhatsApp: last sent</span> {day(contact.whatsapp_last_sent_at)}
-                    <span className="muted"> · last heard from</span> {day(contact.whatsapp_last_received_at)}</div>
-                )}
-                {contact.calls?.last_call_at && (
-                  <div><span className="muted">Last call</span> {day(contact.calls.last_call_at)}
-                    <span className="muted"> · last {contact.calls.months} months:</span> {contact.calls.outgoing} made,{' '}
-                    {contact.calls.incoming} taken{contact.calls.missed ? `, ${contact.calls.missed} missed` : ''},
-                    {' '}{contact.calls.minutes} min</div>
-                )}
-                {contact.wants_personal ? <div>Wants a personal message for holidays</div> : null}
-                {contact.latest_note && (
-                  <div><span className="muted">Latest note ({contact.latest_note.day})</span> {contact.latest_note.body}{' '}
-                    <button className="link" onClick={() => openTab('notes')}>All notes</button></div>
-                )}
-              </section>
+                <div className="overview-pair">
+                  <div id="notes" className="anchor"><NotesSection contactId={id} onChanged={() => changed()} /></div>
+                  <div id="reminders" className="anchor"><RemindersSection contactId={id} /></div>
+                </div>
+                <div id="timeline" className="anchor"><TimelineSection contactId={id} /></div>
+              </>
             )}
 
-            {!contact.timezone && contact.timezone_choices?.suggested && !editing && contact.send_via !== 'whatsapp' && (
-              <TimezoneHint contactId={id} suggested={contact.timezone_choices.suggested} onChanged={changed} />
+            {tab === 'activity' && (
+              <>
+                <section className="card stack">
+                  <h2>Activity, last 12 months</h2>
+                  {!act ? <p className="muted">Loading…</p>
+                    : !act.last_synced ? (
+                      <p className="muted">No Messages history yet: run <code>crm sync-stats</code> in Terminal.</p>
+                    ) : act.months.every((m) => !m.sent && !m.received) ? (
+                      <p className="muted">No messages with {contact.name} in the last 12 months
+                        {contact.kind === 'person' ? ' (one-to-one; group chats count for the group)' : ''}.</p>
+                    ) : (
+                      <>
+                        <p className={act.rhythm.slipping ? 'note' : 'muted'}>
+                          {act.rhythm.text.charAt(0).toUpperCase() + act.rhythm.text.slice(1)}.
+                          {act.rhythm.slipping && ' That\u2019s well past your usual: maybe reach out?'}
+                        </p>
+                        <ActivityChart months={act.months} name={contact.name} />
+                        <p className="small"><Link to={`/report?compare=${contact.id}`}>
+                          Compare {contact.kind === 'group' ? 'this chat' : contact.name.split(' ')[0]} with others</Link></p>
+                      </>
+                    )}
+                </section>
+                <PatternsSection contactId={id} firstName={first} />
+              </>
             )}
 
-            {unsent.length > 0 && (
-              <section className="stack">
-                <h2>Waiting to send</h2>
-                {unsent.map((x) => <DraftCard key={`${x.id}-${x.status}-${x.body}`} item={x}
-                  showName={false} onChanged={changed} />)}
-              </section>
+            {tab === 'occasions' && (
+              <>
+                <Occasions contactId={id} occasions={contact.occasions} onChanged={changed}
+                  group={contact.kind === 'group'} />
+                <MessagesSection contactId={id} />
+              </>
             )}
 
-            <Composer contactId={id} name={contact.name} whatsapp={contact.send_via === 'whatsapp'}
-              group={contact.kind === 'group'}
-              callName={contact.nickname ?? contact.name.split(' ')[0]} onDone={changed} />
-
-            <KeepInTouch contact={contact} onChanged={changed} />
-          </>
-        )}
-
-        {tab === 'notes' && (
-          <>
-            <NotesSection contactId={id} onChanged={() => changed()} />
-            <RemindersSection contactId={id} />
-          </>
-        )}
-
-        {tab === 'activity' && (
-          <>
-            <section className="card stack">
-              <h2>Activity, last 12 months</h2>
-              {!act ? <p className="muted">Loading…</p>
-                : !act.last_synced ? (
-                  <p className="muted">No Messages history yet: run <code>crm sync-stats</code> in Terminal.</p>
-                ) : act.months.every((m) => !m.sent && !m.received) ? (
-                  <p className="muted">No messages with {contact.name} in the last 12 months
-                    {contact.kind === 'person' ? ' (one-to-one; group chats count for the group)' : ''}.</p>
-                ) : (
+            {tab === 'people' && (
+              <>
+                {contact.kind === 'person' && (
                   <>
-                    <p className={act.rhythm.slipping ? 'note' : 'muted'}>
-                      {act.rhythm.text.charAt(0).toUpperCase() + act.rhythm.text.slice(1)}.
-                      {act.rhythm.slipping && ' That\u2019s well past your usual: maybe reach out?'}
-                    </p>
-                    <ActivityChart months={act.months} name={contact.name} />
-                    <p className="small"><Link to={`/report?compare=${contact.id}`}>
-                      Compare {contact.kind === 'group' ? 'this chat' : contact.name.split(' ')[0]} with others</Link></p>
+                    <FamilySection contactId={id} name={first} onChanged={(m) => changed(m)} />
+                    <GiftsSection contactId={id} name={first} />
                   </>
                 )}
-            </section>
-            <PatternsSection contactId={id} firstName={contact.nickname ?? contact.name.split(' ')[0]} />
-          </>
-        )}
-
-        {tab === 'family' && (contact.kind === 'group'
-          ? <p className="muted">Family and gift ideas are for people, not group chats.</p>
-          : (
-            <>
-              <FamilySection contactId={id} name={contact.nickname ?? contact.name.split(' ')[0]}
-                onChanged={(m) => changed(m)} />
-              <GiftsSection contactId={id} name={contact.nickname ?? contact.name.split(' ')[0]} />
-            </>
-          ))}
-
-        {tab === 'occasions' && (
-          <>
-            <Occasions contactId={id} occasions={contact.occasions} onChanged={changed}
-              group={contact.kind === 'group'} />
-            <MessagesSection contactId={id} />
-          </>
-        )}
-
-        {tab === 'connections' && <ConnectionsSection contactId={id} name={contact.name} isMe={Boolean(contact.is_me)} />}
-        {tab === 'timeline' && <TimelineSection contactId={id} />}
+                <ConnectionsSection contactId={id} name={contact.name} isMe={Boolean(contact.is_me)} />
+              </>
+            )}
+          </div>
+        </div>
       </div>
     </main>
   )

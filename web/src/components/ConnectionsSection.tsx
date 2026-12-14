@@ -64,7 +64,7 @@ export default function ConnectionsSection({ contactId, name, isMe }: { contactI
       {met && (
         <div className="conn-met">
           <div>
-            You met {first} through <Link to={`/contacts/${met.id}?tab=connections`}><strong>{met.name}</strong></Link>
+            You met {first} through <Link to={`/contacts/${met.id}?tab=people`}><strong>{met.name}</strong></Link>
             <div className="muted small">
               {met.note}
               {met.event && <>{met.note ? ' · ' : ''}<Link to={`/events/${met.event.id}`}>{met.event.name}</Link>, {fmtDay(met.event.day)}</>}
@@ -77,7 +77,7 @@ export default function ConnectionsSection({ contactId, name, isMe }: { contactI
         <div>
           <span className="muted small">You met through {first}:</span>{' '}
           {data.introduced.map((p, i) => (
-            <span key={p.id}>{i ? ', ' : ''}<Link to={`/contacts/${p.id}?tab=connections`}>{p.name}</Link></span>
+            <span key={p.id}>{i ? ', ' : ''}<Link to={`/contacts/${p.id}?tab=people`}>{p.name}</Link></span>
           ))}
         </div>
       )}
@@ -86,12 +86,12 @@ export default function ConnectionsSection({ contactId, name, isMe }: { contactI
           {data.links.map((x) => (
             <li key={`${x.id ?? 'f'}-${x.other.id}`} className="event-person">
               <div className="meta">
-                {x.other.me ? <strong>You</strong> : <Link to={`/contacts/${x.other.id}?tab=connections`}>{x.other.name}</Link>}
+                {x.other.me ? <strong>You</strong> : <Link to={`/contacts/${x.other.id}?tab=people`}>{x.other.name}</Link>}
                 <span className={`badge conn-k-${x.kind}`}>{x.word}</span>
                 {x.note && <span className="muted small">{x.note}</span>}
                 {x.id !== null ? (
                   <button className="link small" disabled={act.busy} onClick={() => unlink(x.id as number, x.other.name)}>Remove</button>
-                ) : <Link to={`/contacts/${contactId}?tab=family`} className="small muted">from Family</Link>}
+                ) : <Link to={`/contacts/${contactId}?tab=people`} className="small muted">from Family</Link>}
               </div>
             </li>
           ))}
@@ -202,8 +202,8 @@ export function Suggestions({ items, focus, onDone }: {
           return (
             <li key={`${s.a.id}-${s.b.id}`} className="conn-suggestion">
               <span>
-                <Link to={`/contacts/${x.id}?tab=connections`}>{x.name}</Link> and{' '}
-                <Link to={`/contacts/${y.id}?tab=connections`}>{y.name}</Link> are {s.reasons.join(', and ')}.
+                <Link to={`/contacts/${x.id}?tab=people`}>{x.name}</Link> and{' '}
+                <Link to={`/contacts/${y.id}?tab=people`}>{y.name}</Link> are {s.reasons.join(', and ')}.
                 Do they know each other?
               </span>
               <span className="actions small">
