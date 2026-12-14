@@ -164,6 +164,29 @@ def test_tag_suggestions_and_kinds(env):
 
 # ---------- the graph ----------
 
+def test_family_and_tag_circles(env):
+    _, conn = env
+    jo, sam, maya, dan, tom, nia, me = _people(conn)
+    mum = manage.add_contact(conn, "Ada Obi", "+12065550301")
+    aunt = manage.add_contact(conn, "Ngozi Obi", "+12065550302")
+    a, b, c = (manage.add_contact(conn, f"{n} Okafor", f"+1206555040{i}") for i, n in enumerate(["Ike", "Chi", "Ola"]))
+    family.add(conn, me, "mum", other_id=mum)
+    connections.link(conn, mum, aunt, "family")                 # two steps from you: still your family
+    family.add(conn, a, "wife", other_id=b)
+    connections.link(conn, b, c, "family")
+    family.add(conn, jo, "brother", other_id=maya)              # no shared surname, two people
+    tags.tag_contacts(conn, "Climbing", [sam, dan, nia])
+    tags.tag_contacts(conn, "Solo", [tom])                      # one person: no circle
+    connections.link(conn, sam, dan)
+    connections.link(conn, tom, nia)
+    circles = connections.graph(conn)["circles"]
+    fam = [(x["name"], sorted(x["members"]), x["id"]) for x in circles if x["kind"] == "family"]
+    assert fam == [("Your family", sorted([mum, aunt]), me), ("The Okafor family", sorted([a, b, c]), b),
+                   ("Jo and Maya", sorted([jo, maya]), jo)]
+    assert [(x["name"], x["members"]) for x in circles if x["kind"] == "tag"] == [("Climbing", sorted([sam, dan, nia]))]
+    assert circles[0]["key"] == "family-you" and circles[-1]["key"] == "tag-Climbing"
+
+
 def test_graph(env):
     _, conn = env
     jo, sam, maya, dan, tom, nia, me = _people(conn)
@@ -192,7 +215,8 @@ def test_graph(env):
     assert sorted(names[e["b"]] for e in g["edges"] if e["kind"] == "member") == ["Nia Brooks", "Sam Lee", "Tom Reyes"]
     assert g["most_connected"] == {"id": sam, "name": "Sam Lee", "links": 3}
     assert g["connector"] == {"id": jo, "name": "Jo Park", "introduced": 2}
-    assert [(c["name"], len(c["members"])) for c in g["circles"]] == [("Through Jo Park", 2), ("Book club", 3)]
+    assert [(c["name"], len(c["members"])) for c in g["circles"]] == \
+        [("Dan and Tom", 2), ("Through Jo Park", 2), ("Book club", 3)]
     assert (g["people"], g["links"]) == (6, 6)
     assert {(s["a"]["id"], s["b"]["id"]) for s in g["suggestions"]} == {(sam, tom), (sam, nia)}   # Tom–Nia are linked
     jo_node = next(n for n in g["nodes"] if n["id"] == jo)

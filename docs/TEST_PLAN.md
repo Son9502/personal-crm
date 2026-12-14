@@ -87,6 +87,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M59 | Extra charts | None |
 | M60 | The sidebar and phone tab bar | None |
 | M61 | Page layouts: Today, Drafts, a contact's page | None |
+| M62 | Family and tag circles | None |
 
 ### M1. Setup and encryption
 
@@ -1382,6 +1383,20 @@ About 10 minutes. Merge, then `make restart`. Use dry run (nothing is sent). Hav
 | 61.12 | **People & gifts**; a group chat's page | Family, gift ideas, connections; for a group chat the tab says **Connections** and shows only that | |
 | 61.13 | Old links: `?tab=notes`, `?tab=family`, `?tab=connections` | Overview at Notes; People & gifts; People & gifts | |
 | 61.14 | A person's page on the phone | Who they are, then the tabs, then rhythm, details and Keep in touch below | |
+
+### M62. Family and tag circles
+
+About 5 minutes. Merge, then `make restart`. Nothing is sent. Use test people (or remove the links afterwards).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 62.1 | Link yourself and A as family; link A and B as family | **Your circles → Families**: "Your family", 2 people; a soft shaded area behind you, A and B labelled "Your family" | |
+| 62.2 | Link C Smith and D Smith as family, and D and E as family | "The Smith family" (3 people), shaded with its name | |
+| 62.3 | Link F and G (different surnames) as family | "F and G" | |
+| 62.4 | Untick **Shade families** | The shading goes; the circles stay listed | |
+| 62.5 | Click a family circle, then a tag under **Tags** | Its people light up (others grey) with a stronger shaded area; click again to clear | |
+| 62.6 | Press **Fit** (or 0) | Everything fits, shading included, nothing cut off at the edges | |
+| 62.7 | Clean up: unlink the test links | Those circles are gone | |
 
 ## 3. When to run what
 

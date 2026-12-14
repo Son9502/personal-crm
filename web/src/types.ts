@@ -675,7 +675,7 @@ export interface GraphEdge {
 export interface ConnectionsGraph {
   nodes: GraphNode[]
   edges: GraphEdge[]
-  circles: { key: string; kind: 'through' | 'group' | 'event'; name: string; id: number | string; members: number[] }[]
+  circles: { key: string; kind: 'family' | 'through' | 'group' | 'event' | 'tag'; name: string; id: number | string; members: number[] }[]
   most_connected: { id: number; name: string; links: number } | null
   connector: { id: number; name: string; introduced: number } | null
   people: number
