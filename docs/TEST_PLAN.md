@@ -84,6 +84,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M56 | Import from Calendar | None |
 | M57 | Connections | None |
 | M58 | Contact photos | None |
+| M59 | Extra charts | None |
 
 ### M1. Setup and encryption
 
@@ -1324,6 +1325,25 @@ Use a test contact T, and a photo on this Mac (a HEIC from Photos and a PNG scre
 | 58.14 | Merge two test contacts where only the other has a photo (Merge with…) | The plan says "their photo"; after merging the kept one has it | |
 | 58.15 | `crm export`, open contacts.csv | No photo column, no picture data | |
 | 58.16 | Clean up: T → **Remove** | Initials again | |
+
+### M59. Extra charts
+
+About 5 minutes. Merge, then `make restart`. Nothing is sent and nothing changes.
+Use two people you message often, A and B, and a group chat G.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 59.1 | **Report → See it as → Graph** | A bar split into Messages and WhatsApp with percentages, a legend, and "N messages, and M calls (not in the bar)" under it (no WhatsApp: one block) | |
+| 59.2 | Hover each block, then Tab to it | A tip with its messages and share; the same on focus | |
+| 59.3 | **As a table** under the bar | Messages and WhatsApp rows with counts and shares | |
+| 59.4 | **Compare people**: pick A, then B, then G | A line each, in the slot's colour; a legend; totals with photos below | |
+| 59.5 | Move along the chart, then click it and use ← → and Escape | A line follows the month; a tip lists each one's messages, highest first; Escape hides it | |
+| 59.6 | Clear A (×) | A's line goes; B and G keep their colours | |
+| 59.7 | **Calls** (if anyone has calls) | Lines show calls a month; **Messages** switches back | |
+| 59.8 | **As a table** | One row per month, a column each, totals at the bottom | |
+| 59.9 | Open A → **Activity** → **Compare A with others** | The Report's Graph view, 12 months, with A already picked | |
+| 59.10 | **Report → By tag** | **Messages by tag**: bars longest first, a number at each end, and a note that people with two tags count in both | |
+| 59.11 | Settings → Theme → Dark, then look at each chart | Readable colours on the dark background | |
 
 ## 3. When to run what
 

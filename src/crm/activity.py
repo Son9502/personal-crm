@@ -214,6 +214,39 @@ def report(conn, today: date, count: int = 6, tag: str | None = None,
     }
 
 
+COMPARE_MAX = 3   # lines on one chart: more can't be told apart by colour (dataviz)
+
+
+def compare(conn, contact_ids, today: date, count: int = 12) -> dict:
+    """Two or three people (or group chats) side by side, month by month, for the compare
+    chart: messages (sent, received, how many on WhatsApp) and calls, zeros for quiet
+    months. In the order given (that's each one's colour)."""
+    ids = list(dict.fromkeys(int(i) for i in contact_ids))
+    if not 1 <= len(ids) <= COMPARE_MAX:
+        raise UserError(f"Compare 1 to {COMPARE_MAX} people")
+    months = months_back(today, count)
+    counts = _counts(conn, months)
+    wa = _counts(conn, months, "whatsapp_activity")
+    calls: dict[int, dict[str, int]] = {}
+    marks = ",".join("?" * len(ids))
+    for cid, month, n in conn.execute(
+            f"SELECT contact_id, substr(day, 1, 7), SUM(outgoing + incoming) FROM call_days "
+            f"WHERE contact_id IN ({marks}) AND substr(day, 1, 7) BETWEEN ? AND ? "
+            f"GROUP BY contact_id, substr(day, 1, 7)", (*ids, months[0], months[-1])):
+        calls.setdefault(cid, {})[month] = n
+    people = []
+    for cid in ids:
+        c = manage.get_contact(conn, cid)
+        mine = counts.get(cid, {})
+        monthly = [{"month": m, "sent": mine.get(m, (0, 0))[0], "received": mine.get(m, (0, 0))[1],
+                    "total": sum(mine.get(m, (0, 0))), "whatsapp": sum(wa.get(cid, {}).get(m, (0, 0))),
+                    "calls": calls.get(cid, {}).get(m, 0)} for m in months]
+        people.append({"id": cid, "name": c["name"], "kind": c["kind"], "photo_id": c["photo_id"],
+                       "total": sum(x["total"] for x in monthly), "calls": sum(x["calls"] for x in monthly),
+                       "monthly": monthly})
+    return {"months": months, "last_synced": last_synced(conn), "people": people}
+
+
 def tag_report(conn, today: date, count: int = 6) -> dict:
     """Per tag: members you were in touch with in the period and in the last 30 days,
     total messages, the members you weren't in touch with at all, the median of the

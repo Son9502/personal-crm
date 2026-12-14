@@ -130,6 +130,12 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   attachments, and cleaned up when replaced or removed. Merging keeps a photo. Never in
   texts, the digest, the menu bar or exports. `crm contact photo` sets, saves or removes
   one. Schema v36.
+- **More charts on the Report:** the Graph view adds a bar splitting your messages between
+  Messages and WhatsApp (calls listed under it), and **Compare people**: pick up to 3 people
+  or group chats and see their messages (or calls) month by month as lines, with a table
+  view. A contact's Activity tab links to it ("Compare Sam with others"). The By tag view
+  adds **Messages by tag**, ranked bars (someone with two tags counts in both). Every chart
+  has hover details and a table view.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

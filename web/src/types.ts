@@ -371,6 +371,14 @@ export interface Report {
     calls_per_month: number | null }
 }
 
+/** Up to three people side by side (GET /report/compare). */
+export interface CompareData {
+  months: string[]
+  last_synced: string | null
+  people: { id: number; name: string; kind: 'person' | 'group'; photo_id: number | null; total: number; calls: number
+    monthly: { month: string; sent: number; received: number; total: number; whatsapp: number; calls: number }[] }[]
+}
+
 export interface TagReport {
   months: string[]
   last_synced: string | null

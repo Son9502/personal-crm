@@ -135,7 +135,8 @@ export default function Help() {
           <dt><Link to="/report">Report</Link></dt>
           <dd>Who you're in touch with: longest silence first, messages each way (Messages and WhatsApp,
             with a WhatsApp column when there's any), calls that connected (when this Mac has call history),
-            usual rhythm, slipping, who starts. Also by tag. A call counts as being in touch, like a message.</dd>
+            usual rhythm, slipping, who starts. Also by tag. A call counts as being in touch, like a message. The Graph view splits
+            Messages from WhatsApp and compares up to 3 people month by month; By tag ranks tags by messages.</dd>
           <dt><Link to="/settings">Settings</Link></dt>
           <dd>Theme (light, dark or follow the Mac), accent colour, font, text size, date and time format, the first day of the week,
             results per page, when the daily run happens, downloading your contacts as a .vcf file, and pairing your

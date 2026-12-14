@@ -1472,6 +1472,16 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         return activity.report(conn, today or date.today(), months, tag, sort,
                                slipping_only=slipping)
 
+    @app.get("/report/compare", dependencies=guarded)
+    def report_compare(ids: str, months: int = 12, today: date | None = None, conn=Depends(get_conn)):
+        """Up to three people side by side, month by month (ids: comma-separated, in the
+        order their lines are coloured): messages and calls."""
+        try:
+            wanted = [int(x) for x in ids.split(",") if x.strip()]
+        except ValueError:
+            raise UserError("ids: contact ids separated by commas") from None
+        return activity.compare(conn, wanted, today or date.today(), months)
+
     @app.get("/report/tags", dependencies=guarded)
     def report_tags(months: int = 6, today: date | None = None, conn=Depends(get_conn)):
         return activity.tag_report(conn, today or date.today(), months)
