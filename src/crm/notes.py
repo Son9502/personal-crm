@@ -131,10 +131,18 @@ def remove_touch(conn, touch_id: int) -> None:
     conn.commit()
 
 
-def last_touches(conn) -> dict[int, str]:
-    """{contact_id: YYYY-MM-DD of the latest touch}."""
-    return {r[0]: r[1] for r in conn.execute(
+def last_touches(conn, today: date | None = None) -> dict[int, str]:
+    """{contact_id: YYYY-MM-DD of the latest touch}. With today: being at an event together
+    (up to today) counts too."""
+    out = {r[0]: r[1] for r in conn.execute(
         "SELECT contact_id, MAX(day) FROM contact_touches GROUP BY contact_id")}
+    if today is not None:
+        for cid, day in conn.execute(
+                """SELECT ep.contact_id, MAX(e.day) FROM event_people ep JOIN events e ON e.id = ep.event_id
+                   WHERE e.day <= ? GROUP BY ep.contact_id""", (today.isoformat(),)):
+            if day > out.get(cid, ""):
+                out[cid] = day
+    return out
 
 
 # ---------- timeline ----------

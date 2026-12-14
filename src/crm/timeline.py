@@ -1,6 +1,6 @@
 """A contact's whole story in one dated list, newest first: messages Carmen sent (or
 skipped), your notes, logged calls and catch-ups, calls from this Mac's call history,
-how much you texted each month, gifts given, reminders done, dated milestones (a
+how much you texted each month, events you were at together, gifts given, reminders done, dated milestones (a
 birthday or anniversary with a year) and when they were added or archived.
 
 Read-only: it gathers what other tables already hold. Message text from Messages and
@@ -12,10 +12,10 @@ from __future__ import annotations
 import calendar
 from datetime import UTC, date, datetime
 
-from . import manage, notes
+from . import events, manage, notes
 
-TYPES = ("message", "note", "touch", "call", "texts", "gift", "reminder", "milestone", "contact")
-WORDS = {"message": "Messages from Carmen", "note": "Notes", "touch": "Logged catch-ups",
+TYPES = ("event", "message", "note", "touch", "call", "texts", "gift", "reminder", "milestone", "contact")
+WORDS = {"event": "Events", "message": "Messages from Carmen", "note": "Notes", "touch": "Logged catch-ups",
          "call": "Calls", "texts": "Texting", "gift": "Gifts", "reminder": "Reminders done",
          "milestone": "Milestones", "contact": "Added & archived"}
 _UNSENT = ("draft", "approved")
@@ -88,6 +88,19 @@ def _notes_and_touches(conn, cid: int) -> list[dict]:
     return out
 
 
+def _event_title(r, today: date) -> str:
+    if r["day"] > today.isoformat():
+        return f"Going to {r['name']}" + (" (meeting them there)" if r["met"] else "")
+    return f"{'Met at' if r['met'] else 'At'} {r['name']}"
+
+
+def _events(conn, cid: int, today: date) -> list[dict]:
+    return [{"type": "event", "id": r["id"], "day": r["day"], "title": _event_title(r, today),
+             "body": r["note"] or r["place"], "met": bool(r["met"]),
+             "upcoming": r["day"] > today.isoformat(), "time": r["starts_at"], "order": r["starts_at"] or ""}
+            for r in events.for_contact(conn, cid)]
+
+
 def _calls(conn, cid: int) -> list[dict]:
     out = []
     for r in conn.execute("""SELECT day, outgoing, incoming, missed, seconds FROM call_days
@@ -153,7 +166,7 @@ def build(conn, contact_id: int, today: date, types: list[str] | None = None) ->
     """{items: newest first, counts: {type: n} over every type, types: [what's asked]}.
     types: only these (None = all); unknown names are ignored."""
     row = manage.get_contact(conn, contact_id)
-    found = (_messages(conn, contact_id) + _notes_and_touches(conn, contact_id)
+    found = (_events(conn, contact_id, today) + _messages(conn, contact_id) + _notes_and_touches(conn, contact_id)
              + _calls(conn, contact_id) + _texts(conn, contact_id, today)
              + _gifts(conn, contact_id) + _reminders(conn, contact_id)
              + _milestones(conn, contact_id, today) + _contact(row))

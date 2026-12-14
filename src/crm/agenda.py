@@ -7,6 +7,7 @@
 - message: a message going out (or that went out) that day, with its status. Skipped
   ones are left out.
 - reminder: a follow-up reminder due that day (open or done)
+- event: an event you were at or are going to, with how many people
 - reach_out: who's due a message: today for anyone due now, otherwise the day they will
   be (or the day their snooze ends). Only from today on: past days have no guesses.
 
@@ -17,11 +18,12 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from . import events as events_mod
 from . import family, gifts, manage, occasions, reminders
 from .errors import UserError
 
 MAX_DAYS = 100   # a month view shows 6 weeks; this leaves room
-KINDS = ("birthday", "anniversary", "occasion", "holiday", "message", "reminder", "reach_out")
+KINDS = ("birthday", "anniversary", "occasion", "holiday", "event", "message", "reminder", "reach_out")
 _ORDER = {k: i for i, k in enumerate(KINDS)}
 
 
@@ -98,6 +100,12 @@ def _reminder_events(conn, start: date, end: date, today: date) -> list[dict]:
             for r in rows]
 
 
+def _event_events(conn, start: date, end: date) -> list[dict]:
+    return [{"day": e["day"], "kind": "event", "title": e["name"], "event_id": e["id"],
+             "people": e["people"], "detail": e["place"], "time": e["starts_at"], "ends": e["ends_at"]}
+            for e in events_mod.between(conn, start, end)]
+
+
 def _reach_out_events(conn, start: date, end: date, today: date) -> list[dict]:
     out = []
     for r in reminders.due(conn, today, everyone=True):
@@ -123,7 +131,7 @@ def events(conn, start: date, end: date, today: date) -> list[dict]:
     if (end - start).days + 1 > MAX_DAYS:
         raise UserError(f"Ask for at most {MAX_DAYS} days at a time")
     found = (_occasion_events(conn, start, end) + _relative_events(conn, start, end)
-             + _holiday_events(conn, start, end)
+             + _holiday_events(conn, start, end) + _event_events(conn, start, end)
              + _message_events(conn, start, end) + _reminder_events(conn, start, end, today))
     if end >= today:
         found += _reach_out_events(conn, max(start, today), end, today)
@@ -131,7 +139,7 @@ def events(conn, start: date, end: date, today: date) -> list[dict]:
     for e in found:
         if e["kind"] == "birthday" and "occasion_id" in e and ideas.get(e["contact_id"]):
             e["gift_ideas"] = ideas[e["contact_id"]]
-    found.sort(key=lambda e: (e["day"], _ORDER[e["kind"]], (e.get("name") or e["title"]).lower()))
+    found.sort(key=lambda e: (e["day"], _ORDER[e["kind"]], e.get("time") or "", (e.get("name") or e["title"]).lower()))
     return found
 
 
@@ -162,6 +170,12 @@ def describe(e: dict) -> str:
     if e["kind"] == "holiday":
         people = e["people"]
         return f"{e['title']} (holiday, {people} {'person' if people == 1 else 'people'})"
+    if e["kind"] == "event":
+        people = e["people"]
+        where = f" at {e['detail']}" if e.get("detail") else ""
+        if e.get("time"):
+            where = f", {e['time']}" + (f"–{e['ends']}" if e.get("ends") else "") + where
+        return f"{e['title']}{where} (event #{e['event_id']}, {people} {'person' if people == 1 else 'people'})"
     if e["kind"] == "message":
         return f"{who}{e['title']} message, {e['status']} (#{e['outbox_id']})"
     if e["kind"] == "reminder":

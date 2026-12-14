@@ -127,7 +127,7 @@ def due(conn, today: date, *, everyone: bool = False, tag: str | None = None) ->
         "SELECT ct.contact_id FROM contact_tags ct JOIN tags t ON t.id = ct.tag_id WHERE t.reach_out = 0")}
     every = intervals(conn)
     rhythm = activity.rhythms(conn, today)
-    touched = notes.last_touches(conn)
+    touched = notes.last_touches(conn, today)
     latest = notes.latest_notes(conn)
     convo = patterns.load_all(conn)
     by_contact = tags.tags_by_contact(conn)

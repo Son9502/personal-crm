@@ -25,7 +25,8 @@ from . import holidays as holidays_mod
 from . import tags
 from .errors import UserError
 
-FILES = ("contacts.csv", "occasions.csv", "holidays.csv", "messages.csv", "outbox.csv", "contacts.vcf")
+FILES = ("contacts.csv", "occasions.csv", "holidays.csv", "messages.csv", "outbox.csv", "events.csv",
+         "contacts.vcf")
 APPLE_NO_YEAR = 1604  # how Apple Contacts writes a date without a year
 
 
@@ -182,6 +183,18 @@ def export_all(conn, out_dir: Path) -> dict[str, int]:
              """SELECT x.*, c.name, c.handle, COALESCE(o.label, x.label) AS label FROM outbox x
                 JOIN contacts c ON c.id = x.contact_id
                 LEFT JOIN occasions o ON o.id = x.occasion_id ORDER BY x.send_on, x.id""")),
+    )
+    people: dict[int, list[str]] = {}
+    for r in conn.execute("""SELECT ep.event_id, c.name, ep.met, ep.note FROM event_people ep
+                             JOIN contacts c ON c.id = ep.contact_id ORDER BY c.name COLLATE NOCASE"""):
+        people.setdefault(r["event_id"], []).append(
+            r["name"] + (" (met there)" if r["met"] else "") + (f": {r['note']}" if r["note"] else ""))
+    counts["events.csv"] = _write(
+        out_dir / "events.csv",
+        ["id", "name", "day", "starts", "ends", "place", "notes", "message_after", "people"],
+        ([e["id"], e["name"], e["day"], e["starts_at"], e["ends_at"], e["place"], e["notes"], e["follow_up"],
+          "; ".join(people.get(e["id"], []))]
+         for e in conn.execute("SELECT * FROM events ORDER BY day, id")),
     )
     text, counts["contacts.vcf"] = contacts_vcf(conn)
     write_private(out_dir / "contacts.vcf", text)

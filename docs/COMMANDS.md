@@ -151,6 +151,11 @@ crm contact show first last --name Sam              # look someone up (--handle,
 crm note add 4 "Started a new job at the library"     # a dated note (--on YYYY-MM-DD)
 crm note list 4                                       # notes, calls and catch-ups, newest first
 crm timeline 4                                        # everything about them by date (--only note, --limit 0)
+crm event add "Jo's party" --on 2026-12-05 --time 7pm --until 11pm --with 4 5 --met 9   # (--at, --notes)
+crm event edit 3 --message "So good to see you at {event}, {first}!"   # drafted for everyone there the day after
+crm event follow-up 3                                 # draft that message now, once it's over
+crm event list                                        # newest first (--search jo); crm event show 3
+crm event with 3 7 --met                              # add people (without, met 3 7 [--not], note 3 7 "...")
 crm remind add 4 "ask how the interview went" --in 2w # or --on 2027-01-15
 crm remind list                                       # open reminders; crm remind done 3
 crm tag edit close-friends --every 30d                # reach out to them at least monthly

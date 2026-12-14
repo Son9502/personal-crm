@@ -93,7 +93,8 @@ def refresh_messages(conn, settings: Settings, today: date) -> str | None:
 
 
 def plan_drafts(conn, settings: Settings, today: date, rng=random) -> list[int]:
-    """Create a draft for every occasion inside its lead window. Idempotent.
+    """Create a draft for every occasion inside its lead window, and the message after
+    each event whose next day has come (events.py). Idempotent.
     Which text each holiday draft gets: see messages.py."""
     tags.sync(conn)  # holidays given by tags reach contacts added since the last change
     family.sync(conn)  # partners' shared anniversaries follow any change
@@ -126,6 +127,8 @@ def plan_drafts(conn, settings: Settings, today: date, rng=random) -> list[int]:
         )
         created.append(cur.lastrowid)
     conn.commit()
+    from . import events
+    created += events.plan_follow_ups(conn, today)   # messages after events
     return created
 
 

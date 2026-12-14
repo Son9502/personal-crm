@@ -211,6 +211,28 @@ in for 30 days, through restarts. So far it has:
 Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
 http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.
 
+### Events and the timeline
+
+**Events** (top bar, or `crm event`) are the parties, dinners and weddings you go to: the
+day, where, your notes, and who was there. On an event's page tick **Met here** for people
+you met there, and add a line about anyone ("talked about her new job"). A future event is
+fine too: its page says **Who's going** (and "Meeting them there") until the day has
+passed, then **Who was there**. Give it a start and end time if you like; the calendar
+shows it. Being at a past event with someone counts as being in touch, the same as a
+logged catch-up, so their reach-out reminder waits.
+
+**Message after:** add one on the event's page ("So good to see you at {event}, {first}!";
+also `{last}` and `{name}`), and the day after the event the daily run drafts it for
+everyone there, labelled "After <event>". Approve, change or skip each one in Drafts like
+any other message. Each person's status shows next to their name on the event. Someone
+added later gets theirs at the next run (or **Draft now**); taking them off, removing the
+message or deleting the event drops drafts that haven't gone out. You aren't sent one.
+
+Each person's **Timeline** tab (`crm timeline 4`) puts everything about them in one list,
+newest first: events, messages Carmen sent or skipped, notes, catch-ups, calls, how much
+you texted each month (counts only), gifts given, reminders done, milestones and when they
+were added. Click a type to hide it (remembered on that browser), or search.
+
 ### Which number or email messages go to
 
 Someone with several numbers or emails (their page → Edit → Other numbers and emails) gets
@@ -406,3 +428,4 @@ import of them to be built.
 | `holidays.csv` | Each holiday's rule, listed dates, greeting, lead days, tags and exclusions |
 | `messages.csv` | Written personal, tag and pool messages |
 | `outbox.csv` | Every draft and sent message, with status and errors |
+| `events.csv` | Every event: day, times, place, notes, message after, and who was there (who you met, your line about them) |

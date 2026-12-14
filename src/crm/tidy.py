@@ -82,7 +82,7 @@ def archive_candidates(conn, today: date) -> list[dict]:
     """People past their cutoff, longest silence first."""
     normal, longer = _setting(conn, "tidy_archive_months"), _setting(conn, "tidy_protected_months")
     protected = _protected(conn)
-    touched = notes.last_touches(conn)
+    touched = notes.last_touches(conn, today)
     kept = {r["key"]: r["decided_on"] for r in conn.execute(
         "SELECT key, decided_on FROM tidy_decisions WHERE kind = 'archive' AND decision = 'keep'")}
     busy = {r[0] for r in conn.execute(

@@ -85,7 +85,7 @@ def test_everything_newest_first(env):
     assert by[("touch", "2026-11-20")]["body"] == "Coffee downtown"
     assert by[("gift", "2026-05-04")]["body"] == "Hiking boots"
     assert all("order" not in x for x in found["items"])
-    assert found["counts"] == {"message": 2, "note": 1, "touch": 1, "call": 1, "texts": 2, "gift": 1,
+    assert found["counts"] == {"event": 0, "message": 2, "note": 1, "touch": 1, "call": 1, "texts": 2, "gift": 1,
                                "reminder": 1, "milestone": 2, "contact": 1}
 
 
