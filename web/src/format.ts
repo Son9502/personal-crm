@@ -49,3 +49,12 @@ export const INTERVALS: [number, string][] = [
   [7, 'Every week'], [14, 'Every 2 weeks'], [30, 'Every month'], [60, 'Every 2 months'],
   [90, 'Every 3 months'], [180, 'Every 6 months'], [365, 'Every year'],
 ]
+
+/** A gap in days, said simply: "9 days", "3 weeks", "2 months", "a year". */
+export function gapText(days: number): string {
+  if (days < 14) return days === 1 ? '1 day' : `${days} days`
+  if (days < 60) return `${Math.round(days / 7)} weeks`
+  if (days < 365) return `${Math.round(days / 30)} months`
+  const years = Math.round(days / 365)
+  return years === 1 ? 'a year' : `${years} years`
+}

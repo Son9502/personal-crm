@@ -157,6 +157,12 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   under Your circles (Edit renames, changes who's in it or deletes it), light up and shade
   like the others, and put their people on the graph even with no link yet. Merging moves
   them; `crm circle` (new, add, remove, rename, delete, list) does it from the terminal.
+- **New layouts for Contacts, Reach out and Tags.** **Contacts** is a table (photo, tags,
+  last in touch, rhythm, messages; click a column to sort) where you can tick people and
+  tag them, set how often to reach out or put them in a circle all at once. **Reach out**
+  shows each person as a bar against their usual gap, with **Write** beside Called, Saw
+  them and Snooze; reminders and who has no rhythm yet are on the right. **Tags** are cards
+  with a few faces, the reach-out rhythm, who's slipping and messages in the last 30 days.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

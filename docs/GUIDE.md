@@ -183,8 +183,14 @@ in for 30 days, through restarts. So far it has:
   to skip.
 - **Bulk approve / skip** by holiday, tag and source, always with a preview first.
 - **Check for new drafts** (the same as `crm plan`).
-- **Contacts:** search, filter by tag, sort by last in touch or most in touch over the last
-  7 or 30 days or 3, 6 or 12 months, add a contact. Adding a
+- **Contacts:** a table of everyone: photo, name and a line about them, tags, last in
+  touch, their **rhythm** (Slipping, On rhythm, Snoozed or No rhythm) and messages over the
+  last 7 or 30 days or 3, 6 or 12 months. Search (names, numbers, notes, tags), show People,
+  Group chats or Everyone, filter by tag, and click Name, Last in touch or Messages to sort.
+  Tick people (or the box at the top for everyone shown) and a bar appears along the
+  bottom: **Add a tag**, **Take a tag off**, **Set how often to reach out** (or go by their
+  tags, or never), or **Put in a circle**. On a phone the table keeps the name, the rhythm
+  and last in touch. Adding a
   group chat lists your Messages group chats (searchable by name, member or number);
   pick one and its id and name are filled in.
 - **A contact's page:** who they are stays down the left (photo, about, tags, **Message /
@@ -200,8 +206,15 @@ in for 30 days, through restarts. So far it has:
   rule, or a date per year); on its page, edit the name, greeting, days ahead and date
   rule, add or remove listed dates, give it to tags, exclude or include people, see who
   gets it, and write its messages (personal, tag, pool) or import a pool.
-- **Tags:** create one with its first members, add and remove people, rename, delete, see
-  the holidays it gives, and write its holiday messages.
+- **Tags:** a card for each tag: a few of its people, how often to reach out (or Off),
+  who's slipping, messages in the last 30 days and the holidays it gives. On its page:
+  add and remove people, rename, delete, and write its holiday messages. Create one with
+  its first members.
+- **Reach out:** who's past how often you want to talk, most overdue first. Each person
+  has a bar: the line is their interval (or their usual gap, when that's what they're
+  past), the bar how long it's been. **Write** opens their page at the message box;
+  **Called**, **Saw them** and **Snooze a week** are beside it. Your reminders, how many
+  people have no rhythm yet, and recent notes sit on the right.
 - **Editing a written message** lists the unsent drafts that still use the old wording,
   with a **Redraft them** button (the terminal prints the matching `crm redraft` ids).
 - **Report:** everyone (or one tag) over the last 3 to 24 months, longest silence first;
