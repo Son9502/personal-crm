@@ -20,6 +20,7 @@ from . import (
     config,
     db,
     drafts,
+    events,
     family,
     gifts,
     holidays,
@@ -57,7 +58,7 @@ _GROUPS = [
     ("Setup", ["init", "import", "import-vcard", "export", "chats", "cleanup", "reset"]),
     ("People and dates", ["contact", "family", "gift", "tag", "occasion", "holiday", "report", "patterns",
                           "stale", "sync-stats"]),
-    ("Keeping in touch", ["due", "calendar", "note", "timeline", "remind", "touched", "snooze", "tidy"]),
+    ("Keeping in touch", ["due", "calendar", "note", "event", "timeline", "remind", "touched", "snooze", "tidy"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "send-at", "attach", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now", "whatsapp"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
@@ -525,6 +526,66 @@ def build_parser() -> argparse.ArgumentParser:
     nr = _command(nsub, "remove", "delete a note, or a call or catch-up (t + its id)",
                   examples=["crm note remove 7", "crm note remove t3"])
     nr.add_argument("note_id", help="note id, or t<id> for a call or catch-up (from crm note list)")
+
+    ev = top("event", "events: a party, a dinner, a wedding, and who you saw or met there",
+             "Being at a past event with someone counts as being in touch. Events show on the "
+             "calendar and on each person's timeline; mark who you met there. With a message after "
+             "(--message), the day after it a draft is made for everyone there, to approve as usual.",
+             ['crm event add "Jo\'s birthday party" --on 2026-12-05 --time 7pm --at "Jo\'s place" --with 4 5 --met 9',
+              'crm event edit 3 --message "So good to see you at {event}, {first}!"',
+              "crm event list", "crm event show 3"])
+    esub = ev.add_subparsers(dest="action", metavar="<action>", required=True)
+    ea = _command(esub, "add", "add an event",
+                  examples=['crm event add "Team dinner" --on yesterday --with 4 5',
+                            'crm event add "Ana\'s wedding" --on 2027-06-12 --at Savannah'])
+    ea.add_argument("name")
+    ea.add_argument("--on", metavar="YYYY-MM-DD", help="the day (default today; later days are fine)")
+    ea.add_argument("--at", dest="place", help="where")
+    ea.add_argument("--notes")
+    ea.add_argument("--time", help="when it starts: 7pm, 19:30")
+    ea.add_argument("--until", help="when it ends")
+    ea.add_argument("--message", help="a message drafted for everyone there the day after: "
+                    "{first} {last} {name} {event}, e.g. \"So good to see you at {event}, {first}!\"")
+    ea.add_argument("--with", dest="people", type=int, nargs="+", default=[], metavar="ID",
+                    help="contact ids of who's going or was there")
+    ea.add_argument("--met", type=int, nargs="+", default=[], metavar="ID",
+                    help="contact ids of people you met there")
+    el = _command(esub, "list", "every event, newest first", examples=["crm event list", "crm event list --search jo"])
+    el.add_argument("--search", help="words in the name, place, notes or a person's name")
+    es = _command(esub, "show", "an event and who was there", examples=["crm event show 3"])
+    es.add_argument("event", type=int, help="event id (from crm event list)")
+    ee = _command(esub, "edit", "change an event (an empty --at or --notes clears it)",
+                  examples=['crm event edit 3 --on 2026-12-06', 'crm event edit 3 --at ""'])
+    ee.add_argument("event", type=int)
+    ee.add_argument("--name")
+    ee.add_argument("--on", metavar="YYYY-MM-DD")
+    ee.add_argument("--at", dest="place")
+    ee.add_argument("--notes")
+    ee.add_argument("--time", help='start time ("" clears it and the end)')
+    ee.add_argument("--until", help='end time ("" clears it)')
+    ee.add_argument("--message", help='the message after it ("" removes it and its unsent drafts)')
+    efu = _command(esub, "follow-up", "draft the message after it now (it's over) for anyone without one",
+                   examples=["crm event follow-up 3"])
+    efu.add_argument("event", type=int)
+    er = _command(esub, "remove", "delete an event", examples=["crm event remove 3"])
+    er.add_argument("event", type=int)
+    ew = _command(esub, "with", "add people who were there (--met: you met them there)",
+                  examples=["crm event with 3 4 5", "crm event with 3 9 --met"])
+    ew.add_argument("event", type=int)
+    ew.add_argument("ids", type=int, nargs="+", metavar="ID")
+    ew.add_argument("--met", action="store_true")
+    ewo = _command(esub, "without", "take people off an event", examples=["crm event without 3 5"])
+    ewo.add_argument("event", type=int)
+    ewo.add_argument("ids", type=int, nargs="+", metavar="ID")
+    em = _command(esub, "met", "mark that you met someone there (or --not)", examples=["crm event met 3 9"])
+    em.add_argument("event", type=int)
+    em.add_argument("id", type=int)
+    em.add_argument("--not", dest="undo", action="store_true")
+    en = _command(esub, "note", "a line about someone at the event (\"\" clears it)",
+                  examples=['crm event note 3 4 "talked about her new job"'])
+    en.add_argument("event", type=int)
+    en.add_argument("id", type=int)
+    en.add_argument("text")
 
     tl = top("timeline", "someone's story: everything about them by date, newest first",
              "Messages Carmen sent or skipped, your notes, logged catch-ups, calls from this Mac, "
@@ -1287,6 +1348,8 @@ def _dispatch(args, conn, settings, today) -> int:
         return _keep_in_touch(args, conn, today)
     elif args.cmd == "timeline":
         return _timeline(args, conn, today)
+    elif args.cmd == "event":
+        return _event(args, conn, today)
     elif args.cmd == "message":
         return _message(args, conn, settings)
     elif args.cmd in ("redraft", "reroll"):
@@ -1741,7 +1804,82 @@ def _message(args, conn, settings) -> int:
 
 
 
-_TIMELINE_MARKS = {"message": "✉", "note": "✎", "touch": "☕", "call": "☎", "texts": "💬",
+def _event_when(e) -> str:
+    if not e["starts_at"]:
+        return e["day"]
+    return f"{e['day']} {e['starts_at']}" + (f"–{e['ends_at']}" if e["ends_at"] else "")
+
+
+def _event_line(e) -> str:
+    where = f" at {e['place']}" if e["place"] else ""
+    if e["upcoming"]:
+        who = f"{e['people']} going" + (f", meeting {e['met']}" if e["met"] else "")
+    else:
+        who = (f"{e['people']} people" if e["people"] != 1 else "1 person") + (f", met {e['met']}" if e["met"] else "")
+    after = ", message after" if e["has_follow_up"] else ""
+    return f"#{e['id']:<4} {_event_when(e)}  {e['name']}{where}  ({who}{after})"
+
+
+def _event(args, conn, today) -> int:
+    a = args.action
+    if a == "add":
+        eid = events.add(conn, args.name, args.on, today, place=args.place, notes_text=args.notes,
+                         people=args.people, met=args.met, starts_at=args.time, ends_at=args.until,
+                         follow_up=args.message)
+        n = len(set(args.people) | set(args.met))
+        print(f"Event #{eid} added" + (f" with {n} {'person' if n == 1 else 'people'}" if n else ""))
+    elif a == "list":
+        rows = events.list_events(conn, args.search, today)
+        if not rows:
+            print("No events" + (" match" if args.search else " yet: crm event add \"...\" --with 4"))
+        for e in rows:
+            print(_event_line(e))
+    elif a == "show":
+        e = events.get(conn, args.event, today)
+        print(f"#{e['id']} {e['name']}, {_event_when(e)}" + (f", at {e['place']}" if e["place"] else ""))
+        if e["notes"]:
+            print(f"  {e['notes']}")
+        if e["follow_up"]:
+            print(f"  Message after (goes {e['follow_up_on']}, once approved): {e['follow_up']}")
+        print("  Who's going:" if e["upcoming"] else "  Who was there:")
+        if not e["people"]:
+            print(f"    Nobody yet: crm event with {e['id']} <contact ids>")
+        met_word = "  (meeting them there)" if e["upcoming"] else "  (met here)"
+        for p in e["people"]:
+            msg = f"  [message #{p['outbox_id']}: {p['status']}]" if p["outbox_id"] else ""
+            print(f"    #{p['id']:<5} {p['name']}" + (met_word if p["met"] else "")
+                  + (f"  {p['note']}" if p["note"] else "") + msg)
+    elif a == "edit":
+        times = {k: v for k, v in (("starts_at", args.time), ("ends_at", args.until)) if v is not None}
+        events.edit(conn, args.event, today, name=args.name, day=args.on, place=args.place,
+                    notes_text=args.notes, follow_up=args.message, **times)
+        print(f"Event #{args.event} updated")
+    elif a == "remove":
+        events.remove(conn, args.event)
+        print(f"Removed event #{args.event}")
+    elif a == "with":
+        n = events.add_people(conn, args.event, args.ids, met=args.met)
+        print(f"Added {n}" + (f" ({len(args.ids) - n} already there)" if n < len(set(args.ids)) else ""))
+    elif a == "without":
+        print(f"Took {events.remove_people(conn, args.event, args.ids)} off")
+    elif a == "met":
+        events.set_person(conn, args.event, args.id, met=not args.undo)
+        print("Not met there" if args.undo else "Met there")
+    elif a == "note":
+        events.set_person(conn, args.event, args.id, note=args.text)
+        print("Note saved" if args.text.strip() else "Note cleared")
+    elif a == "follow-up":
+        e = events.get(conn, args.event, today)
+        if e["upcoming"] or e["day"] == today.isoformat():
+            raise manage.UserError(f"It isn't over yet: its message after is drafted on {e['follow_up_on']}")
+        if not e["follow_up"]:
+            raise manage.UserError(f'No message after it yet: crm event edit {args.event} --message "..."')
+        n = len(events.plan_follow_ups(conn, today, args.event))
+        print(f"Drafted {n}: review with crm outbox" if n else "Everyone there already has one")
+    return 0
+
+
+_TIMELINE_MARKS = {"event": "🎉", "message": "✉", "note": "✎", "touch": "☕", "call": "☎", "texts": "💬",
                    "gift": "🎁", "reminder": "✓", "milestone": "★", "contact": "•"}
 
 

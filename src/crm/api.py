@@ -36,6 +36,7 @@ from . import (
     cleanup,
     config,
     db,
+    events,
     family,
     gifts,
     holidays,
@@ -215,6 +216,39 @@ class HolidayEdit(BaseModel):
 
 class TagList(BaseModel):
     tags: list[str] = Field(min_length=1)
+
+
+class EventIn(BaseModel):
+    name: str
+    day: str | None = None             # YYYY-MM-DD, today or yesterday (default today)
+    place: str | None = None
+    notes: str | None = None
+    contact_ids: list[int] = []       # who's going or was there
+    met_ids: list[int] = []           # of them, who you met there
+    starts_at: str | None = None      # "7pm", "19:30"
+    ends_at: str | None = None
+    follow_up: str | None = None      # the message after it ({first} {last} {name} {event})
+
+
+class EventEdit(BaseModel):
+    """Only what's given changes; an empty place, notes, time or message clears it."""
+    name: str | None = None
+    day: str | None = None
+    place: str | None = None
+    notes: str | None = None
+    starts_at: str | None = None
+    ends_at: str | None = None
+    follow_up: str | None = None
+
+
+class EventPeopleIn(BaseModel):
+    contact_ids: list[int] = Field(min_length=1)
+    met: bool = False
+
+
+class EventPersonEdit(BaseModel):
+    met: bool | None = None
+    note: str | None = None
 
 
 class ContactIds(BaseModel):
@@ -1117,6 +1151,63 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     def touch_remove(touch_id: int, conn=Depends(get_conn)):
         notes.remove_touch(conn, touch_id)
         return {"removed": touch_id}
+
+    # ----- events -----
+
+    @app.get("/events", dependencies=guarded)
+    def events_list(q: str | None = None, conn=Depends(get_conn)):
+        """Every event, newest first; q matches the name, place, notes or who was there."""
+        return events.list_events(conn, q, date.today())
+
+    @app.post("/events", dependencies=guarded, status_code=201)
+    def event_add(payload: EventIn, today: date | None = None, conn=Depends(get_conn)):
+        return {"id": events.add(conn, payload.name, payload.day, today or date.today(), place=payload.place,
+                                 notes_text=payload.notes, people=payload.contact_ids, met=payload.met_ids,
+                                 starts_at=payload.starts_at, ends_at=payload.ends_at,
+                                 follow_up=payload.follow_up)}
+
+    @app.get("/events/{event_id}", dependencies=guarded)
+    def event_get(event_id: int, today: date | None = None, conn=Depends(get_conn)):
+        """The event and its people (with their message after it, once drafted). upcoming:
+        it's after today; follow_up_on: when its message after goes."""
+        return events.get(conn, event_id, today or date.today())
+
+    @app.patch("/events/{event_id}", dependencies=guarded)
+    def event_edit(event_id: int, payload: EventEdit, today: date | None = None, conn=Depends(get_conn)):
+        given = payload.model_fields_set
+        times = {k: (getattr(payload, k) or "") for k in ("starts_at", "ends_at") if k in given}
+        events.edit(conn, event_id, today or date.today(), name=payload.name, day=payload.day,
+                    place=payload.place, notes_text=payload.notes, follow_up=payload.follow_up, **times)
+        return events.get(conn, event_id, today or date.today())
+
+    @app.delete("/events/{event_id}", dependencies=guarded)
+    def event_remove(event_id: int, conn=Depends(get_conn)):
+        events.remove(conn, event_id)
+        return {"removed": event_id}
+
+    @app.post("/events/{event_id}/follow-ups", dependencies=guarded)
+    def event_follow_ups(event_id: int, today: date | None = None, conn=Depends(get_conn)):
+        """Draft the message after it now for anyone there without one (once it's over)."""
+        events.get(conn, event_id)
+        return {"drafted": len(events.plan_follow_ups(conn, today or date.today(), event_id))}
+
+    @app.post("/events/{event_id}/people", dependencies=guarded)
+    def event_people_add(event_id: int, payload: EventPeopleIn, conn=Depends(get_conn)):
+        return {"added": events.add_people(conn, event_id, payload.contact_ids, met=payload.met)}
+
+    @app.post("/events/{event_id}/people/remove", dependencies=guarded)
+    def event_people_remove(event_id: int, payload: ContactIds, conn=Depends(get_conn)):
+        return {"removed": events.remove_people(conn, event_id, payload.contact_ids)}
+
+    @app.patch("/events/{event_id}/people/{contact_id}", dependencies=guarded)
+    def event_person_edit(event_id: int, contact_id: int, payload: EventPersonEdit, conn=Depends(get_conn)):
+        events.set_person(conn, event_id, contact_id, met=payload.met, note=payload.note)
+        return events.get(conn, event_id, date.today())
+
+    @app.get("/contacts/{contact_id}/events", dependencies=guarded)
+    def contact_events(contact_id: int, conn=Depends(get_conn)):
+        """The events they were at, newest first."""
+        return events.for_contact(conn, contact_id)
 
     @app.get("/today", dependencies=guarded)
     def today_view(today: date | None = None, conn=Depends(get_conn)):

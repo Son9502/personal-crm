@@ -223,7 +223,8 @@ def plan(conn, keep_id: int, other_id: int) -> dict:
                     (count("SELECT COUNT(*) FROM contact_touches WHERE contact_id = ?"), "call(s) and catch-up(s)"),
                     (count("SELECT COUNT(*) FROM reminders WHERE contact_id = ?"), "reminder(s)"),
                     (count("SELECT COUNT(*) FROM gift_ideas WHERE contact_id = ?"), "gift idea(s)"),
-                    (count("SELECT COUNT(*) FROM relations WHERE contact_id = ?"), "family link(s)")):
+                    (count("SELECT COUNT(*) FROM relations WHERE contact_id = ?"), "family link(s)"),
+                    (count("SELECT COUNT(*) FROM event_people WHERE contact_id = ?"), "event(s)")):
         if n:
             moves.append(f"{n} {what}")
     new_tags = sorted(set(tags.tags_by_contact(conn).get(other_id, []))
@@ -306,6 +307,11 @@ def _merge(conn, keep, other) -> None:
             conn.execute("UPDATE relations SET other_id = ? WHERE id = ?", (k, r["id"]))
     for table in ("outbox", "contact_notes", "contact_touches", "reminders", "gift_ideas"):
         conn.execute(f"UPDATE {table} SET contact_id = ? WHERE contact_id = ?", (k, o))
+    # events: theirs become yours; at one you were both at, "met here" if either was
+    conn.execute("""UPDATE event_people SET met = 1 WHERE contact_id = ? AND event_id IN
+                    (SELECT event_id FROM event_people WHERE contact_id = ? AND met = 1)""", (k, o))
+    conn.execute("UPDATE OR IGNORE event_people SET contact_id = ? WHERE contact_id = ?", (k, o))
+    conn.execute("DELETE FROM event_people WHERE contact_id = ?", (o,))
     for m in conn.execute("SELECT * FROM messages WHERE scope = 'personal' AND contact_id = ?", (o,)).fetchall():
         if _message_clash(conn, k, m):
             conn.execute("DELETE FROM messages WHERE id = ?", (m["id"],))

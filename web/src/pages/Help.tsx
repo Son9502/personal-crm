@@ -90,13 +90,19 @@ export default function Help() {
             page), or for one person (their page → Keep in touch → Off).</dd>
           <dt><Link to="/calendar">Calendar</Link></dt>
           <dd>Month or week: birthdays, anniversaries and other dates (with ages when you know the year),
-            holidays and how many people get them, messages going out and their status, follow-up reminders,
+            holidays and how many people get them, events, messages going out and their status, follow-up reminders,
             and who's due a message (today, or the day they will be). Click a day for everything on it, with
             links; the checkboxes hide kinds you don't want. Weeks start on Sunday or Monday (Settings).</dd>
+          <dt><Link to="/events">Events</Link></dt>
+          <dd>Parties, dinners, weddings: the day and time, where, your notes, and who’s going (before it) or
+            who was there (after). Tick <strong>Met here</strong> for people you met there, and add a line about
+            anyone. Being at a past event with someone counts as being in touch; events show on the calendar and
+            on each person’s timeline. A <strong>Message after</strong> is drafted for everyone there the day
+            after, to approve in Drafts.</dd>
           <dt><Link to="/contacts">Contacts</Link></dt>
           <dd>Everyone, with search, tags and "most in touch". A contact's page has tabs: Overview
             (details, keep-in-touch, write a message), Notes, Activity (chart and conversation patterns),
-            Occasions, Family &amp; gifts, History. <strong>Family &amp; gifts:</strong> link a partner, children,
+            Occasions, Family &amp; gifts, Timeline (everything about them by date: messages, notes, catch-ups, events, calls, texting per month, gifts, milestones; filter by type and search). <strong>Family &amp; gifts:</strong> link a partner, children,
             parents or anyone else (another contact, or just a name and birthday for a child without a phone);
             partners can share an anniversary so both get a message; gift ideas show in the digest before their
             birthday, and stay once given so you don’t repeat one. <Link to="/contacts/import">Import</Link> straight from the Contacts app

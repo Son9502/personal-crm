@@ -113,7 +113,7 @@ def _backup(settings: Settings, why: str) -> Path:
 
 def delete_all_contacts(conn, settings: Settings, confirm: str | None) -> dict:
     """Every contact, with their occasions, messages (sent history too), notes, reminders,
-    family and gift ideas. Holidays, written messages, tags (now empty) and settings stay.
+    family and gift ideas. Holidays, written messages, tags and events (now empty) and settings stay.
     A copy of the database is made first."""
     _check(confirm)
     n = conn.execute("SELECT COUNT(*) FROM contacts").fetchone()[0]

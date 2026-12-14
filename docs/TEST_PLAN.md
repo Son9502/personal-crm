@@ -80,6 +80,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M52 | One menu bar icon, approve and send, ids, erasing skipped | One text to you |
 | M53 | Tags from a list, show filter, About, the contact that's you | None |
 | M54 | A contact's timeline | None |
+| M55 | Events | None |
 
 ### M1. Setup and encryption
 
@@ -1206,6 +1207,36 @@ About 10 minutes. Merge, then `make restart` (no schema change). Nothing is sent
 | 54.9 | Someone with over 25 things → **Next** | Page 2; its first line has its year heading | |
 | 54.10 | `crm timeline <id>` and `crm timeline <id> --only note --limit 0` | The same list in Terminal; then only notes, all of them | |
 | 54.11 | Delete the "m54 test" note and the catch-up from Notes & reminders | Gone from the Timeline too | |
+
+### M55. Events
+
+About 20 minutes. Merge, then `make restart` (schema v33; a backup is made first). Nothing is sent.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 55.1 | Top bar → **Events** | The page opens: "No events yet." and **New event** | |
+| 55.2 | **New event**: "m55 dinner", a day last week, where "Downtown", tick two people → **Add with 2 people** | The event's page opens: the name, #id, the day · Downtown, "Who was there (2)" | |
+| 55.3 | The people list in 55.2 | You and group chats aren't in it | |
+| 55.4 | **Add people**: tick one more, tick **I met them here** → **Add 1** | "Added 1."; 3 people, "met 1"; their **Met here** box is ticked | |
+| 55.5 | Untick and tick **Met here** on someone | It saves each time (the heading's "met" count follows) | |
+| 55.6 | **Add a note** on someone: "m55 note" → Save | The line shows under their name | |
+| 55.7 | Click a person's name | Their page opens on **Timeline**: "At m55 dinner" with "m55 note" (or "Met at m55 dinner") on that day; the title links back to the event | |
+| 55.8 | **Edit**: change the day to yesterday, clear Where → Save | "Saved."; the date changes and "· Downtown" is gone | |
+| 55.9 | **Calendar** on that day | "m55 dinner" in its own colour, "3 people", linking to the event; the **Events** checkbox hides it | |
+| 55.10 | **Reach out**: if one of those people was due | They aren't any more (seen yesterday) | |
+| 55.11 | **Events**: search "m55", then a person's name, then "zzz" | The event; the event; "No events match." | |
+| 55.12 | A new event for next month | It's listed with a **coming up** badge | |
+| 55.13 | `crm event list`, `crm event show <id>`, `crm calendar --days 3 --from <its day>` | The same event, people (met here, the note) and the calendar line | |
+| 55.14 | Tick two people → **Take 2 off** → OK | "Took 2 off." | |
+| 55.15 | **New event** for next Saturday, **Starts** 7:00 PM, **Ends** 10:00 PM, tick one person | The page says "Sat …, 7:00 PM–10:00 PM · coming up" and **Who's going (1)**; the people's box says **Meeting them there** | |
+| 55.16 | Calendar on that Saturday | "7:00 PM <name>" in the square; "7:00 PM–10:00 PM <name>" in the day's list | |
+| 55.17 | That person's **Timeline** | "Going to <name>" with a **coming up** badge | |
+| 55.18 | Back on the "m55 dinner" (last week): **Message after → Add one**, keep "So good to see you at {event}, {first}!" → Save | It says it's drafted for 0 people, with **Draft 1 now** (the one person still on it) | |
+| 55.19 | **Add people**: one more, then **Draft 2 now** | "Drafted 2: approve them in Drafts."; each shows **message drafted**; Drafts has "After m55 dinner" for each, with their first name filled in | |
+| 55.20 | **Skip** those drafts in Drafts (don't send them) | The event shows **message skipped** for each | |
+| 55.21 | On the next-Saturday event: **Message after → Add one** → Save | "Drafted for everyone there on <the Sunday> (by the daily run)" | |
+| 55.22 | `crm event show <id>` for both | "Who was there:" with each message's status; "Who's going:" and "Message after (goes …)" | |
+| 55.23 | **Delete** all the test events | They're gone from Events, the calendar and the timelines; their skipped drafts stay in history | |
 
 ## 3. When to run what
 

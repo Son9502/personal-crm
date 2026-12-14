@@ -85,6 +85,19 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   texting per month (counts only), gifts given, reminders done, milestones (a birthday or
   anniversary with a year) and when they were added or archived. Turn types on and off
   (remembered on that browser) and search it.
+- **Events** (the Events page, `crm event`): a party, a dinner, a wedding, with the day,
+  an optional start and end time, place, notes, and who's going or was there. Mark who
+  you **met there** (or will be meeting) and add a line about anyone. Before an event its
+  page says "Who's going", after it "Who was there"; the timeline says "Going to" or "At".
+  Being at a past event with someone counts as being in touch for reach-out reminders and
+  the tidy-up; events show on the calendar (with their time), on each person's timeline,
+  in `crm calendar`, and in the export (`events.csv`). Merging two contacts moves their
+  events.
+- **A message after an event:** give an event a message ("So good to see you at {event},
+  {first}!") and the day after it a draft is made for everyone there (not you, not
+  archived people), labelled "After <event>", to approve in Drafts as usual. Anyone added
+  later gets theirs at the next run, or **Draft now**; taking someone off, removing the
+  message or deleting the event drops drafts that haven't gone out. Schema v33.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

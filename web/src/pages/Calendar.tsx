@@ -3,7 +3,7 @@ import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, get } from '../api.ts'
 import { friendlyDay, todayIso } from '../dates.ts'
-import { fmtDay, prefs } from '../prefs.ts'
+import { fmtClock, fmtDay, prefs } from '../prefs.ts'
 import { PrefsContext } from '../prefsContext.ts'
 import type { CalendarEvent, CalendarKind, CalendarResponse } from '../types.ts'
 
@@ -16,6 +16,7 @@ const KINDS: { kind: CalendarKind; label: string }[] = [
   { kind: 'anniversary', label: 'Anniversaries' },
   { kind: 'occasion', label: 'Other dates' },
   { kind: 'holiday', label: 'Holidays' },
+  { kind: 'event', label: 'Events' },
   { kind: 'message', label: 'Messages' },
   { kind: 'reminder', label: 'Reminders' },
   { kind: 'reach_out', label: 'Reach out' },
@@ -86,6 +87,7 @@ function chipText(e: CalendarEvent): string {
     }
     case 'occasion': return `${e.name}: ${e.title}`
     case 'holiday': return e.title
+    case 'event': return e.time ? `${fmtClock(e.time)} ${e.title}` : e.title
     case 'message': return `To ${e.name}`
     case 'reminder': return `${e.name}: ${e.title}`
     case 'reach_out': return `Reach out: ${e.name}`
@@ -93,7 +95,7 @@ function chipText(e: CalendarEvent): string {
 }
 
 function eventKey(e: CalendarEvent): string {
-  return [e.day, e.kind, e.relation_id ? `r${e.relation_id}` : e.occasion_id ?? e.holiday_id ?? e.outbox_id ?? e.reminder_id ?? e.contact_id].join(':')
+  return [e.day, e.kind, e.relation_id ? `r${e.relation_id}` : e.occasion_id ?? e.holiday_id ?? e.event_id ?? e.outbox_id ?? e.reminder_id ?? e.contact_id].join(':')
 }
 
 function isQuiet(e: CalendarEvent): boolean {
@@ -123,6 +125,12 @@ function Item({ e, today }: { e: CalendarEvent; today: string }) {
       body = <><Link to={`/holidays/${e.holiday_id}`}>{e.title}</Link>
         <span className="muted"> · {e.people === 0 ? 'nobody gets it' : `${e.people} ${e.people === 1 ? 'person' : 'people'}`}</span>
         {e.people ? draftOn : null}</>
+      break
+    case 'event':
+      body = <>{e.time && <span className="muted">{fmtClock(e.time)}{e.ends ? `–${fmtClock(e.ends)}` : ''} </span>}
+        <Link to={`/events/${e.event_id}`}>{e.title}</Link>
+        {e.detail && <span className="muted"> at {e.detail}</span>}
+        <span className="muted"> · {e.people === 1 ? '1 person' : `${e.people ?? 0} people`}</span></>
       break
     case 'message':
       body = <>{e.title} message to {person}{' '}
@@ -214,7 +222,7 @@ export default function Calendar() {
       <div className="page-head">
         <div>
           <h1>Calendar</h1>
-          <p className="muted">Birthdays and other dates, holidays, messages going out, reminders, and who’s
+          <p className="muted">Birthdays and other dates, holidays, events, messages going out, reminders, and who’s
             due a message. Click a day to see everything on it.</p>
         </div>
       </div>

@@ -376,23 +376,24 @@ details.card ul { margin: 0.5rem 0; padding-left: 1.2rem; }
 
 /* ----- calendar ----- */
 :root {
-  --k-birthday: #c2410c; --k-anniversary: #be185d; --k-occasion: #7c3aed; --k-holiday: #15803d;
+  --k-birthday: #c2410c; --k-anniversary: #be185d; --k-occasion: #7c3aed; --k-holiday: #15803d; --k-event: #4d7c0f;
   --k-message: #1d4ed8; --k-reminder: #a16207; --k-reach_out: #0e7490;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --k-birthday: #f59e62; --k-anniversary: #f08bb8; --k-occasion: #b79cf5; --k-holiday: #6fcf8f;
+    --k-birthday: #f59e62; --k-anniversary: #f08bb8; --k-occasion: #b79cf5; --k-holiday: #6fcf8f; --k-event: #a3e36a;
     --k-message: #7fa8f5; --k-reminder: #e8c05a; --k-reach_out: #5ccbdf;
   }
 }
 :root[data-theme="dark"] {
-  --k-birthday: #f59e62; --k-anniversary: #f08bb8; --k-occasion: #b79cf5; --k-holiday: #6fcf8f;
+  --k-birthday: #f59e62; --k-anniversary: #f08bb8; --k-occasion: #b79cf5; --k-holiday: #6fcf8f; --k-event: #a3e36a;
   --k-message: #7fa8f5; --k-reminder: #e8c05a; --k-reach_out: #5ccbdf;
 }
 .k-birthday { --k: var(--k-birthday); }
 .k-anniversary { --k: var(--k-anniversary); }
 .k-occasion { --k: var(--k-occasion); }
 .k-holiday { --k: var(--k-holiday); }
+.k-event { --k: var(--k-event); }
 .k-message { --k: var(--k-message); }
 .k-reminder { --k: var(--k-reminder); }
 .k-reach_out { --k: var(--k-reach_out); }
@@ -524,3 +525,10 @@ h1 .id-chip { font-size: 0.9rem; }
 .about-line { max-width: 46ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: italic; }
 .badge.you { border-color: var(--accent); color: var(--accent); }
 .about { margin: 0.15rem 0 0; font-size: 1.02rem; }
+
+.event-people { display: flex; flex-direction: column; gap: 0.5rem; }
+.event-person { display: flex; flex-direction: column; gap: 0.3rem; padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line); }
+.event-person:last-child { border-bottom: none; padding-bottom: 0; }
+.event-note { padding-left: 1.6rem; }
+.pre-wrap { white-space: pre-wrap; margin: 0; }

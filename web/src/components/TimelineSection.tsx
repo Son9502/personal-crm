@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { ApiError, get } from '../api.ts'
 import type { TimelineData, TimelineEntry, TimelineType } from '../types.ts'
 import { usePaged } from '../usePaged.ts'
-import { fmtDay } from '../prefs.ts'
+import { fmtClock, fmtDay } from '../prefs.ts'
 import Pager from './Pager.tsx'
 
 /** Each type's filter label and the mark shown beside it, in filter order. */
 const TYPES: { key: TimelineType; label: string; mark: string }[] = [
+  { key: 'event', label: 'Events', mark: '🎉' },
   { key: 'message', label: 'Messages from Carmen', mark: '✉️' },
   { key: 'note', label: 'Notes', mark: '📝' },
   { key: 'touch', label: 'Catch-ups', mark: '☕' },
@@ -33,7 +35,8 @@ function monthName(month: string): string {
 }
 
 function when(x: TimelineEntry): string {
-  return x.type === 'texts' && x.month ? monthName(x.month) : fmtDay(x.day)
+  if (x.type === 'texts' && x.month) return monthName(x.month)
+  return x.time ? `${fmtDay(x.day)}, ${fmtClock(x.time)}` : fmtDay(x.day)
 }
 
 /** Everything about someone by date, newest first, with a filter per type and a search.
@@ -100,7 +103,7 @@ export default function TimelineSection({ contactId }: { contactId: number }) {
         </>
       )}
       {data.items.length === 0 ? (
-        <p className="muted">Nothing yet. Notes, catch-ups, calls, messages and gifts show up here as they happen.</p>
+        <p className="muted">Nothing yet. Notes, catch-ups, events, calls, messages and gifts show up here as they happen.</p>
       ) : shown.length === 0 ? (
         <p className="muted">Nothing matches: try another search or <button type="button" className="link"
           onClick={() => { remember([]); setQ('') }}>show everything</button>.</p>
@@ -116,11 +119,12 @@ export default function TimelineSection({ contactId }: { contactId: number }) {
                     <span className="tl-mark" aria-hidden="true">{MARKS[x.type]}</span>
                     <div className="tl-body">
                       <div className="meta">
-                        <strong>{x.title}</strong>
+                        <strong>{x.type === 'event' && x.id ? <Link to={`/events/${x.id}`}>{x.title}</Link> : x.title}</strong>
                         {x.type === 'message' && x.status && x.status !== 'sent' && (
                           <span className={`badge st-${x.status}`}>{x.status}</span>
                         )}
                         {x.attachment && <span className="badge">📎 {x.attachment}</span>}
+                        {x.upcoming && <span className="badge">coming up</span>}
                         <span className="muted small">{when(x)}</span>
                       </div>
                       {x.body && <div className="tl-text">{x.body}</div>}

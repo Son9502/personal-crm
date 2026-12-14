@@ -246,7 +246,7 @@ export interface TimelineItem {
   kind: 'call' | 'in-person' | 'other' | null
 }
 
-export type TimelineType = 'message' | 'note' | 'touch' | 'call' | 'texts' | 'gift' | 'reminder'
+export type TimelineType = 'event' | 'message' | 'note' | 'touch' | 'call' | 'texts' | 'gift' | 'reminder'
   | 'milestone' | 'contact'
 
 /** One thing on a contact's timeline (GET /contacts/{id}/timeline). */
@@ -263,6 +263,10 @@ export interface TimelineEntry {
   /** Texting: YYYY-MM. */
   month?: string
   kind?: string | null
+  /** Events: you met them there. */
+  met?: boolean
+  upcoming?: boolean
+  time?: string | null
 }
 
 export interface TimelineData {
@@ -424,7 +428,8 @@ export interface PatternsResponse {
   weekend_share: number | null
 }
 
-export type CalendarKind = 'birthday' | 'anniversary' | 'occasion' | 'holiday' | 'message' | 'reminder' | 'reach_out'
+export type CalendarKind = 'birthday' | 'anniversary' | 'occasion' | 'holiday' | 'event' | 'message' | 'reminder'
+  | 'reach_out'
 
 /** One thing on the calendar (GET /calendar). Which fields are set depends on the kind. */
 export interface CalendarEvent {
@@ -441,7 +446,10 @@ export interface CalendarEvent {
   draft_on?: string          // birthday, anniversary, occasion, holiday: when the draft is made
   occasion_id?: number
   holiday_id?: number
-  people?: number            // holiday: how many get it
+  people?: number            // holiday: how many get it; event: how many were there
+  event_id?: number
+  time?: string | null       // event: HH:MM it starts
+  ends?: string | null
   outbox_id?: number
   status?: string            // message
   reminder_id?: number
@@ -534,4 +542,53 @@ export interface ZoneFillPlan {
   fill: { id: number; name: string; handle: string; country: string; zone: string; label: string }[]
   /** Several time zones: set it on their page. */
   choose: { id: number; name: string; handle: string; country: string }[]
+}
+
+/** An event in the list (GET /events). */
+export interface EventRow {
+  id: number
+  name: string
+  day: string
+  /** HH:MM */
+  starts_at: string | null
+  ends_at: string | null
+  /** After today: who's going, not who was there. */
+  upcoming: boolean
+  has_follow_up: boolean
+  place: string | null
+  notes: string | null
+  calendar_uid: string | null
+  people: number
+  met: number
+  names: string[]
+}
+
+export interface EventPerson {
+  id: number
+  name: string
+  met: number
+  note: string | null
+  is_me: number
+  /** Their message after the event, once drafted. */
+  outbox_id: number | null
+  status: string | null
+}
+
+/** One event with who was there (GET /events/{id}). */
+export interface EventDetail {
+  id: number
+  name: string
+  day: string
+  starts_at: string | null
+  ends_at: string | null
+  upcoming: boolean
+  /** The message after it ({first} {last} {name} {event}), drafted the day after. */
+  follow_up: string | null
+  /** When the message after goes: the day after, or today once that's passed. */
+  follow_up_on: string
+  place: string | null
+  notes: string | null
+  calendar_uid: string | null
+  created_at: string
+  people: EventPerson[]
 }
