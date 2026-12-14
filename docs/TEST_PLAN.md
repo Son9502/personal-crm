@@ -78,6 +78,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M50 | Videos, audio files and PDFs | A video, a voice memo and a PDF to you |
 | M51 | File names, just a file, and the player | A PDF and a video to you |
 | M52 | One menu bar icon, approve and send, ids, erasing skipped | One text to you |
+| M53 | Tags from a list, show filter, About, the contact that's you | None |
 
 ### M1. Setup and encryption
 
@@ -1161,6 +1162,31 @@ About 10 minutes. Merge, then `make restart` (no schema change). Sends only to y
 | 52.8 | Settings → Tidy-up | **Erase skipped messages after their day by**, set to 30 days | |
 | 52.9 | `crm skip <the tomorrow draft>`, then `CRM_DRY_RUN=1 crm run-daily` (dry run only stops sending: the erasing is real) | The skipped one (still to come) is kept: `crm outbox --status skipped` still lists it | |
 | 52.10 | Look at the run's output | If you had skipped messages more than 30 days past their day: "Erased N skipped message(s) more than 30 days old"; otherwise no such line | |
+
+### M53. Tags from a list, the Show filter, About, and the contact that's you
+
+About 15 minutes. Merge, then `make restart` (schema v31; a backup is made first). Nothing is sent.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 53.1 | Contacts | Your own contact (the one with your number) is first, with a **you** badge | |
+| 53.2 | **Show** → People, then Group chats, then Everyone but you | Only people; only group chats; everyone except you | |
+| 53.3 | Open your contact | **you** badge, "This is you: no drafts…" under the buttons, **Not me** instead of Archive | |
+| 53.4 | Open someone else → **This is me** → OK, then back to your own contact | They're you now; your own contact isn't. Put it back: **This is me** on your own contact | |
+| 53.5 | `crm contact me` | "You are #… <your name>" | |
+| 53.6 | Report and Reach out | You aren't listed in either | |
+| 53.7 | If you have a birthday on your contact: Calendar on that day | "Your birthday" (not "<name>'s birthday") | |
+| 53.8 | Someone's page → **Edit** → **About**: "test about line" → Save | It shows right under their name, and as a faded line under them in Contacts | |
+| 53.9 | Tags → a tag → **Add people** | A table of everyone not in it (not you), nobody ticked, with Search, In touch in, Show, No tags yet, Has a birthday | |
+| 53.10 | Type part of a name, tick two people, clear the search, tick one more | "3 picked"; the button says "Add 3 to <tag>" | |
+| 53.11 | **In touch in** → The last month, **Select all shown**, then **Select none** | Select all ticks only the ones shown; Select none unticks them | |
+| 53.12 | Tick 2, **Add 2 to <tag>** | "Added 2."; they're in Members | |
+| 53.13 | In Members tick those 2 → **Remove 2 from <tag>** → OK | "Removed 2."; they're gone from Members | |
+| 53.13b | Tags → **New tag**: type a name, then **Next** under the list, and press Enter in its search box | The next page of people shows; nothing is created until **Create** | |
+| 53.14 | Tags → **New tag**: name "m53 test", tick one person → **Create with 1 person** | The tag's page opens with them in it; then **Delete** the tag | |
+| 53.15 | Clear the About line you added in 53.8 | — | |
+| 53.16 | Calendar, the month of your birthday: the list under the calendar | "Your birthday" there too (not "You's birthday") | |
+| 53.17 | Calendar, the month of a couple's anniversary (partners linked under Family) | One entry, "<A> and <B>'s anniversary", in the squares and in the list (one for you: "Your anniversary with <B>"); Drafts still makes a message for each of them | |
 
 ## 3. When to run what
 

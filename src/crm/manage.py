@@ -30,6 +30,7 @@ def list_contacts(conn, *, archived: bool = False):
     return conn.execute(
         """SELECT c.id, c.name, c.nickname, c.kind, c.handle, c.notes, c.service, c.timezone,
                   c.wants_personal, c.first_name, c.last_name, c.send_via, c.archived_at,
+                  COALESCE(c.is_me, 0) = 1 AS is_me,
                   s.service AS detected_service, COUNT(o.id) AS occasions,
                   MAX(COALESCE(a.last_sent_at, ''), COALESCE(a.last_received_at, ''),
                       COALESCE(k.last_call_at, '')) AS last_contact
@@ -40,6 +41,49 @@ def list_contacts(conn, *, archived: bool = False):
            LEFT JOIN call_stats k ON k.contact_id = c.id  -- or a call that connected
            """ + ("" if archived else "WHERE c.archived_at IS NULL ") + "GROUP BY c.id ORDER BY c.name"
     ).fetchall()
+
+
+# ---------- you ----------
+#
+# One contact can be you (contacts.is_me = 1): normally the one with your own number
+# (CRM_MY_HANDLE), found when the database opens; or the one you marked. You get no
+# drafts, reach-out reminders, tidy-up or merge suggestions and aren't in the Report,
+# but you can still write to yourself (test sends).
+
+def me_id(conn) -> int | None:
+    row = conn.execute("SELECT id FROM contacts WHERE is_me = 1").fetchone()
+    return row[0] if row else None
+
+
+def claim_me(conn, my_handle: str) -> int | None:
+    """If nobody is you yet, the one person with your own number (unless you said that
+    one isn't you). Returns your id, or None."""
+    if (mine := me_id(conn)) is not None:
+        return mine
+    from .chatdb import normalize_handle
+    want = normalize_handle(my_handle)
+    undecided = {r[0] for r in conn.execute(
+        "SELECT id FROM contacts WHERE kind = 'person' AND is_me IS NULL")}
+    found = [cid for cid, hs in all_handles(conn).items()
+             if cid in undecided and any(normalize_handle(h) == want for h in hs)]
+    if len(found) != 1:
+        return None
+    conn.execute("UPDATE contacts SET is_me = 1 WHERE id = ?", (found[0],))
+    conn.commit()
+    return found[0]
+
+
+def set_me(conn, contact_id: int, me: bool = True) -> None:
+    """Mark this person as you (whoever was before isn't any more), or as not you."""
+    c = get_contact(conn, contact_id)
+    if me:
+        if c["kind"] != "person":
+            raise UserError("A group chat can't be you")
+        conn.execute("UPDATE contacts SET is_me = 0 WHERE is_me = 1 AND id != ?", (contact_id,))
+        conn.execute("UPDATE contacts SET is_me = 1 WHERE id = ?", (contact_id,))
+    else:
+        conn.execute("UPDATE contacts SET is_me = 0 WHERE id = ?", (contact_id,))
+    conn.commit()
 
 
 def get_contact(conn, contact_id: int):

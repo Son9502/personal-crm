@@ -39,6 +39,8 @@ crm contact edit 1 --handle +12065550100   # same contact, history kept
 crm contact edit 1 --nickname Rob           # {first} in messages becomes "Rob"
 crm occasion edit 2 --date 06-03           # pending messages for the old date are skipped
 crm contact remove 1                        # asks first; deletes their messages too
+crm contact me                              # which contact is you (found from CRM_MY_HANDLE)
+crm contact me 4                            # mark #4 as you (--not: it isn't you)
 
 # tags: give a holiday to everyone with a tag, including people tagged later
 crm tag add family 1 4 7                    # tags are made the first time you use them

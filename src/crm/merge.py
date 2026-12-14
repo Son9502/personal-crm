@@ -40,7 +40,7 @@ def _people(conn) -> list[dict]:
     births = {r["contact_id"]: (r["month"], r["day"]) for r in conn.execute(
         "SELECT contact_id, month, day FROM occasions WHERE kind = 'birthday'")}
     out = []
-    for r in conn.execute("SELECT * FROM contacts WHERE kind = 'person' ORDER BY id"):
+    for r in conn.execute("SELECT * FROM contacts WHERE kind = 'person' AND is_me IS NOT 1 ORDER BY id"):
         words = _norm(r["name"]).split()
         first = _norm(r["first_name"]) or (words[0] if words else "")
         last = _norm(r["last_name"]) or (words[-1] if len(words) >= 2 else "")

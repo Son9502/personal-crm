@@ -101,6 +101,13 @@ export default function Contact() {
 
   const changed = (message?: string) => { setFlash(message ?? null); void load() }
 
+  async function setMe(on: boolean) {
+    if (on && !window.confirm(`Mark ${contact?.name} as you? You get no drafts, reach-out reminders or tidy-up `
+      + 'suggestions, and aren’t counted in the Report. You can still write to yourself.')) return
+    const r = await removing.run(() => post(`/contacts/${id}/me`, { me: on }))
+    if (r) changed(on ? 'This is you now.' : 'Not you any more: treated like anyone else.')
+  }
+
   async function setArchived(on: boolean) {
     if (on && !window.confirm(`Archive ${contact?.name}? No drafts or reach-out reminders for them, and they `
       + 'leave lists and reports; their unsent messages are skipped. Everything is kept, and Unarchive brings them back.')) return
@@ -132,7 +139,9 @@ export default function Contact() {
       <p className="small"><Link to="/contacts">← All contacts</Link></p>
       <div className="page-head">
         <div>
-          <h1>{contact.name} <span className="id-chip" title="Its id, for crm commands">#{contact.id}</span></h1>
+          <h1>{contact.name} <span className="id-chip" title="Its id, for crm commands">#{contact.id}</span>
+            {contact.is_me && <span className="badge you">you</span>}</h1>
+          {contact.notes && <p className="about">{contact.notes}</p>}
           <p className="muted">
             {contact.nickname && <>“{contact.nickname}” · </>}
             {contact.kind === 'group' ? 'Group chat' : contact.handle}
@@ -160,6 +169,11 @@ export default function Contact() {
           {contact.kind === 'person' && (
             <Link className="button-link" to={`/contacts/duplicates?keep=${contact.id}`}>Merge with…</Link>)}
           {contact.kind === 'person' && (
+            <button disabled={removing.busy} onClick={() => setMe(!contact.is_me)}
+              title={contact.is_me ? 'Treat them like anyone else' : 'This contact is you'}>
+              {contact.is_me ? 'Not me' : 'This is me'}</button>
+          )}
+          {contact.kind === 'person' && !contact.is_me && (
             <button disabled={removing.busy} onClick={() => setArchived(!contact.archived_at)}>
               {contact.archived_at ? 'Unarchive' : 'Archive'}</button>
           )}
@@ -169,6 +183,10 @@ export default function Contact() {
       {contact.archived_at && (
         <p className="note">Archived on {fmtUtcDay(contact.archived_at)}: no drafts or reach-out reminders, and not in
           lists or reports. Everything below is kept.</p>
+      )}
+      {contact.is_me && (
+        <p className="muted small">This is you: no drafts, reach-out reminders or tidy-up suggestions, and you aren’t
+          in the Report. Write to yourself any time (test sends).</p>
       )}
       {removing.error && <p className="error">{removing.error}</p>}
       {flash && <p className="ok" role="status">{flash}</p>}
@@ -210,7 +228,6 @@ export default function Contact() {
                     {' '}{contact.calls.minutes} min</div>
                 )}
                 {contact.wants_personal ? <div>Wants a personal message for holidays</div> : null}
-                {contact.notes && <div><span className="muted">Notes</span> {contact.notes}</div>}
                 {contact.latest_note && (
                   <div><span className="muted">Latest note ({contact.latest_note.day})</span> {contact.latest_note.body}{' '}
                     <button className="link" onClick={() => openTab('notes')}>All notes</button></div>
@@ -467,8 +484,9 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
         <input id="ed-tags" value={tags} onChange={(e) => setTags(e.target.value)} />
       </div>
       <div className="field">
-        <label htmlFor="ed-notes">Notes</label>
-        <textarea id="ed-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <label htmlFor="ed-notes">About (shown under the name)</label>
+        <textarea id="ed-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)}
+          placeholder={contact.kind === 'group' ? 'e.g. the climbing crew' : 'e.g. college roommate, met through Jo'} />
       </div>
       <label className="check">
         <input type="checkbox" checked={wantsPersonal} onChange={(e) => setWantsPersonal(e.target.checked)} />

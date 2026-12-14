@@ -33,7 +33,7 @@ def _occasion_events(conn, start: date, end: date) -> list[dict]:
     out = []
     rows = conn.execute(
         """SELECT o.id, o.contact_id, o.kind, o.label, o.month, o.day, o.year, o.lead_days,
-                  c.name FROM occasions o JOIN contacts c ON c.id = o.contact_id
+                  c.name, COALESCE(c.is_me, 0) AS me FROM occasions o JOIN contacts c ON c.id = o.contact_id
            WHERE o.holiday_id IS NULL AND c.archived_at IS NULL""").fetchall()
     for r in rows:
         for year in range(start.year, end.year + 1):
@@ -46,9 +46,10 @@ def _occasion_events(conn, start: date, end: date) -> list[dict]:
                 n = year - r["year"]
                 detail = f"turns {n}" if kind == "birthday" else _years(n)
             out.append({"day": when.isoformat(), "kind": kind, "title": r["label"],
-                        "contact_id": r["contact_id"], "name": r["name"], "detail": detail,
-                        "occasion_id": r["id"],
-                        "draft_on": (when - timedelta(days=r["lead_days"])).isoformat()})
+                        "contact_id": r["contact_id"], "name": "You" if r["me"] else r["name"],
+                        "detail": detail, "occasion_id": r["id"],
+                        "draft_on": (when - timedelta(days=r["lead_days"])).isoformat(),
+                        **({"me": True} if r["me"] else {})})
     return out
 
 
@@ -134,9 +135,30 @@ def events(conn, start: date, end: date, today: date) -> list[dict]:
     return found
 
 
+def combine_shared(conn, found: list[dict]) -> list[dict]:
+    """A couple's shared anniversary is one date with a copy for each partner (so each
+    gets a message): show it once, as theirs together. The kept event gets "with" (the
+    other partner); you, if you're one of them, come first."""
+    source_of = dict(conn.execute("SELECT id, shared_from FROM occasions WHERE shared_from IS NOT NULL"))
+    by_occasion = {(e["day"], e["occasion_id"]): e for e in found
+                   if e["kind"] == "anniversary" and "occasion_id" in e}
+    merged: dict[int, dict] = {}       # id() of the source event -> the combined one
+    drop = set()
+    for e in found:
+        source = by_occasion.get((e["day"], source_of.get(e.get("occasion_id"))))
+        if e["kind"] != "anniversary" or source is None:
+            continue
+        first, second = (e, source) if e.get("me") else (source, e)
+        merged[id(source)] = {**first, "with": {"contact_id": second["contact_id"], "name": second["name"]}}
+        drop.add(id(e))
+    return [merged.get(id(e), e) for e in found if id(e) not in drop]
+
+
 def describe(e: dict) -> str:
     """One line for `crm calendar`."""
     who = f"{e['name']}: " if e.get("name") and e["kind"] != "reach_out" else ""
+    if e.get("with"):
+        who = f"{e['name']} & {e['with']['name']}: "
     if e["kind"] == "holiday":
         people = e["people"]
         return f"{e['title']} (holiday, {people} {'person' if people == 1 else 'people'})"

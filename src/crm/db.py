@@ -63,6 +63,9 @@ def connect(settings: Settings, *, migrate_schema: bool = True):
         os.chmod(settings.db_path, 0o600)
     if migrate_schema:
         migrate(conn, backup_path=None if is_new else settings.db_path)
+        if settings.my_handle:
+            from .manage import claim_me
+            claim_me(conn, settings.my_handle)
     return conn
 
 
