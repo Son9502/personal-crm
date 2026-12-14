@@ -283,6 +283,8 @@ export default function Contact() {
                       {act.rhythm.slipping && ' That\u2019s well past your usual: maybe reach out?'}
                     </p>
                     <ActivityChart months={act.months} name={contact.name} />
+                    <p className="small"><Link to={`/report?compare=${contact.id}`}>
+                      Compare {contact.kind === 'group' ? 'this chat' : contact.name.split(' ')[0]} with others</Link></p>
                   </>
                 )}
             </section>

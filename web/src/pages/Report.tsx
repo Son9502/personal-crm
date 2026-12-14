@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ApiError, get } from '../api.ts'
 import Sparkline from '../components/Sparkline.tsx'
 import { CallsChart, MessagesChart } from '../components/MonthlyChart.tsx'
+import ComparePeople from '../components/ComparePeople.tsx'
+import { ChannelSplit, TagBars } from '../components/ExtraCharts.tsx'
 import { monthLabel } from '../dates.ts'
 import { enc } from '../format.ts'
 import type { Report as ReportData, ReportPerson, Tag, TagReport } from '../types.ts'
@@ -48,12 +50,15 @@ function ago(days: number | null): string {
 }
 
 export default function Report() {
-  const [months, setMonths] = useState(6)
+  const [params] = useSearchParams()
+  // ?compare=4,9: open on the graph with these people side by side (from a contact's page)
+  const [compareIds] = useState(() => (params.get('compare') ?? '').split(',').map(Number).filter((n) => n > 0).slice(0, 3))
+  const [months, setMonths] = useState(compareIds.length ? 12 : 6)
   const [tag, setTag] = useState('')
   const [view, setView] = useState<View>('people')
   const [col, setCol] = useState<Col>('last')
   const [dir, setDir] = useState<1 | -1>(-1)
-  const [shape, setShape] = useState<'table' | 'graph'>('table')
+  const [shape, setShape] = useState<'table' | 'graph'>(compareIds.length ? 'graph' : 'table')
   const [quietOnly, setQuietOnly] = useState(false)
   const [slippingOnly, setSlippingOnly] = useState(false)
   const [data, setData] = useState<ReportData | null>(null)
@@ -210,6 +215,8 @@ export default function Report() {
         <section className="card stack">
           <p className="muted small">{range}{data.tag ? `, ${data.tag}` : ', everyone'}. Hover a month for its numbers;
             the table has every person.</p>
+          <ChannelSplit total={data.totals.sent + data.totals.received} whatsapp={data.totals.whatsapp}
+            calls={data.totals.calls} scope={data.tag ? ` (${data.tag})` : ''} />
           <MessagesChart data={data.monthly} />
           {hasCalls && <CallsChart data={data.monthly} />}
         </section>
@@ -258,6 +265,15 @@ export default function Report() {
           </div>
           {people.length === 0 && <p className="muted">Nobody here.</p>}
           <Pager paged={pagedPeople} noun="people" />
+        </section>
+      )}
+
+      {view === 'people' && shape === 'graph' && <ComparePeople months={months} initial={compareIds} />}
+
+      {view === 'tags' && tagData && tagData.tags.length > 0 && (
+        <section className="card stack section-gap">
+          <p className="muted small">{range}. Hover or tab to a tag for its numbers.</p>
+          <TagBars tags={tagData.tags} />
         </section>
       )}
 

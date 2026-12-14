@@ -207,6 +207,33 @@ def test_tag_report(env):
     assert by_name["college"]["quiet"] == ["Cy"]
 
 
+def test_compare(env):
+    settings, conn, fake = env
+    ada, bo, cy, group = _people(conn, fake)
+    chatdb.sync_activity(conn, settings, TODAY)
+    conn.execute("INSERT INTO call_days (contact_id, day, outgoing, incoming) VALUES (?, '2026-10-02', 1, 2)", (cy,))
+    conn.commit()
+    r = activity.compare(conn, [cy, ada, ada, group], TODAY, 3)            # the order given, once each
+    assert r["months"] == ["2026-09", "2026-10", "2026-11"]
+    assert [(p["name"], p["total"], p["calls"]) for p in r["people"]] == \
+        [("Cy", 0, 3), ("Ada Lovelace", 15, 0), ("Book club", 6, 0)]
+    assert [(m["sent"], m["received"], m["total"]) for m in r["people"][1]["monthly"]] == \
+        [(2, 3, 5), (1, 0, 1), (4, 5, 9)]
+    assert [m["calls"] for m in r["people"][0]["monthly"]] == [0, 3, 0]
+    assert r["people"][1]["kind"] == "person" and r["people"][1]["photo_id"] is None
+    for bad in ([], [ada, bo, cy, group]):
+        with pytest.raises(manage.UserError, match="Compare 1 to 3"):
+            activity.compare(conn, bad, TODAY)
+    with pytest.raises(manage.UserError, match="No contact"):
+        activity.compare(conn, [999], TODAY)
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    assert client.get("/report/compare", params={"ids": f"{ada}"}).status_code == 401
+    got = client.get("/report/compare", params={"ids": f"{ada},{cy}", "months": 3, "today": "2026-11-29"},
+                     headers=H).json()
+    assert [p["id"] for p in got["people"]] == [ada, cy] and got["months"][-1] == "2026-11"
+    assert client.get("/report/compare", params={"ids": "a,b"}, headers=H).status_code == 400
+
+
 def test_contact_months_fills_quiet_months(env):
     settings, conn, fake = env
     ada, *_ = _people(conn, fake)

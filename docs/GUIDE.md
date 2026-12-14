@@ -196,6 +196,12 @@ in for 30 days, through restarts. So far it has:
   rhythm, last in touch with a **slipping** marker; summary figures; a per-tag view with
   the median gap and who's slipping. Each contact's page says their rhythm ("usually every
   9 days; it's been 30 days") above a 12-month activity chart (with a table view).
+  The Graph view also splits your messages between Messages and WhatsApp, and has
+  **Compare people**: up to 3 people or group chats as lines, messages or calls a month
+  (each keeps its colour while you change the others; a contact's Activity tab has a
+  **Compare … with others** link). The By tag view ranks tags by messages in bars; someone
+  with two tags counts in both, so they don't add up to your total. Every chart has
+  **As a table**.
 - **Conversation patterns** on each contact's page: who starts conversations, typical
   reply time each way, messages by hour and weekday, kinds of messages (photos, links,
   reactions, ...), sent vs received, a plain summary, and **Describe with Ollama** when a
