@@ -25,6 +25,15 @@ const LEGEND: { kind: GraphEdgeKind | 'suggested'; label: string }[] = [
   { kind: 'you', label: 'You know them' },
   { kind: 'suggested', label: 'Suggested' },
 ]
+/** "Your circles", in this order. */
+const CIRCLE_KINDS: { kind: ConnectionsGraph['circles'][number]['kind']; title: string }[] = [
+  { kind: 'family', title: 'Families' },
+  { kind: 'through', title: 'Introduced by' },
+  { kind: 'group', title: 'Group chats' },
+  { kind: 'event', title: 'Events' },
+  { kind: 'tag', title: 'Tags' },
+]
+
 type Show = 'all' | 'groups' | 'events' | 'people'
 const SHOWS: { key: Show; label: string }[] = [
   { key: 'all', label: 'People, group chats and events' },
@@ -78,6 +87,7 @@ export default function Connections() {
   const [tag, setTag] = useState('')
   const [show, setShow] = useState<Show>('all')
   const [suggested, setSuggested] = useState(true)
+  const [shade, setShade] = useState(true)   // a soft area behind each family
   const [adding, setAdding] = useState<number | null | false>(false)   // false: closed; a number: from them
   const [moved, setMoved] = useState<Map<string, Pos>>(new Map())
   const [view, setView] = useState<View | null>(null)                // null: fit everything in
@@ -124,7 +134,9 @@ export default function Connections() {
   const fit = useMemo((): View => {
     if (placed.size === 0) return { x: 0, y: 0, k: 1 }
     const b = bounds(placed.entries(), sizes)
-    const k = clampK(Math.min((W - 40) / (b.x1 - b.x0), (H - 40) / (b.y1 - b.y0), 1.4))
+    // room around the edges for the shading behind families and its name
+    const pad = 2 * (HULL_PAD + 10)
+    const k = clampK(Math.min((W - 40) / (b.x1 - b.x0 + pad), (H - 40) / (b.y1 - b.y0 + pad + 16), 1.4))
     return { k, x: W / 2 - ((b.x0 + b.x1) / 2) * k, y: H / 2 - ((b.y0 + b.y1) / 2) * k }
   }, [placed, sizes])
   const v = view ?? fit
@@ -297,6 +309,10 @@ export default function Connections() {
           </select>
         </div>
         <label className="check">
+          <input type="checkbox" checked={shade} onChange={(e) => setShade(e.target.checked)} />
+          Shade families
+        </label>
+        <label className="check">
           <input type="checkbox" checked={suggested} onChange={(e) => setSuggested(e.target.checked)} />
           Suggestions
         </label>
@@ -333,6 +349,11 @@ export default function Connections() {
                   </marker>
                 </defs>
                 <g transform={`translate(${v.x} ${v.y}) scale(${v.k})`}>
+                  {data.circles.filter((c) => c.key === circle || (shade && c.kind === 'family' && !circle)).map((c) => (
+                    <Hull key={`h${c.key}`} label={c.name} on={c.key === circle}
+                      points={[...c.members.map(String), ...(c.kind === 'family' && c.key === 'family-you' ? [key(c.id)] : [])]
+                        .filter((id) => byId.has(id)).map(at)} />
+                  ))}
                   {edges.map((e, i) => <Edge key={`e${i}`} e={e} at={at} sizes={sizes}
                     dim={Boolean(neighbours && !(neighbours.has(key(e.a)) && neighbours.has(key(e.b)) && e.kind !== 'you'))
                       || Boolean(!neighbours && circleIds && !(circleIds.has(key(e.a)) && circleIds.has(key(e.b))))} />)}
@@ -380,19 +401,28 @@ export default function Connections() {
           {sel?.kind === 'me' && <YouPanel edges={edges} byId={byId} meId={key(sel.id)} />}
           <section className="card stack">
             <h2>Your circles</h2>
-            {data.circles.length === 0 ? <p className="muted small">Circles show here once someone has introduced you
-              to people, or a group chat or event has two of your people in it.</p> : (
-              <ul className="plain stack">
-                {data.circles.map((c) => (
-                  <li key={c.key}>
-                    <button className={`link cg-circle${circle === c.key ? ' on' : ''}`}
-                      onClick={() => { setCircle(circle === c.key ? null : c.key); setSelected(null) }}>
-                      {c.name}</button>
-                    <span className="muted small"> {c.members.length} {c.members.length === 1 ? 'person' : 'people'}
-                      {c.kind === 'group' ? ' · group chat' : c.kind === 'event' ? ' · event' : ''}</span>
-                  </li>
-                ))}
-              </ul>
+            {data.circles.length === 0 ? <p className="muted small">Circles show here once people are linked as family,
+              someone has introduced you to people, a group chat or event has two of your people in it, or two of them
+              share a tag.</p> : (
+              CIRCLE_KINDS.map(({ kind, title }) => {
+                const list = data.circles.filter((c) => c.kind === kind)
+                if (list.length === 0) return null
+                return (
+                  <div key={kind} className="stack cg-circle-group">
+                    <h3 className="small muted">{title}</h3>
+                    <ul className="plain stack">
+                      {list.map((c) => (
+                        <li key={c.key}>
+                          <button className={`link cg-circle${circle === c.key ? ' on' : ''}`} aria-pressed={circle === c.key}
+                            onClick={() => { setCircle(circle === c.key ? null : c.key); setSelected(null) }}>
+                            {c.name}</button>
+                          <span className="muted small"> {c.members.length} {c.members.length === 1 ? 'person' : 'people'}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )
+              })
             )}
             {(data.most_connected || data.connector) && (
               <p className="small">
@@ -414,6 +444,43 @@ export default function Connections() {
       </div>
     </main>
   )
+}
+
+/** A soft rounded area behind a circle's people (a family, or the circle you clicked),
+ *  with its name above. */
+function Hull({ points, label, on }: { points: Pos[]; label: string; on: boolean }) {
+  if (points.length === 0) return null
+  const ring = convexHull(points)
+  const d = ring.length === 1
+    ? `M ${ring[0].x} ${ring[0].y} l 0.01 0`
+    : `M ${ring.map((p) => `${p.x} ${p.y}`).join(' L ')} Z`
+  const top = Math.min(...points.map((p) => p.y))
+  const mid = points.reduce((s, p) => s + p.x, 0) / points.length
+  return (
+    <g className={`cg-hull${on ? ' on' : ''}`} aria-hidden="true">
+      <path d={d} className="cg-hull-shape" />
+      <text x={mid} y={top - HULL_PAD - 6} textAnchor="middle" className="cg-hull-label">{label}</text>
+    </g>
+  )
+}
+
+const HULL_PAD = 46
+
+/** The points on the outside, in order (Andrew's monotone chain). */
+function convexHull(points: Pos[]): Pos[] {
+  const ps = [...new Map(points.map((p) => [`${p.x},${p.y}`, p])).values()].sort((a, b) => a.x - b.x || a.y - b.y)
+  if (ps.length < 3) return ps
+  const cross = (o: Pos, a: Pos, b: Pos) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+  const half = (list: Pos[]) => {
+    const out: Pos[] = []
+    for (const p of list) {
+      while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop()
+      out.push(p)
+    }
+    out.pop()
+    return out
+  }
+  return [...half(ps), ...half([...ps].reverse())]
 }
 
 function Edge({ e, at, sizes, dim }: {

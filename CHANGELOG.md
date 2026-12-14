@@ -147,6 +147,11 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   the left (photo, about, tags, Message / Note / Remind, rhythm, details, keep in touch),
   with four tabs instead of seven: Overview (now with notes, reminders and the timeline),
   Activity, Messages & dates, People & gifts. Old links to the merged tabs still work.
+- **Families and tags as circles** on the Connections page: everyone joined by family
+  links (however many steps apart) is one circle ("Your family", "The Okafor family"),
+  shaded softly on the graph with its name; every tag with two or more people on the
+  graph is a circle too. Click any circle to light it up and shade it. **Shade families**
+  turns the soft shading off.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

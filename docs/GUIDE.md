@@ -311,8 +311,12 @@ green friends, thick pink close friends, blue work, thin teal acquaintances, gre
 join you to people you know directly (no introduction, and you haven't said how). Events
 show when two of your people on the graph were there, or you met someone at one. Click
 someone to see their links, who introduced you (and at which event), and their events;
-click an event for who was there. Or click a **circle** on the right: everyone one person
-introduced you to, a group chat, or an event. **Show** hides group chats or events.
+click an event for who was there. Or click a **circle** on the right to light it up with a
+shaded area around it: a **family** (everyone joined by family links, however many steps
+apart: "Your family" is the one you're in, others take a surname most of them share, like
+"The Okafor family"), everyone one person introduced you to, a group chat, an event, or a
+**tag** with two or more people on the graph. Families are always shaded softly, with their
+name above (**Shade families** turns that off). **Show** hides group chats or events.
 
 To move around: drag the background, or use the arrow keys (click the graph first). To
 zoom: scroll, pinch, double-click, the **+ − Fit** buttons, or + and − (0 fits everything

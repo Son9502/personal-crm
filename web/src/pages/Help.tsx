@@ -134,7 +134,8 @@ export default function Help() {
             page (People &amp; gifts) say who introduced you, how you know them (pick <strong>You</strong>), and link
             people as family, friends, close friends, work together, acquaintances or other; partners and family
             from their family show too. People are ovals, group chats (#) squares and events (◆) diamonds. Click a person for their links and events, a
-            circle (everyone introduced by one person, a group chat or an event) to light it up; drag to
+            circle (a family, everyone introduced by one person, a group chat, an event or a tag) to light it up and shade
+            it; families are shaded softly all the time (Shade families turns it off); drag to
             arrange; scroll, pinch, double-click or + / − to zoom; arrow keys move; 0 fits it all. Suggestions come from people in the same group chat (its members, never its messages), at
             the same small event, or with the same tag (“Coworkers” suggests work): <strong>Link them</strong> or <strong>Not related</strong>. Never in texts,
             the digest, the menu bar or exports.</dd>

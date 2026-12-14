@@ -275,6 +275,60 @@ def for_contact(conn, contact_id: int) -> dict:
             "suggestions": suggestions(conn, contact_id, limit=50) if contact_id in people else []}
 
 
+def _family_circles(people: dict, edges: list[dict], me: int | None, you) -> list[dict]:
+    """People joined by family links, however many steps apart, as one circle each: yours
+    ("Your family", with you lit up too) first, then the others, biggest first. A circle is
+    named after a surname most of them share, else after its two people or its most linked."""
+    near: dict = {}
+    for e in edges:
+        if e["kind"] == "family":
+            near.setdefault(e["a"], set()).add(e["b"])
+            near.setdefault(e["b"], set()).add(e["a"])
+    seen: set = set()
+    found = []
+    for start in sorted(near, key=str):
+        if start in seen:
+            continue
+        group, todo = set(), [start]
+        while todo:
+            x = todo.pop()
+            if x not in group:
+                group.add(x)
+                todo.extend(near[x] - group)
+        seen |= group
+        members = sorted(i for i in group if i != me and i in people)
+        if len(group) < 2 or not members:
+            continue
+        if me is not None and me in group:
+            found.append((0, {"key": "family-you", "kind": "family", "name": "Your family", "id": you,
+                              "members": members}))
+            continue
+        hub = max(members, key=lambda i: (len(near[i]), -i))
+        names = [people[i]["name"].split() for i in members]
+        surnames = [n[-1] for n in names if len(n) > 1]
+        common = max(set(surnames), key=lambda x: (surnames.count(x), x), default=None)
+        if common and surnames.count(common) * 2 > len(members):
+            name = f"The {common} family"
+        elif len(members) == 2:
+            name = " and ".join(people[i]["name"].split()[0] for i in members)
+        else:
+            name = f"{people[hub]['name'].split()[0]}’s family"
+        found.append((1, {"key": f"family-{hub}", "kind": "family", "name": name, "id": hub, "members": members}))
+    found.sort(key=lambda x: (x[0], -len(x[1]["members"]), x[1]["name"]))
+    return [c for _, c in found]
+
+
+def _tag_circles(nodes: list[dict], you) -> list[dict]:
+    """Each tag with two or more people on the graph, as a circle (biggest first)."""
+    by_tag: dict[str, list] = {}
+    for n in nodes:
+        if n["kind"] == "person":
+            for t in n["tags"]:
+                by_tag.setdefault(t, []).append(n["id"])
+    return [{"key": f"tag-{t}", "kind": "tag", "name": t, "id": you, "members": sorted(ids)}
+            for t, ids in sorted(by_tag.items(), key=lambda kv: (-len(kv[1]), kv[0].lower())) if len(ids) >= 2]
+
+
 def graph(conn) -> dict:
     """Everything the connections graph draws.
 
@@ -351,6 +405,8 @@ def graph(conn) -> dict:
     circles += [{"key": f"event-{e['id']}", "kind": "event", "name": e["name"], "id": f"e{e['id']}",
                  "members": sorted(e["members"])}
                 for e in sorted(evs.values(), key=lambda e: e["day"], reverse=True) if len(e["members"]) >= 2]
+    circles = _family_circles(people, edges, me, you) + circles
+    circles += _tag_circles(nodes, you)
     top = max(degree.items(), key=lambda kv: (kv[1], -kv[0]), default=None)
     connector = max(introduced.items(), key=lambda kv: (len(kv[1]), -kv[0]), default=None)
     return {
