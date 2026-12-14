@@ -200,7 +200,7 @@ def test_from_contacts(env):
     assert len(_media_ids(settings)) == 4                                # Jo, Sam, Maya, Dan
 
 
-def test_read_photos(tmp_path):
+def test_read_photos(tmp_path, monkeypatch):
     def runner(args, **kwargs):
         assert args[:2] == ["osascript", "-e"] and "image of" in args[2]
         folder = Path(args[3])
@@ -216,8 +216,12 @@ def test_read_photos(tmp_path):
         return subprocess.CompletedProcess(args, 1, stdout="", stderr="Not authorized to send Apple events (-1743)")
     with pytest.raises(UserError, match="didn't allow"):
         maccontacts.read_photos(tmp_path, denied)
+    monkeypatch.setattr(maccontacts.sys, "platform", "darwin")         # (CI isn't a Mac)
     with pytest.raises(RuntimeError, match="never read the real Contacts"):
         maccontacts.read_photos(tmp_path)                                 # conftest blocks the real one
+    monkeypatch.setattr(maccontacts.sys, "platform", "linux")
+    with pytest.raises(UserError, match="needs a Mac"):
+        maccontacts.read_photos(tmp_path)
 
 
 # ---------- API and CLI ----------
