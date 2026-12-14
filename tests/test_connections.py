@@ -257,6 +257,46 @@ def test_you_and_events(env):
         connections.set_met_through(conn, me, jo)
 
 
+def test_named_circles(env):
+    _, conn = env
+    jo, sam, maya, dan, tom, nia, me = _people(conn)
+    uni = connections.new_circle(conn, "  Uni   friends ", [sam, maya, sam])
+    assert connections.get_circle(conn, uni)["name"] == "Uni friends"
+    for bad, err in (("", "a name"), ("uni FRIENDS", "already"), ("x" * 61, "60")):
+        with pytest.raises(UserError, match=err):
+            connections.new_circle(conn, bad)
+    with pytest.raises(UserError, match="you're in all"):
+        connections.new_circle(conn, "Mine", [me])
+    with pytest.raises(UserError, match="group chats"):
+        connections.add_to_circle(conn, uni, [manage.add_contact(conn, "Chat", "chat1", kind="group")])
+    club = connections.new_circle(conn, "Book club")
+    assert connections.add_to_circle(conn, club, [jo, dan, jo]) == 2
+    assert connections.add_to_circle(conn, club, [jo, tom]) == 1           # Jo is in it already
+    assert connections.remove_from_circle(conn, club, [tom, nia]) == 1
+    connections.rename_circle(conn, club, "Readers")
+    connections.rename_circle(conn, club, "readers")                     # its own name, other case
+    with pytest.raises(UserError, match="already"):
+        connections.rename_circle(conn, club, "Uni Friends")
+    tidy.archive(conn, dan)
+    assert [(c["name"], [m["name"] for m in c["members"]]) for c in connections.list_circles(conn)] == [
+        ("readers", ["Dan Kim", "Jo Park"]), ("Uni friends", ["Maya Ortiz", "Sam Lee"])]
+    assert connections.for_contact(conn, sam)["circles"] == [{"id": uni, "name": "Uni friends"}]
+
+    g = connections.graph(conn)                                         # no links: circles still put them there
+    assert sorted(n["name"] for n in g["nodes"] if n["kind"] == "person") == ["Jo Park", "Maya Ortiz", "Sam Lee"]
+    assert [(c["key"], c["kind"], c["name"], c["id"], c["members"]) for c in g["circles"]] == [
+        (f"circle-{club}", "custom", "readers", me, [jo]),               # Dan is archived
+        (f"circle-{uni}", "custom", "Uni friends", me, [sam, maya])]
+    assert {(e["a"], e["b"]) for e in g["edges"]} == {(me, jo), (me, sam), (me, maya)}
+
+    connections.delete_circle(conn, uni)
+    with pytest.raises(UserError, match="No circle"):
+        connections.get_circle(conn, uni)
+    assert connections.for_contact(conn, sam)["circles"] == []
+    manage.remove_contact(conn, jo)
+    assert connections.list_circles(conn)[0]["members"] == [{"id": dan, "name": "Dan Kim", "archived": True}]
+
+
 def test_empty_graph(env):
     _, conn = env
     g = connections.graph(conn)
@@ -278,14 +318,18 @@ def test_merge_moves_connections(env):
     connections.dismiss(conn, dup, tom)
     connections.set_met_through(conn, dup, dan, note="at work")
     connections.set_met_through(conn, nia, dup)
+    both = connections.new_circle(conn, "Both", [sam, dup])
+    theirs = connections.new_circle(conn, "Theirs", [dup])
     plan = merge.plan(conn, sam, dup)
-    assert any("3 connection(s)" in m for m in plan["moves"])
+    assert any("3 connection(s)" in m for m in plan["moves"]) and "2 circle(s)" in plan["moves"]
     merge.merge(conn, sam, dup)
     info = connections.for_contact(conn, sam)
     assert [(x["other"]["name"], x["kind"]) for x in info["links"]] == [("Jo Park", "work"), ("Maya Ortiz", "work")]
     assert info["met_through"]["id"] == dan and info["met_through"]["note"] == "at work"
     assert [p["name"] for p in info["introduced"]] == ["Nia Brooks"]
     assert [tuple(r) for r in conn.execute("SELECT a_id, b_id FROM connection_dismissals")] == [(sam, tom)]
+    assert [tuple(r) for r in conn.execute("SELECT circle_id, contact_id FROM named_circle_members "
+                                           "ORDER BY circle_id")] == [(both, sam), (theirs, sam)]
 
 
 def test_not_in_exports(env, tmp_path):
@@ -293,6 +337,7 @@ def test_not_in_exports(env, tmp_path):
     jo, sam, *_ = _people(conn)
     connections.link(conn, jo, sam, "friends", "secret note")
     connections.set_met_through(conn, sam, jo, note="another secret")
+    connections.new_circle(conn, "secret circle", [jo])
     export.export_all(conn, tmp_path / "out")
     for f in (tmp_path / "out").iterdir():
         text = f.read_text()
@@ -323,6 +368,28 @@ def test_api(env):
     assert r.json()["met_through"] is None
 
 
+def test_circles_api(env):
+    settings, conn = env
+    jo, sam, maya, *_ = _people(conn)
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    assert client.get("/circles").status_code == 401
+    r = client.post("/circles", headers=H, json={"name": "Uni friends", "contact_ids": [sam]})
+    assert r.status_code == 201
+    cid = r.json()["id"]
+    assert client.post("/circles", headers=H, json={"name": "uni friends"}).status_code == 400
+    assert client.post(f"/circles/{cid}/people", headers=H, json={"contact_ids": [jo, sam]}).json() == {"added": 1}
+    assert client.patch(f"/circles/{cid}", headers=H, json={"name": "College"}).json()["name"] == "College"
+    assert client.post(f"/circles/{cid}/people/remove", headers=H,
+                       json={"contact_ids": [sam]}).json() == {"removed": 1}
+    assert client.get("/circles", headers=H).json() == [
+        {"id": cid, "name": "College", "members": [{"id": jo, "name": "Jo Park", "archived": False}]}]
+    g = client.get("/connections", headers=H).json()
+    assert [(c["kind"], c["name"], c["circle_id"]) for c in g["circles"]] == [("custom", "College", cid)]
+    assert client.get(f"/contacts/{jo}/connections", headers=H).json()["circles"] == [{"id": cid, "name": "College"}]
+    assert client.delete(f"/circles/{cid}", headers=H).json() == {"removed": cid}
+    assert client.patch(f"/circles/{cid}", headers=H, json={"name": "X"}).status_code == 400
+
+
 def test_cli(env, capsys):
     _, conn = env
     jo, sam, maya, dan, tom, nia, me = _people(conn)
@@ -347,3 +414,18 @@ def test_cli(env, capsys):
     assert run("link", "me", dan, "--note", "best friends") == 0 and "friends" in capsys.readouterr().out
     assert run("list", dan) == 0 and "You (#7): friends, best friends" in capsys.readouterr().out
     assert run("link", "you", dan) == 1 and "contact id or me" in capsys.readouterr().err
+
+
+def test_circle_cli(env, capsys):
+    _, conn = env
+    jo, sam, maya, *_ = _people(conn)
+    run = lambda *a: cli.main(["circle", *map(str, a)])  # noqa: E731
+    assert run("list") == 0 and "No circles yet" in capsys.readouterr().out
+    assert run("new", "Uni friends", sam, maya) == 0 and "Made circle #1 with 2 people" in capsys.readouterr().out
+    assert run("add", 1, jo, sam) == 0 and "Added 1" in capsys.readouterr().out
+    assert run("remove", 1, maya) == 0 and "Removed 1" in capsys.readouterr().out
+    assert run("rename", 1, "College") == 0 and "Renamed" in capsys.readouterr().out
+    assert run("list") == 0 and "#1    College: Jo Park, Sam Lee" in capsys.readouterr().out
+    assert cli.main(["connect", "list", str(sam)]) == 0 and "In circles: College (#1)" in capsys.readouterr().out
+    assert run("delete", 1) == 0 and "Deleted College" in capsys.readouterr().out
+    assert run("delete", 1) == 1 and "No circle #1" in capsys.readouterr().err

@@ -135,7 +135,9 @@ export default function Help() {
             people as family, friends, close friends, work together, acquaintances or other; partners and family
             from their family show too. People are ovals, group chats (#) squares and events (◆) diamonds. Click a person for their links and events, a
             circle (a family, everyone introduced by one person, a group chat, an event or a tag) to light it up and shade
-            it; families are shaded softly all the time (Shade families turns it off); drag to
+            it; families are shaded softly all the time (Shade families turns it off). Make your own circles
+            (“Uni friends”) with <strong>New circle</strong>, or <strong>Add to a circle</strong> on someone’s People
+            &amp; gifts; Edit renames one or changes who’s in it. Drag to
             arrange; scroll, pinch, double-click or + / − to zoom; arrow keys move; 0 fits it all. Suggestions come from people in the same group chat (its members, never its messages), at
             the same small event, or with the same tag (“Coworkers” suggests work): <strong>Link them</strong> or <strong>Not related</strong>. Never in texts,
             the digest, the menu bar or exports.</dd>

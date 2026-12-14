@@ -88,6 +88,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M60 | The sidebar and phone tab bar | None |
 | M61 | Page layouts: Today, Drafts, a contact's page | None |
 | M62 | Family and tag circles | None |
+| M63 | Circles you name yourself | None |
 
 ### M1. Setup and encryption
 
@@ -1397,6 +1398,24 @@ About 5 minutes. Merge, then `make restart`. Nothing is sent. Use test people (o
 | 62.5 | Click a family circle, then a tag under **Tags** | Its people light up (others grey) with a stronger shaded area; click again to clear | |
 | 62.6 | Press **Fit** (or 0) | Everything fits, shading included, nothing cut off at the edges | |
 | 62.7 | Clean up: unlink the test links | Those circles are gone | |
+
+### M63. Circles you name yourself
+
+About 5 minutes. Merge, then `make restart` (and ⌘R in an open tab). Nothing is sent. Use test people, and delete the circle at the end.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 63.1 | Connections → **New circle**, name it "Test circle", add A and B, **Make circle** | "Made Test circle."; it's listed under **Your circles → Yours** (2 people), lit up and shaded on the graph | |
+| 63.2 | Try **New circle** with "test CIRCLE" | "There's a circle called 'test CIRCLE' already" | |
+| 63.3 | Add someone with no links yet (C) through **Edit** → Add someone → **Save** | 3 people; C is now on the graph, with a faint line to you | |
+| 63.4 | **Edit**: rename it to "Test circle 2", take B out (×), **Save** | The new name, 2 people; B is no longer shaded with it | |
+| 63.5 | Open A's page → People & gifts | **In circles**: Test circle 2, with × | |
+| 63.6 | On A's page, **Add to a circle** → New circle… → "Test circle 3" → **Add** | "Added A to Test circle 3."; both chips show | |
+| 63.7 | Click the "Test circle 2" chip | Connections opens with that circle lit up | |
+| 63.8 | × on "Test circle 3" on A's page | "Took A out of Test circle 3." | |
+| 63.9 | Terminal: `crm circle list` | Both circles with their people (archived people marked) | |
+| 63.10 | Phone width (or a narrow window): the Connections page and A's People & gifts | The editor and the circle row wrap, nothing cut off | |
+| 63.11 | Clean up: **Edit** → **Delete circle** on both (confirm) | "Deleted."; gone from the list and A's page; A, B and C are unchanged | |
 
 ## 3. When to run what
 

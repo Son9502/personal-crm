@@ -7,6 +7,8 @@
   One per pair. You can be one of the two ("you and Sam: friends, best friends").
   Partners, parents and children linked under Family count as family links too, yours
   included (they're shown, not copied).
+- Named circles: groups you make and name yourself ("Uni friends"), with whoever you put
+  in them. Their people show on the graph even with no link yet.
 - Suggestions: two people in the same group chat (from its members, never its messages),
   at the same small event, or with the same (not too big) tag, not linked yet. "Not related" hides a pair for good.
 
@@ -135,6 +137,97 @@ def dismiss(conn, a: int, b: int) -> None:
     conn.commit()
 
 
+# ---------- named circles ----------
+
+def _circle_name(conn, name: str, circle_id: int | None = None) -> str:
+    name = " ".join((name or "").split())
+    if not name:
+        raise UserError("Give the circle a name")
+    if len(name) > 60:
+        raise UserError("Keep the name under 60 characters")
+    clash = conn.execute("SELECT id FROM named_circles WHERE name = ? AND id IS NOT ?", (name, circle_id)).fetchone()
+    if clash:
+        raise UserError(f"There's a circle called {name!r} already")
+    return name
+
+
+def get_circle(conn, circle_id: int):
+    row = conn.execute("SELECT * FROM named_circles WHERE id = ?", (circle_id,)).fetchone()
+    if row is None:
+        raise UserError(f"No circle #{circle_id}")
+    return row
+
+
+def _members_ok(conn, contact_ids) -> list[int]:
+    ids = list(dict.fromkeys(contact_ids))
+    for i in ids:
+        c = manage.get_contact(conn, i)
+        if c["kind"] != "person":
+            raise UserError("Circles are for people, not group chats")
+        if c["is_me"]:
+            raise UserError("That's you: you're in all your circles already")
+    return ids
+
+
+def new_circle(conn, name: str, contact_ids=()) -> int:
+    """A circle you name yourself ("Uni friends"), with whoever's in it."""
+    name = _circle_name(conn, name)
+    ids = _members_ok(conn, contact_ids)
+    circle_id = conn.execute("INSERT INTO named_circles (name) VALUES (?)", (name,)).lastrowid
+    conn.executemany("INSERT INTO named_circle_members (circle_id, contact_id) VALUES (?, ?)",
+                     [(circle_id, i) for i in ids])
+    conn.commit()
+    return circle_id
+
+
+def rename_circle(conn, circle_id: int, name: str) -> None:
+    get_circle(conn, circle_id)
+    conn.execute("UPDATE named_circles SET name = ? WHERE id = ?", (_circle_name(conn, name, circle_id), circle_id))
+    conn.commit()
+
+
+def delete_circle(conn, circle_id: int) -> None:
+    """The circle goes; its people stay as they are."""
+    get_circle(conn, circle_id)
+    conn.execute("DELETE FROM named_circles WHERE id = ?", (circle_id,))
+    conn.commit()
+
+
+def add_to_circle(conn, circle_id: int, contact_ids) -> int:
+    """Put people in a circle; returns how many weren't in it already."""
+    get_circle(conn, circle_id)
+    added = sum(conn.execute("INSERT OR IGNORE INTO named_circle_members (circle_id, contact_id) VALUES (?, ?)",
+                             (circle_id, i)).rowcount for i in _members_ok(conn, contact_ids))
+    conn.commit()
+    return added
+
+
+def remove_from_circle(conn, circle_id: int, contact_ids) -> int:
+    get_circle(conn, circle_id)
+    removed = sum(conn.execute("DELETE FROM named_circle_members WHERE circle_id = ? AND contact_id = ?",
+                               (circle_id, i)).rowcount for i in dict.fromkeys(contact_ids))
+    conn.commit()
+    return removed
+
+
+def list_circles(conn) -> list[dict]:
+    """Your named circles by name, each with its people ({id, name, archived}) by name."""
+    circles = {r["id"]: {"id": r["id"], "name": r["name"], "members": []}
+               for r in conn.execute("SELECT id, name FROM named_circles ORDER BY name COLLATE NOCASE")}
+    for r in conn.execute("""SELECT m.circle_id, c.id, c.name, c.archived_at FROM named_circle_members m
+                             JOIN contacts c ON c.id = m.contact_id ORDER BY c.name COLLATE NOCASE"""):
+        circles[r["circle_id"]]["members"].append({"id": r["id"], "name": r["name"],
+                                                   "archived": r["archived_at"] is not None})
+    return list(circles.values())
+
+
+def circles_for(conn, contact_id: int) -> list[dict]:
+    """The named circles someone is in ({id, name}), by name."""
+    return [dict(r) for r in conn.execute(
+        """SELECT n.id, n.name FROM named_circles n JOIN named_circle_members m ON m.circle_id = n.id
+           WHERE m.contact_id = ? ORDER BY n.name COLLATE NOCASE""", (contact_id,))]
+
+
 # ---------- reading ----------
 
 def _family_pairs(conn) -> dict[tuple[int, int], str]:
@@ -245,7 +338,7 @@ def _links(conn, people: dict[int, dict]) -> list[dict]:
 def for_contact(conn, contact_id: int) -> dict:
     """One person's connections: who you met them through (met_through: {id, name, note,
     event}), who you met through them (introduced), their links ({id, other: {id, name},
-    kind, word, note}) and suggestions for them."""
+    kind, word, note}), the named circles they're in ({id, name}) and suggestions for them."""
     c = manage.get_contact(conn, contact_id)
     people = _people(conn)
     me = manage.me_id(conn)
@@ -272,6 +365,7 @@ def for_contact(conn, contact_id: int) -> dict:
                           "kind": x["kind"], "word": x["word"], "note": x["note"]})
     links.sort(key=lambda x: (not x["other"]["me"], x["other"]["name"].lower()))   # you first
     return {"met_through": through, "introduced": introduced, "links": links,
+            "circles": circles_for(conn, contact_id),
             "suggestions": suggestions(conn, contact_id, limit=50) if contact_id in people else []}
 
 
@@ -333,14 +427,17 @@ def graph(conn) -> dict:
     """Everything the connections graph draws.
 
     nodes ({id, name, kind: me | person | group | event, tags, about, links, introduced}, and
-    day for events): you; everyone with a link (to you or anyone) or an introduction; group
+    day for events): you; everyone with a link (to you or anyone), an introduction or a named
+    circle; group
     chats and events with two or more of them, and events someone was met at. Event ids are
     "e<id>" (they aren't contacts); you are "you" when no contact is you.
 
     edges ({a, b, kind, word, note}, and event on "met"): met (a introduced you to b),
     friends | work | family | other (either end can be you), member (b is in group chat a),
     at (b was at event a), you (someone you know directly with no introduction and no link
-    to you). Also circles, the most connected, the biggest connector and suggestions."""
+    to you). Also circles ({key, kind: custom | family | through | group | event | tag, name,
+    id, members}, and circle_id on custom ones: your named circles first), the most
+    connected, the biggest connector and suggestions."""
     people = _people(conn)
     me = manage.me_id(conn)
     you = "you" if me is None else me
@@ -354,6 +451,10 @@ def graph(conn) -> dict:
             edges.append({"a": p["met_through"], "b": p["id"], "kind": "met", "word": "introduced you",
                           "note": p["met_note"], "event": ev})
             shown |= {p["met_through"], p["id"]}
+    named = list_circles(conn)
+    for c in named:
+        c["members"] = [m["id"] for m in c["members"] if m["id"] in people]
+        shown |= set(c["members"])
     mine = {e["b"] if e["a"] == me else e["a"] for e in edges if me is not None and me in (e["a"], e["b"])}
     degree = {i: 0 for i in shown}
     for e in edges:
@@ -407,6 +508,8 @@ def graph(conn) -> dict:
                 for e in sorted(evs.values(), key=lambda e: e["day"], reverse=True) if len(e["members"]) >= 2]
     circles = _family_circles(people, edges, me, you) + circles
     circles += _tag_circles(nodes, you)
+    circles = [{"key": f"circle-{c['id']}", "kind": "custom", "name": c["name"], "id": you,
+                "circle_id": c["id"], "members": sorted(c["members"])} for c in named] + circles
     top = max(degree.items(), key=lambda kv: (kv[1], -kv[0]), default=None)
     connector = max(introduced.items(), key=lambda kv: (len(kv[1]), -kv[0]), default=None)
     return {

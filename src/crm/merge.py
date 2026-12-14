@@ -225,7 +225,8 @@ def plan(conn, keep_id: int, other_id: int) -> dict:
                     (count("SELECT COUNT(*) FROM gift_ideas WHERE contact_id = ?"), "gift idea(s)"),
                     (count("SELECT COUNT(*) FROM relations WHERE contact_id = ?"), "family link(s)"),
                     (count("SELECT COUNT(*) FROM event_people WHERE contact_id = ?"), "event(s)"),
-                    (count("SELECT COUNT(*) FROM connections WHERE ? IN (a_id, b_id)"), "connection(s)")):
+                    (count("SELECT COUNT(*) FROM connections WHERE ? IN (a_id, b_id)"), "connection(s)"),
+                    (count("SELECT COUNT(*) FROM named_circle_members WHERE contact_id = ?"), "circle(s)")):
         if n:
             moves.append(f"{n} {what}")
     photos = {r["id"]: r["photo_id"] for r in conn.execute(
@@ -329,6 +330,10 @@ def _merge(conn, keep, other) -> None:
                                  (lo, hi, r["kind"], r["note"], r["created_at"]))
                 else:
                     conn.execute(f"INSERT OR IGNORE INTO {table} (a_id, b_id) VALUES (?, ?)", (lo, hi))
+    # named circles: theirs become yours
+    conn.execute("INSERT OR IGNORE INTO named_circle_members (circle_id, contact_id, added_at) "
+                 "SELECT circle_id, ?, added_at FROM named_circle_members WHERE contact_id = ?", (k, o))
+    conn.execute("DELETE FROM named_circle_members WHERE contact_id = ?", (o,))
     # their photo comes over if the one kept has none (else it's pruned with the rest)
     conn.execute("""UPDATE contacts SET photo_id = theirs.photo_id, photo_source = theirs.photo_source
                     FROM (SELECT photo_id, photo_source FROM contacts WHERE id = ?) AS theirs
