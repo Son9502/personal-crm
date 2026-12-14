@@ -104,7 +104,7 @@ export default function Help() {
           <dt><Link to="/contacts">Contacts</Link></dt>
           <dd>Everyone, with search, tags and "most in touch". A contact's page has tabs: Overview
             (details, keep-in-touch, write a message), Notes, Activity (chart and conversation patterns),
-            Occasions, Family &amp; gifts, Timeline (everything about them by date: messages, notes, catch-ups, events, calls, texting per month, gifts, milestones; filter by type and search). <strong>Family &amp; gifts:</strong> link a partner, children,
+            Occasions, Family &amp; gifts, Connections, Timeline (everything about them by date: messages, notes, catch-ups, events, calls, texting per month, gifts, milestones; filter by type and search). <strong>Family &amp; gifts:</strong> link a partner, children,
             parents or anyone else (another contact, or just a name and birthday for a child without a phone);
             partners can share an anniversary so both get a message; gift ideas show in the digest before their
             birthday, and stay once given so you don’t repeat one. <Link to="/contacts/import">Import</Link> straight from the Contacts app
@@ -113,6 +113,15 @@ export default function Help() {
             <Link to="/contacts/duplicates">Find duplicates</Link> suggests people who look the same (name, nickname,
             initial, typo, birthday) and merges two into one after showing what moves; “Merge with…” on a
             person’s page does it by hand.</dd>
+          <dt><Link to="/connections">Connections</Link></dt>
+          <dd>Who you met through whom, and who knows whom, as a graph with you in the middle. On someone’s
+            page (Connections tab) say who introduced you, how you know them (pick <strong>You</strong>), and link
+            people as family, friends, close friends, work together, acquaintances or other; partners and family
+            from Family &amp; gifts show too. People are ovals, group chats (#) squares and events (◆) diamonds. Click a person for their links and events, a
+            circle (everyone introduced by one person, a group chat or an event) to light it up; drag to
+            arrange; scroll, pinch, double-click or + / − to zoom; arrow keys move; 0 fits it all. Suggestions come from people in the same group chat (its members, never its messages), at
+            the same small event, or with the same tag (“Coworkers” suggests work): <strong>Link them</strong> or <strong>Not related</strong>. Never in texts,
+            the digest, the menu bar or exports.</dd>
           <dt><Link to="/holidays">Holidays</Link></dt>
           <dd>Every holiday and its next date. On a holiday's page: its date rule, who gets it (tags,
             people, exclusions), and its messages (personal, tag, pool).</dd>

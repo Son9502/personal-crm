@@ -82,6 +82,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M54 | A contact's timeline | None |
 | M55 | Events | None |
 | M56 | Import from Calendar | None |
+| M57 | Connections | None |
 
 ### M1. Setup and encryption
 
@@ -1257,6 +1258,41 @@ About 10 minutes. Merge, then `make restart` (no schema change). Nothing is sent
 | 56.10 | **Look in Calendar** again, then **Show ones already in** | Those two are still marked **in Carmen** (never added twice) | |
 | 56.11 | `crm event import --calendar "<one calendar>"` → **n** | The same events, "(in already: #…)" for the two; "Nothing imported" | |
 | 56.12 | Delete the two imported events if you don't want them | They're gone; **Look in Calendar** offers them again | |
+
+### M57. Connections
+
+About 20 minutes. Merge, then `make restart` (schema v35; a backup is made first). Nothing is sent.
+You need a contact marked as you (Settings, or `crm contact me <id>`).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 57.1 | Top bar → **Connections** | The page opens: "N people, M links", a legend (family, friends, close friends, work, acquaintances, other…), the graph with names inside: people ovals, group chats squares, events diamonds (or "No connections yet"), Your circles, Suggested | |
+| 57.2 | Pick three test people A, B, C. Open B → **Connections** tab → **Add a connection** → click **Who** | A dropdown of everyone, **You** first; typing narrows it; arrow keys and Enter pick | |
+| 57.3 | Who A, How "You met B through them", Where or when "m57", At an event: none → Add | "Saved."; "You met B through **A** · m57" with **Clear** | |
+| 57.4 | On B: **Add a connection**: Who **You** | How offers "You and B: family / friends / close friends / work together / acquaintances / other" (no met through) | |
+| 57.5 | How "You and B: close friends", Note "since school" → Add | **You** listed first with a pink **close friends** badge, "since school" and **Remove** | |
+| 57.6 | On B: **Add a connection**: Who C, How **Work together** → Add | C listed with a blue **work together** badge | |
+| 57.7 | Open A → Connections tab | "You met through A: B" | |
+| 57.8 | Your own contact → Connections tab | The note about being the middle; B listed: close friends · since school; **Add a connection** offers only link kinds | |
+| 57.9 | B: **See B on the connections graph** | B picked: the panel shows "You met B through A · m57", Knows You · close friends · since school and C · work together; others fade | |
+| 57.10 | On the graph: an arrow from A to B, a thick pink line You–B, a blue line B–C. Click **You** | The "You" panel lists B (close friends, since school) and how many more you know directly | |
+| 57.11 | Hover over the graph and scroll; pinch on a trackpad; double-click empty space | It zooms around the pointer each time; the page itself doesn't scroll | |
+| 57.12 | **+**, **−**, **Fit** (bottom right) | Zoom in, out, and back to everything in view | |
+| 57.13 | Click the graph, then arrow keys, + and −, 0, Escape | It moves, zooms, fits, and unpicks | |
+| 57.14 | Drag a person; drag the background | The person moves (**Reset** appears and puts them back); the whole graph moves | |
+| 57.15 | Search B's name → Enter | B is picked and moved to the middle | |
+| 57.16 | **Events** → add a past event "m57 party" with A and C. On B → **Clear**, then Who A, "You met B through them", At an event "m57 party" → Add. Back to the graph | A ◆ m57 party node with dotted lines to A, B and C; click B: "…through A at m57 party (date)"; click the event: who was there, "You met here: B, through A", **Open the event** | |
+| 57.17 | **Your circles** → "Through A", then "m57 party" | Those people light up; click again to clear | |
+| 57.18 | **Show** → People and group chats; People only | Events (◆), then group chats (#) too, disappear | |
+| 57.18a | **Suggested** with more than 5 | 5 shown, then **Show 5 more (N left)**, **Show all**, **Show fewer**; a long list scrolls inside its box | |
+| 57.19 | **Suggested**: if there are any, **Not related** on one | "Won't suggest them again."; it's gone (and its dashed line) | |
+| 57.20 | **Link them** on another (or skip if none) | "Linked … : friends"; a green line between them; then **Remove** it from either person's Connections tab | |
+| 57.20a | Tag A and C "m57 coworkers" (Tags page or their pages), back to Connections | Suggested: "A and C are both tagged m57 coworkers" with **Link them (work together)**; click it: a blue line A–C; then remove the link and the tag | |
+| 57.20b | On A: **Add a connection**, How menu | Family, Friends, Close friends, Work together, Acquaintances, then the two Met through options, then Other; pick C, **Acquaintances** → Add: a thin teal line; **Remove** it | |
+| 57.21 | **Add a connection** at the top: Someone A, "is family of", Someone else C → Add | An orange line A–C | |
+| 57.22 | `crm connect link me <C's id> --as close --note m57` then `crm connect list <C's id>` | "You (#…): close friends, m57" | |
+| 57.23 | `crm connect list` | The whole picture with circles | |
+| 57.24 | Clean up: B → **Clear** and **Remove** each link; A and C → **Remove** each link; delete "m57 party" | A, B and C have no connections; the graph is as before | |
 
 ## 3. When to run what
 

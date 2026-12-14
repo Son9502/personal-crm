@@ -35,6 +35,7 @@ from . import (
     chats,
     cleanup,
     config,
+    connections,
     db,
     events,
     family,
@@ -229,6 +230,30 @@ class EventIn(BaseModel):
     starts_at: str | None = None      # "7pm", "19:30"
     ends_at: str | None = None
     follow_up: str | None = None      # the message after it ({first} {last} {name} {event})
+
+
+class MetThroughIn(BaseModel):
+    """through_id: who introduced you (null clears it); note: where or when."""
+    through_id: int | None = None
+    note: str | None = None
+    event_id: int | None = None
+
+
+class LinkIn(BaseModel):
+    a: int
+    b: int
+    kind: str = "friends"           # family, friends, close, work, acquaintances, other
+    note: str | None = None
+
+
+class LinkEdit(BaseModel):
+    kind: str | None = None
+    note: str | None = None
+
+
+class PairIn(BaseModel):
+    a: int
+    b: int
 
 
 class CalendarRange(BaseModel):
@@ -1232,6 +1257,44 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     def contact_events(contact_id: int, conn=Depends(get_conn)):
         """The events they were at, newest first."""
         return events.for_contact(conn, contact_id)
+
+    # ----- connections -----
+
+    @app.get("/connections", dependencies=guarded)
+    def connections_graph(conn=Depends(get_conn)):
+        """The connections graph: nodes, edges, circles, the most connected, the biggest
+        connector and suggestions."""
+        return connections.graph(conn)
+
+    @app.get("/contacts/{contact_id}/connections", dependencies=guarded)
+    def contact_connections(contact_id: int, conn=Depends(get_conn)):
+        return connections.for_contact(conn, contact_id)
+
+    @app.put("/contacts/{contact_id}/met-through", dependencies=guarded)
+    def contact_met_through(contact_id: int, payload: MetThroughIn, conn=Depends(get_conn)):
+        connections.set_met_through(conn, contact_id, payload.through_id, note=payload.note,
+                                    event_id=payload.event_id)
+        return connections.for_contact(conn, contact_id)
+
+    @app.post("/connections", dependencies=guarded, status_code=201)
+    def connection_add(payload: LinkIn, conn=Depends(get_conn)):
+        return {"id": connections.link(conn, payload.a, payload.b, payload.kind, payload.note)}
+
+    @app.patch("/connections/{link_id}", dependencies=guarded)
+    def connection_edit(link_id: int, payload: LinkEdit, conn=Depends(get_conn)):
+        connections.edit(conn, link_id, kind=payload.kind, note=payload.note)
+        return dict(connections.get(conn, link_id))
+
+    @app.delete("/connections/{link_id}", dependencies=guarded)
+    def connection_remove(link_id: int, conn=Depends(get_conn)):
+        connections.unlink(conn, link_id)
+        return {"removed": link_id}
+
+    @app.post("/connections/dismiss", dependencies=guarded)
+    def connection_dismiss(payload: PairIn, conn=Depends(get_conn)):
+        """"Not related": the pair isn't suggested again."""
+        connections.dismiss(conn, payload.a, payload.b)
+        return {"dismissed": [payload.a, payload.b]}
 
     @app.get("/today", dependencies=guarded)
     def today_view(today: date | None = None, conn=Depends(get_conn)):

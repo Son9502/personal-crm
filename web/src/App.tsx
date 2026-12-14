@@ -6,6 +6,7 @@ import EventPage from './pages/Event.tsx'
 import Events from './pages/Events.tsx'
 import ImportCalendar from './pages/ImportCalendar.tsx'
 import Contact from './pages/Contact.tsx'
+import Connections from './pages/Connections.tsx'
 import Contacts from './pages/Contacts.tsx'
 import Drafts from './pages/Drafts.tsx'
 import Duplicates from './pages/Duplicates.tsx'
@@ -77,6 +78,7 @@ export default function App() {
           <NavLink to="/calendar">Calendar</NavLink>
           <NavLink to="/events">Events</NavLink>
           <NavLink to="/contacts">Contacts</NavLink>
+          <NavLink to="/connections">Connections</NavLink>
           <NavLink to="/holidays">Holidays</NavLink>
           <NavLink to="/tags">Tags</NavLink>
           <NavLink to="/report">Report</NavLink>
@@ -108,6 +110,7 @@ export default function App() {
         <Route path="/reach-out" element={<ReachOut />} />
         <Route path="/suggestions" element={<Suggestions />} />
         <Route path="/calendar" element={<Calendar />} />
+        <Route path="/connections" element={<Connections />} />
         <Route path="/events" element={<Events />} />
         <Route path="/events/import" element={<ImportCalendar />} />
         <Route path="/events/:id" element={<EventPage />} />

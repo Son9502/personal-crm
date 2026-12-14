@@ -102,6 +102,21 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   import`): pick the days, see each event with its time, place, calendar and which
   attendees are your contacts, turn calendars off, tick and import. Each comes in once.
   Only the title, times, location, calendar and attendees are read, never notes.
+- **Connections** (the Connections page, a Connections tab on each person, `crm connect`):
+  say who introduced you to someone (met through, with where or when, or the event), and
+  link people who know each other as family, friends, close friends, work together,
+  acquaintances or other, yourself included ("you and Sam: close friends"); partners and
+  family from Family & gifts count too, yours included. The graph puts you in the middle:
+  people are ovals, group chats squares and events diamonds, each with the name inside,
+  and lines for introductions, links, group chats and events (the event you met someone at
+  shows when you click them); click someone for their links, a circle (people one person
+  introduced you to, a group chat or an event) to light it up, drag, zoom (scroll, pinch,
+  double-click, the + − Fit buttons or the keys), search and filter by tag. People are
+  picked from a dropdown you can type in. **Suggestions** come from people in the same
+  group chat (members only, never messages), at the same small event, or with the same tag
+  (of up to 25 people; a tag like "Coworkers" suggests work): Link them or Not related.
+  Merging contacts moves their connections. Stays on this Mac: never in texts, the digest,
+  the menu bar or exports. Schema v35.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

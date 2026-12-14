@@ -224,7 +224,8 @@ def plan(conn, keep_id: int, other_id: int) -> dict:
                     (count("SELECT COUNT(*) FROM reminders WHERE contact_id = ?"), "reminder(s)"),
                     (count("SELECT COUNT(*) FROM gift_ideas WHERE contact_id = ?"), "gift idea(s)"),
                     (count("SELECT COUNT(*) FROM relations WHERE contact_id = ?"), "family link(s)"),
-                    (count("SELECT COUNT(*) FROM event_people WHERE contact_id = ?"), "event(s)")):
+                    (count("SELECT COUNT(*) FROM event_people WHERE contact_id = ?"), "event(s)"),
+                    (count("SELECT COUNT(*) FROM connections WHERE ? IN (a_id, b_id)"), "connection(s)")):
         if n:
             moves.append(f"{n} {what}")
     new_tags = sorted(set(tags.tags_by_contact(conn).get(other_id, []))
@@ -312,6 +313,27 @@ def _merge(conn, keep, other) -> None:
                     (SELECT event_id FROM event_people WHERE contact_id = ? AND met = 1)""", (k, o))
     conn.execute("UPDATE OR IGNORE event_people SET contact_id = ? WHERE contact_id = ?", (k, o))
     conn.execute("DELETE FROM event_people WHERE contact_id = ?", (o,))
+    # connections: theirs become yours (one with you, or a pair you have already, is dropped)
+    for table, cols in (("connections", "kind, note, created_at"), ("connection_dismissals", None)):
+        for r in conn.execute(f"SELECT * FROM {table} WHERE a_id = ? OR b_id = ?", (o, o)).fetchall():
+            peer = r["b_id"] if r["a_id"] == o else r["a_id"]
+            conn.execute(f"DELETE FROM {table} WHERE a_id = ? AND b_id = ?", (r["a_id"], r["b_id"]))
+            if peer != k:
+                lo, hi = sorted((k, peer))
+                if cols:
+                    conn.execute(f"INSERT OR IGNORE INTO {table} (a_id, b_id, {cols}) VALUES (?, ?, ?, ?, ?)",
+                                 (lo, hi, r["kind"], r["note"], r["created_at"]))
+                else:
+                    conn.execute(f"INSERT OR IGNORE INTO {table} (a_id, b_id) VALUES (?, ?)", (lo, hi))
+    # who you met through them is now through you-kept; yours stays, else theirs comes over
+    conn.execute("UPDATE contacts SET met_through = ? WHERE met_through = ? AND id != ?", (k, o, k))
+    conn.execute("UPDATE contacts SET met_through = NULL, met_note = NULL, met_event_id = NULL "
+                 "WHERE id = ? AND met_through IN (?, ?)", (k, o, k))
+    conn.execute("""UPDATE contacts SET met_through = theirs.met_through, met_note = theirs.met_note,
+                           met_event_id = theirs.met_event_id
+                    FROM (SELECT met_through, met_note, met_event_id FROM contacts WHERE id = ?) AS theirs
+                    WHERE contacts.id = ? AND contacts.met_through IS NULL
+                      AND theirs.met_through IS NOT NULL AND theirs.met_through != ?""", (o, k, k))
     for m in conn.execute("SELECT * FROM messages WHERE scope = 'personal' AND contact_id = ?", (o,)).fetchall():
         if _message_clash(conn, k, m):
             conn.execute("DELETE FROM messages WHERE id = ?", (m["id"],))
