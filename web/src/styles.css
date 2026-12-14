@@ -799,6 +799,62 @@ a.tile.zero .tile-n { color: var(--muted); font-weight: 500; }
 }
 @media (max-width: 960px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
 
+/* People pages: Contacts as a table, Reach out as bars, Tags as cards. */
+.head-count { font-size: 1rem; font-weight: 400; }
+.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.segmented button { border: none; border-radius: 0; background: none; padding: 0.4rem 0.75rem; }
+.segmented button + button { border-left: 1px solid var(--line); }
+.segmented button.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
+.ct-sort-phone { display: none; }
+.table-card { padding: 0; overflow-x: auto; }
+.ct-table { min-width: 640px; font-size: 0.92rem; }
+.ct-table th, .ct-table td { padding: 0.55rem 0.75rem; }
+.ct-table tbody tr:hover td, .ct-table tr.on td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.ct-check { width: 1.5rem; }
+.ct-name { display: flex; gap: 0.65rem; align-items: center; min-width: 14rem; }
+.ct-name a { color: var(--text); text-decoration: none; }
+.ct-name a:hover { text-decoration: underline; }
+.ct-name .about-line { max-width: 28rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-tags .badge { text-decoration: none; color: inherit; display: inline-block; margin: 0.1rem 0.25rem 0.1rem 0; }
+.ct-last { white-space: nowrap; }
+.ct-rhythm-inline { display: none; }
+.ct-rhythm .pill { white-space: nowrap; }
+.pill-slip { background: var(--note-bg); color: var(--note-text); border-color: transparent; font-weight: 600; }
+.pill-ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.pill-none { border-color: transparent; padding-left: 0; }
+.bulk-bar { position: sticky; bottom: 1rem; z-index: 5; margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 0.6rem;
+  align-items: center; padding: 0.7rem 1rem; background: var(--surface); border: 1px solid var(--accent);
+  border-radius: var(--radius); box-shadow: 0 6px 24px rgb(0 0 0 / 0.12); }
+.bulk-bar input { min-width: 10rem; }
+
+.reach-layout { margin-top: 0.5rem; }
+.reach-list { padding: 0; }
+.reach-item { display: flex; gap: 0.9rem; align-items: center; flex-wrap: wrap; padding: 0.9rem 1rem;
+  border-bottom: 1px solid var(--line); }
+.reach-item.quiet { opacity: 0.75; }
+.reach-main { flex: 1 1 16rem; min-width: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.reach-top { display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; align-items: baseline; }
+.reach-top a { color: var(--text); text-decoration: none; }
+.reach-bar { position: relative; height: 8px; border-radius: 4px; background: var(--line); }
+.reach-fill { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--muted); opacity: 0.55; }
+.reach-bar.due .reach-fill { background: #c77a1f; opacity: 1; }
+.reach-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
+.reach-note { margin: 0; }
+.reach-actions { flex-wrap: wrap; }
+.reach-foot { padding: 0.75rem 1rem; }
+
+.tag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.9rem; }
+.tag-card { display: flex; flex-direction: column; gap: 0.75rem; height: 100%; box-sizing: border-box;
+  color: var(--text); text-decoration: none; }
+.tag-card:hover { border-color: var(--muted); }
+.tag-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.tag-card-head strong { font-size: 1.05rem; }
+.face-stack { display: flex; align-items: center; }
+.face-stack .avatar { border: 2px solid var(--surface); box-sizing: content-box; }
+.face-stack .avatar + .avatar { margin-left: -8px; }
+.face-more { margin-left: 0.4rem; font-size: 0.8rem; color: var(--muted); }
+.tag-facts { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 1rem; }
+
 /* Phones: the sidebar gives way to a slim top bar and a tab bar along the bottom. */
 @media (max-width: 700px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
@@ -810,4 +866,17 @@ a.tile.zero .tile-n { color: var(--muted); font-weight: 500; }
   .shell-main { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
   dialog.find { margin-top: 4rem; }
   .find-hint { display: none; }
+}
+
+/* Phones: Contacts drops to name, last in touch and rhythm; the bulk bar sits above the tab bar. */
+@media (max-width: 700px) {
+  .ct-sort-phone { display: flex; }
+  .ct-table { min-width: 0; }
+  .ct-table .ct-tags, .ct-table .ct-msgs, .ct-table th.num, .ct-table .ct-rhythm { display: none; }
+  .ct-rhythm-inline { display: inline-block; margin-left: 0.35rem; }
+  .ct-table th, .ct-table td { padding: 0.5rem 0.4rem; }
+  .ct-name { min-width: 0; }
+  .ct-name .about-line { max-width: 40vw; }
+  .bulk-bar { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .reach-actions { width: 100%; }
 }

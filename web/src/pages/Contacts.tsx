@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { ApiError, get, post } from '../api.ts'
-import type { Contact, ContactDetail } from '../types.ts'
+import { ApiError, get, patch, post } from '../api.ts'
+import type { Contact, ContactDetail, DueRow, NamedCircle } from '../types.ts'
 import Avatar from '../components/Avatar.tsx'
 import ChatPicker from '../components/ChatPicker.tsx'
-import { splitTags } from '../format.ts'
+import { enc, gapText, INTERVALS, splitTags } from '../format.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import ZoneFill from '../components/ZoneFill.tsx'
@@ -12,8 +12,9 @@ import { usePaged } from '../usePaged.ts'
 import { fmtUtcDay } from '../prefs.ts'
 
 type Sort = 'name' | 'recent' | 'frequent'
+type Show = 'person' | 'group' | 'everyone'
 
-/** Timeframes for "most in touch": the API's days / months parameter, and how to say it. */
+/** Timeframes for the Messages column: the API's days / months parameter, and how to say it. */
 const WINDOWS = [
   { key: 'd7', query: 'days=7', label: 'the last 7 days' },
   { key: 'd30', query: 'days=30', label: 'the last 30 days' },
@@ -21,27 +22,55 @@ const WINDOWS = [
   { key: 'm6', query: 'months=6', label: 'the last 6 months' },
   { key: 'm12', query: 'months=12', label: 'the last 12 months' },
 ]
+const SHOWS: { key: Show; label: string }[] = [
+  { key: 'person', label: 'People' }, { key: 'group', label: 'Group chats' }, { key: 'everyone', label: 'Everyone' },
+]
 
-function lastContact(c: Contact): string {
-  return fmtUtcDay(c.last_contact)
+/** Where someone stands on reaching out: slipping (due), snoozed, on rhythm, or no rhythm. */
+function rhythm(d: DueRow | undefined): { label: string; tone: 'slip' | 'ok' | 'none'; title?: string } {
+  if (!d) return { label: 'No rhythm', tone: 'none' }
+  const gap = d.every_days ?? d.usual_gap
+  const title = gap ? `${d.every_days ? 'Reach out every' : 'Usually every'} ${gapText(gap)}` : undefined
+  if (d.due) return { label: 'Slipping', tone: 'slip', title: d.summary ?? title }
+  if (d.snoozed_until) return { label: 'Snoozed', tone: 'none', title }
+  return { label: 'On rhythm', tone: 'ok', title }
+}
+
+function SortHead({ by, label, sort, onSort, right }: {
+  by: Sort; label: string; sort: Sort; onSort: (s: Sort) => void; right?: boolean
+}) {
+  return (
+    <th aria-sort={sort === by ? (by === 'name' ? 'ascending' : 'descending') : 'none'} className={right ? 'num' : ''}>
+      <button type="button" className={`th-sort${sort === by ? ' on' : ''}`} onClick={() => onSort(by)}>
+        {label}{sort === by ? (by === 'name' ? ' ↑' : ' ↓') : ''}</button>
+    </th>
+  )
 }
 
 export default function Contacts() {
   const [contacts, setContacts] = useState<Contact[] | null>(null)
+  const [due, setDue] = useState<Map<number, DueRow>>(new Map())
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState('')
-  const [show, setShow] = useState<'everyone' | 'person' | 'group' | 'others'>('everyone')
+  const [show, setShow] = useState<Show>('everyone')
   const [sort, setSort] = useState<Sort>('name')
-  const [windowKey, setWindowKey] = useState('m3')
+  const [windowKey, setWindowKey] = useState('d30')
   const [adding, setAdding] = useState(false)
-  const span = WINDOWS.find((w) => w.key === windowKey) ?? WINDOWS[2]
+  const [picked, setPicked] = useState<Set<number>>(new Set())
+  const [flash, setFlash] = useState<string | null>(null)
+  const span = WINDOWS.find((w) => w.key === windowKey) ?? WINDOWS[1]
 
-  useEffect(() => {
-    get<Contact[]>(`/contacts?${span.query}`)
-      .then(setContacts)
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load contacts'))
+  const load = useCallback(async () => {
+    try {
+      const [cs, d] = await Promise.all([get<Contact[]>(`/contacts?${span.query}`), get<DueRow[]>('/due?all=true')])
+      setContacts(cs); setDue(new Map(d.map((r) => [r.id, r]))); setError(null)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load contacts')
+    }
   }, [span.query])
+  // oxlint-disable-next-line react/set-state-in-effect
+  useEffect(() => { void load() }, [load])
 
   const allTags = useMemo(
     () => [...new Set((contacts ?? []).flatMap((c) => c.tags))].sort((a, b) => a.localeCompare(b)),
@@ -50,9 +79,8 @@ export default function Contacts() {
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     const rows = (contacts ?? []).filter((c) =>
-      (!tag || c.tags.includes(tag)) &&
-      (show === 'everyone' || (show === 'others' ? !c.is_me : c.kind === show)) &&
-      (!q || [c.name, c.nickname, c.handle, c.notes, ...c.other_handles].some((v) => v?.toLowerCase().includes(q))))
+      (!tag || c.tags.includes(tag)) && (show === 'everyone' || c.kind === show) &&
+      (!q || [c.name, c.nickname, c.handle, c.notes, ...c.tags, ...c.other_handles].some((v) => v?.toLowerCase().includes(q))))
     if (sort === 'recent') {
       rows.sort((a, b) => (b.last_contact ?? '').localeCompare(a.last_contact ?? ''))
     } else if (sort === 'frequent') {  // stable: ties stay alphabetical
@@ -63,17 +91,19 @@ export default function Contacts() {
   }, [contacts, query, tag, show, sort])
 
   const paged = usePaged(shown, 'contacts', `${query}|${tag}|${show}|${sort}|${windowKey}`)
+  const allPicked = shown.length > 0 && shown.every((c) => picked.has(c.id))
+  const toggle = (id: number) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
 
   return (
-    <main className="page">
+    <main className="page page-wide">
       <div className="page-head">
-        <h1>Contacts</h1>
+        <h1>Contacts {contacts && <span className="muted head-count">{contacts.length}</span>}</h1>
         <div className="actions">
+          <Link className="button-link" to="/contacts/import">Import</Link>
+          <Link className="button-link" to="/contacts/duplicates">Duplicates</Link>
           <Link className="button-link" to="/suggestions">Suggestions</Link>
-          <Link className="button-link" to="/contacts/duplicates">Find duplicates</Link>
-          <Link className="button-link" to="/contacts/import">Import from Contacts</Link>
           <button className="primary" onClick={() => setAdding((v) => !v)}>
-            {adding ? 'Cancel' : 'Add contact'}
+            {adding ? 'Cancel' : 'New contact'}
           </button>
         </div>
       </div>
@@ -81,82 +111,200 @@ export default function Contacts() {
       {adding && <AddContact />}
       <ZoneFill />
 
-      <div className="filters toolbar">
+      <div className="filters toolbar ct-filters">
         <div className="field grow">
           <label htmlFor="contact-search">Search</label>
-          <input id="contact-search" type="search" value={query} placeholder="Name, nickname, number, notes"
+          <input id="contact-search" type="search" value={query} placeholder="Name, number, note or tag"
             onChange={(e) => setQuery(e.target.value)} />
+        </div>
+        <div className="field">
+          <span className="label" id="contact-show">Show</span>
+          <div className="segmented" role="group" aria-labelledby="contact-show">
+            {SHOWS.map((o) => <button key={o.key} type="button" aria-pressed={show === o.key}
+              className={show === o.key ? 'on' : ''} onClick={() => setShow(o.key)}>{o.label}</button>)}
+          </div>
         </div>
         <div className="field">
           <label htmlFor="contact-tag">Tag</label>
           <select id="contact-tag" value={tag} onChange={(e) => setTag(e.target.value)}>
-            <option value="">All</option>
+            <option value="">Any tag</option>
             {allTags.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
         </div>
         <div className="field">
-          <label htmlFor="contact-show">Show</label>
-          <select id="contact-show" value={show} onChange={(e) => setShow(e.target.value as typeof show)}>
-            <option value="everyone">Everyone</option>
-            <option value="person">People</option>
-            <option value="group">Group chats</option>
-            <option value="others">Everyone but you</option>
+          <label htmlFor="contact-window">Messages over</label>
+          <select id="contact-window" value={windowKey} onChange={(e) => setWindowKey(e.target.value)}>
+            {WINDOWS.map((w) => <option key={w.key} value={w.key}>{w.label.replace('the l', 'L')}</option>)}
           </select>
         </div>
-        <div className="field">
+        <div className="field ct-sort-phone">
           <label htmlFor="contact-sort">Sort</label>
           <select id="contact-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
             <option value="name">Name</option>
             <option value="recent">Last in touch</option>
-            <option value="frequent">Most in touch</option>
+            <option value="frequent">Most messages</option>
           </select>
         </div>
-        {sort === 'frequent' && (
-          <div className="field">
-            <label htmlFor="contact-window">Over</label>
-            <select id="contact-window" value={windowKey} onChange={(e) => setWindowKey(e.target.value)}>
-              {WINDOWS.map((w) => <option key={w.key} value={w.key}>{w.label.replace('the l', 'L')}</option>)}
-            </select>
-          </div>
-        )}
       </div>
 
       {error && <p className="error">{error}</p>}
+      {flash && <p className="ok" role="status">{flash}</p>}
       {contacts === null && !error && <p className="muted">Loading…</p>}
       {contacts?.length === 0 && <p className="muted empty">No contacts yet. Add one above.</p>}
-      {contacts && contacts.length > 0 && shown.length === 0 && (
-        <p className="muted empty">Nobody matches.</p>
-      )}
+      {contacts && contacts.length > 0 && shown.length === 0 && <p className="muted empty">Nobody matches.</p>}
 
-      <Pager paged={paged} noun="contacts" />
-      <ul className="contact-list">
-        {paged.rows.map((c) => (
-          <li key={c.id}>
-            <Link to={`/contacts/${c.id}`} className="card contact-row">
-              <div className="contact-main">
-                <Avatar id={c.id} name={c.name} photoId={c.photo_id} kind={c.kind} />
-                <div>
-                <strong>{c.name}</strong> <span className="id-chip" title="Its id, for crm commands">#{c.id}</span>
-                {c.nickname && <span className="muted"> ({c.nickname})</span>}
-                {c.is_me && <span className="badge you">you</span>}
-                {c.kind === 'group' && <span className="badge">group</span>}
-                <div className="muted small">{c.kind === 'group' ? 'Group chat' : c.handle}</div>
-                {c.notes && <div className="muted small about-line">{c.notes}</div>}
-                </div>
-              </div>
-              <div className="row-meta small">
-                {c.tags.map((t) => <span key={t} className="badge">{t}</span>)}
-                <span className="muted">{c.occasions} occasion(s)</span>
-                {sort === 'frequent'
-                  ? <span className="muted">{c.recent_messages} message(s) in {span.label}</span>
-                  : <span className="muted">last in touch {lastContact(c)}</span>}
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <Pager paged={paged} noun="contacts" />
+      {shown.length > 0 && <>
+        <Pager paged={paged} noun="contacts" />
+        <div className="card table-card">
+          <table className="data-table ct-table">
+            <thead>
+              <tr>
+                <th className="ct-check"><input type="checkbox" checked={allPicked}
+                  aria-label={allPicked ? 'Unselect everyone shown' : `Select all ${shown.length} shown`}
+                  onChange={() => setPicked(allPicked ? new Set() : new Set(shown.map((c) => c.id)))} /></th>
+                <SortHead sort={sort} onSort={setSort} by="name" label="Name" />
+                <th className="ct-tags">Tags</th>
+                <SortHead sort={sort} onSort={setSort} by="recent" label="Last in touch" />
+                <th className="ct-rhythm">Rhythm</th>
+                <SortHead sort={sort} onSort={setSort} by="frequent" label="Messages" right />
+              </tr>
+            </thead>
+            <tbody>
+              {paged.rows.map((c) => {
+                const r = rhythm(due.get(c.id))
+                return (
+                  <tr key={c.id} className={picked.has(c.id) ? 'on' : ''}>
+                    <td className="ct-check"><input type="checkbox" checked={picked.has(c.id)}
+                      aria-label={`Select ${c.name}`} onChange={() => toggle(c.id)} /></td>
+                    <td className="ct-name">
+                      <Avatar id={c.id} name={c.name} photoId={c.photo_id} kind={c.kind} size={34} />
+                      <div>
+                        <Link to={`/contacts/${c.id}`}><strong>{c.name}</strong></Link>
+                        {c.nickname && <span className="muted"> ({c.nickname})</span>}
+                        {c.is_me && <span className="badge you">you</span>}
+                        {c.archived_at && <span className="badge">archived</span>}
+                        {!c.is_me && <span className={`pill pill-${r.tone} ct-rhythm-inline`} title={r.title}>{r.label}</span>}
+                        <div className="muted small about-line">{c.kind === 'group' ? `Group chat${c.notes ? ` · ${c.notes}` : ''}` : c.notes ?? c.handle}</div>
+                      </div>
+                    </td>
+                    <td className="ct-tags">
+                      {c.tags.map((t) => <Link key={t} to={`/tags/${enc(t)}`} className="badge">{t}</Link>)}
+                    </td>
+                    <td className="ct-last">{fmtUtcDay(c.last_contact)}</td>
+                    <td className="ct-rhythm">{c.is_me ? null
+                      : <span className={`pill pill-${r.tone}`} title={r.title}>{r.label}</span>}</td>
+                    <td className="num ct-msgs" title={`Sent and received in ${span.label}`}>{c.recent_messages}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+        <Pager paged={paged} noun="contacts" />
+        <p className="muted small">Pick people to tag them, set how often to reach out, or put them in a circle.</p>
+      </>}
+
+      {picked.size > 0 && contacts && (
+        <BulkBar contacts={contacts.filter((c) => picked.has(c.id))} tags={allTags}
+          onClear={() => setPicked(new Set())}
+          onDone={(m) => { setFlash(m); void load() }} />
+      )}
     </main>
+  )
+}
+
+/** The bar along the bottom once people are picked: tag them (or take a tag off), set how
+ *  often to reach out, or put them in a circle. */
+function BulkBar({ contacts, tags, onClear, onDone }: {
+  contacts: Contact[]; tags: string[]; onClear: () => void; onDone: (m: string) => void
+}) {
+  const [what, setWhat] = useState<'' | 'tag' | 'untag' | 'rhythm' | 'circle'>('')
+  const [tagName, setTagName] = useState('')
+  const [every, setEvery] = useState('tags')
+  const [circle, setCircle] = useState('')
+  const [circleName, setCircleName] = useState('')
+  const [circles, setCircles] = useState<NamedCircle[]>([])
+  const act = useAction()
+  const ids = contacts.map((c) => c.id)
+  const people = contacts.filter((c) => c.kind === 'person' && !c.is_me)
+  const theirTags = [...new Set(contacts.flatMap((c) => c.tags))].sort((a, b) => a.localeCompare(b))
+  const n = contacts.length
+  const them = n === 1 ? contacts[0].name : `${n} people`
+  useEffect(() => { if (what === 'circle') get<NamedCircle[]>('/circles').then(setCircles).catch(() => {}) }, [what])
+
+  async function apply(e: FormEvent) {
+    e.preventDefault()
+    let msg = ''
+    const ok = await act.run(async () => {
+      if (what === 'tag') {
+        await post(`/tags/${enc(tagName.trim())}/contacts`, { contact_ids: ids })
+        msg = `Tagged ${them} ${tagName.trim()}.`
+      } else if (what === 'untag') {
+        await post(`/tags/${enc(tagName)}/contacts/remove`, { contact_ids: ids })
+        msg = `Took ${tagName} off ${them}.`
+      } else if (what === 'rhythm') {
+        const days = every === 'tags' ? null : Number(every)
+        for (const id of ids) await patch(`/contacts/${id}/keep-in-touch`, { every_days: days })
+        msg = days === null ? `${them}: going by their tags.` : days === 0 ? `No reach-out reminders for ${them}.`
+          : `Reach out to ${them} ${INTERVALS.find(([d]) => d === days)?.[1].toLowerCase()}.`
+      } else if (what === 'circle') {
+        const pids = people.map((c) => c.id)
+        if (circle === 'new') await post('/circles', { name: circleName, contact_ids: pids })
+        else await post(`/circles/${circle}/people`, { contact_ids: pids })
+        msg = `Put ${pids.length === 1 ? people[0].name : `${pids.length} people`} in ${circle === 'new' ? circleName.trim()
+          : circles.find((c) => String(c.id) === circle)?.name}.`
+      }
+      return true
+    })
+    if (ok) { setWhat(''); onDone(msg) }
+  }
+
+  const ready = what === 'tag' ? Boolean(tagName.trim()) : what === 'untag' ? Boolean(tagName)
+    : what === 'rhythm' ? true : what === 'circle' ? people.length > 0 && (circle === 'new' ? Boolean(circleName.trim()) : Boolean(circle))
+      : false
+
+  return (
+    <form className="bulk-bar" onSubmit={apply} aria-label="With the people picked">
+      <strong>{n} picked</strong>
+      <select aria-label="What to do" value={what} onChange={(e) => { setWhat(e.target.value as typeof what); setTagName('') }}>
+        <option value="">Choose what to do…</option>
+        <option value="tag">Add a tag</option>
+        {theirTags.length > 0 && <option value="untag">Take a tag off</option>}
+        <option value="rhythm">Set how often to reach out</option>
+        <option value="circle">Put in a circle</option>
+      </select>
+      {what === 'tag' && <>
+        <input aria-label="Tag" list="bulk-tags" value={tagName} placeholder="family" onChange={(e) => setTagName(e.target.value)} />
+        <datalist id="bulk-tags">{tags.map((t) => <option key={t} value={t} />)}</datalist>
+      </>}
+      {what === 'untag' && (
+        <select aria-label="Tag" value={tagName} onChange={(e) => setTagName(e.target.value)}>
+          <option value="">Which tag…</option>
+          {theirTags.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+      )}
+      {what === 'rhythm' && (
+        <select aria-label="How often" value={every} onChange={(e) => setEvery(e.target.value)}>
+          <option value="tags">Go by their tags</option>
+          {INTERVALS.map(([d, l]) => <option key={d} value={d}>{l}</option>)}
+          <option value="0">Never remind me</option>
+        </select>
+      )}
+      {what === 'circle' && <>
+        <select aria-label="Circle" value={circle} onChange={(e) => setCircle(e.target.value)}>
+          <option value="">Which circle…</option>
+          {circles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          <option value="new">New circle…</option>
+        </select>
+        {circle === 'new' && <input aria-label="Circle name" value={circleName} maxLength={60} placeholder="Uni friends"
+          onChange={(e) => setCircleName(e.target.value)} />}
+        {people.length < n && <span className="small muted">{people.length ? 'People only: group chats and you are left out.'
+          : 'Circles are for people.'}</span>}
+      </>}
+      {what && <button className="primary" disabled={act.busy || !ready}>Apply</button>}
+      <button type="button" className="link" onClick={onClear}>Clear</button>
+      {act.error && <span className="error small">{act.error}</span>}
+    </form>
   )
 }
 

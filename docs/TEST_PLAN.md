@@ -89,6 +89,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M61 | Page layouts: Today, Drafts, a contact's page | None |
 | M62 | Family and tag circles | None |
 | M63 | Circles you name yourself | None |
+| M64 | Contacts, Reach out and Tags layouts | None |
 
 ### M1. Setup and encryption
 
@@ -1416,6 +1417,30 @@ About 5 minutes. Merge, then `make restart` (and ⌘R in an open tab). Nothing i
 | 63.9 | Terminal: `crm circle list` | Both circles with their people (archived people marked) | |
 | 63.10 | Phone width (or a narrow window): the Connections page and A's People & gifts | The editor and the circle row wrap, nothing cut off | |
 | 63.11 | Clean up: **Edit** → **Delete circle** on both (confirm) | "Deleted."; gone from the list and A's page; A, B and C are unchanged | |
+
+### M64. Contacts, Reach out and Tags layouts
+
+About 10 minutes. Merge, then `make restart` (and ⌘R in an open tab). Nothing is sent. Use two test people (A and B) for the bulk steps and undo them at the end.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 64.1 | Open **Contacts** | A table: photo or initials, name and a line about them, tags, last in touch, rhythm, messages; the count beside the title | |
+| 64.2 | Look at the Rhythm column | People on Reach out say **Slipping**; others with an interval or usual gap **On rhythm** (hover for the gap); the rest **No rhythm** | |
+| 64.3 | Click **Last in touch**, then **Messages**, then **Name** | The table re-sorts each time (most recent / most messages first; A to Z), the header underlined with an arrow | |
+| 64.4 | **Show**: People, then Group chats, then Everyone; pick a tag; type part of a tag in Search | Only those rows each time | |
+| 64.5 | Change **Messages over** to Last 12 months | The Messages column grows | |
+| 64.6 | Tick A and B | A bar appears at the bottom: "2 picked" | |
+| 64.7 | **Add a tag** → "Test bulk" → Apply | "Tagged 2 people Test bulk."; both rows show the tag | |
+| 64.8 | **Set how often to reach out** → Every week → Apply | "Reach out to 2 people every week."; their pages say every week | |
+| 64.9 | **Put in a circle** → New circle… → "Test bulk" → Apply | "Put 2 people in Test bulk."; it's on Connections under Yours | |
+| 64.10 | Tick a group chat as well, choose **Put in a circle** | "People only: group chats and you are left out." | |
+| 64.11 | Open **Reach out** | "N people past how often you want to talk"; a row each with photo, "every …" or "usually every …", how long since, and a bar with a line | |
+| 64.12 | **Write** on someone | Their page opens at the message box | |
+| 64.13 | **Snooze a week** on someone; tick **Also who isn't due yet** | They move out of the due list; with the box ticked they show "Snoozed until …" | |
+| 64.14 | Look at the right side | Reminders (with Done), "Not on a rhythm" with a count, and Notes | |
+| 64.15 | Open **Tags** | A card per tag: faces, people count, Reach out (every … / Not set / Off), Slipping, Messages 30 days, Holidays | |
+| 64.16 | Phone width: Contacts, Reach out, Tags | Contacts keeps name, rhythm and last in touch (no sideways scroll); the bulk bar sits above the tab bar; Reach out buttons wrap; tag cards stack | |
+| 64.17 | Clean up: tick A and B → **Take a tag off** → Test bulk; **Set how often** → Go by their tags; delete the Test bulk circle; unsnooze the person from 64.13 on their page | All back as before | |
 
 ## 3. When to run what
 

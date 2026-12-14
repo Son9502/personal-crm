@@ -295,6 +295,8 @@ export interface DueRow {
   name: string
   kind: 'person' | 'group'
   tags: string[]
+  /** Their photo (see Contact.photo_id). */
+  photo_id: number | null
   due: boolean
   reasons: string[]
   never_in_touch: boolean

@@ -94,7 +94,8 @@ export default function Help() {
             S to skip.</dd>
           <dt><Link to="/reach-out">Reach out</Link></dt>
           <dd>Who's due a message (past their tag's or their own interval, or well past their usual
-            rhythm), and your follow-up reminders. Mark that you called or saw someone, or snooze them for a week.
+            rhythm), each with a bar: the line is the gap, the bar how long it's been. Write to them, mark that you
+            called or saw someone, or snooze them for a week. Your follow-up reminders are beside the list.
             Reach-out reminders can be turned off for everyone (<Link to="/settings">Settings</Link>), for a tag (its
             page), or for one person (their page → Keep in touch → Off).</dd>
           <dt><Link to="/calendar">Calendar</Link></dt>
@@ -111,7 +112,9 @@ export default function Help() {
             this Mac’s Calendar app (title, time, place and attendees who are your contacts; never notes), each
             only once.</dd>
           <dt><Link to="/contacts">Contacts</Link></dt>
-          <dd>Everyone, with search, tags and "most in touch", each with their photo (or initials). Click the photo
+          <dd>Everyone in a table: photo, tags, last in touch, rhythm (slipping or on rhythm) and messages; click a
+            column to sort. Tick people to tag them, set how often to reach out, or put them in a circle, all at
+            once. Each has their photo (or initials). Click the photo
             on someone’s page (or drop a picture on the top of it) to add or change it, choosing which part shows;
             photos also show on drafts and Today; <Link to="/contacts/import">Import</Link> → Photos from the
             Contacts app brings in the pictures you have there (never over one you chose). Photos are kept small
@@ -145,8 +148,9 @@ export default function Help() {
           <dd>Every holiday and its next date. On a holiday's page: its date rule, who gets it (tags,
             people, exclusions), and its messages (personal, tag, pool).</dd>
           <dt><Link to="/tags">Tags</Link></dt>
-          <dd>Groups of people. A tag can give holidays, have its own holiday messages, and set how often
-            to reach out to its members.</dd>
+          <dd>Groups of people, as cards with who's in each, its reach-out rhythm, who's slipping and messages in
+            the last 30 days. A tag can give holidays, have its own holiday messages, and set how often to reach
+            out to its members.</dd>
           <dt><Link to="/report">Report</Link></dt>
           <dd>Who you're in touch with: longest silence first, messages each way (Messages and WhatsApp,
             with a WhatsApp column when there's any), calls that connected (when this Mac has call history),

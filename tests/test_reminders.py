@@ -106,6 +106,8 @@ def test_due_by_interval_and_by_rhythm(env):
     assert [(r["name"], r["due"], r["due_in"]) for r in everyone] == [
         ("Cy", True, None), ("Sam", True, None), ("Bo", False, 19)]
     assert [r["name"] for r in reminders.due(conn, TODAY, tag="close friends")] == ["Sam"]
+    conn.execute("UPDATE contacts SET photo_id = 5 WHERE id = ?", (sam,))    # their photo, for the list
+    assert {r["name"]: r["photo_id"] for r in reminders.due(conn, TODAY)} == {"Cy": None, "Sam": 5}
 
 
 def test_never_in_touch_comes_first(env):

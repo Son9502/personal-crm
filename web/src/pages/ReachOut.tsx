@@ -1,10 +1,11 @@
 import { useCallback, useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, get, patch, post } from '../api.ts'
+import Avatar from '../components/Avatar.tsx'
 import RecentNotes from '../components/RecentNotes.tsx'
 import { ReminderList } from '../components/RemindersSection.tsx'
-import { daysFromToday, whenText } from '../format.ts'
-import type { DueRow, Reminder, Tag } from '../types.ts'
+import { daysFromToday, gapText, whenText } from '../format.ts'
+import type { Contact, DueRow, Reminder, Tag } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
@@ -17,6 +18,7 @@ export default function ReachOut() {
   const [due, setDue] = useState<DueRow[] | null>(null)
   const [follow, setFollow] = useState<Reminder[]>([])
   const [tagList, setTagList] = useState<Tag[]>([])
+  const [noRhythm, setNoRhythm] = useState<number | null>(null)
   const [everyone, setEveryone] = useState(false)
   const [tag, setTag] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -27,9 +29,11 @@ export default function ReachOut() {
     try {
       const q = new URLSearchParams({ all: String(everyone) })
       if (tag) q.set('tag', tag)
-      const [d, r, t] = await Promise.all([get<DueRow[]>(`/due?${q}`), get<Reminder[]>('/reminders'),
-        get<Tag[]>('/tags')])
+      const [d, r, t, all, cs] = await Promise.all([get<DueRow[]>(`/due?${q}`), get<Reminder[]>('/reminders'),
+        get<Tag[]>('/tags'), get<DueRow[]>('/due?all=true'), get<Contact[]>('/contacts')])
+      const on = new Set(all.map((x) => x.id))
       setDue(d); setFollow(r); setTagList(t); setError(null)
+      setNoRhythm(cs.filter((c) => c.kind === 'person' && !c.is_me && !on.has(c.id)).length)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load')
     }
@@ -59,39 +63,17 @@ export default function ReachOut() {
   const withInterval = tagList.filter((t) => t.every_days)
   const reachOutOff = useContext(PrefsContext).info?.values.reach_out === 'off'
 
+  const dueCount = (due ?? []).filter((r) => r.due).length
+
   return (
-    <main className="page">
-      <h1>Reach out</h1>
-      <p className="muted">
-        Who it’s been a while with: longer than how often you want to talk (set on a tag or a
-        person), or at least twice your usual gap. A message either way, or a call or catch-up
-        you log here, counts as being in touch.
-      </p>
-      {reachOutOff && (
-        <p className="note">Reach-out reminders are off for everyone (<Link to="/settings">Settings</Link>). Your own
-          follow-up reminders below still work.</p>
-      )}
-      {error && <p className="error">{error}</p>}
-      {act.error && <p className="error">{act.error}</p>}
-      {flash && <p className="ok" role="status">{flash}</p>}
-
-      <section className="card stack section-gap">
-        <h2>Reminders</h2>
-        {dueNow.length === 0 && <p className="muted">Nothing due.</p>}
-        {dueNow.length > 0 && <ReminderList rows={dueNow} busy={act.busy} onDone={setDone} showName />}
-        {upcoming.length > 0 && (
-          <details>
-            <summary className="small">Coming up ({upcoming.length})</summary>
-            <ReminderList rows={upcoming} busy={act.busy} onDone={setDone} showName />
-          </details>
-        )}
-        <p className="muted small">Add one from a person’s page.</p>
-      </section>
-
-      <RecentNotes />
-
-      <section className="stack section-gap">
-        <div className="filters toolbar">
+    <main className="page page-wide">
+      <div className="page-head">
+        <div>
+          <h1>Reach out</h1>
+          <p className="muted">{due === null ? '\u00a0' : dueCount === 0 ? 'Nobody’s past their usual gap.'
+            : `${dueCount} ${dueCount === 1 ? 'person' : 'people'} past how often you want to talk, most overdue first`}</p>
+        </div>
+        <div className="filters">
           <div className="field">
             <label htmlFor="due-tag">Tag</label>
             <select id="due-tag" value={tag} onChange={(e) => setTag(e.target.value)}>
@@ -100,44 +82,110 @@ export default function ReachOut() {
             </select>
           </div>
           <label className="check"><input type="checkbox" checked={everyone}
-            onChange={(e) => setEveryone(e.target.checked)} />Also show who isn’t due yet</label>
+            onChange={(e) => setEveryone(e.target.checked)} />Also who isn’t due yet</label>
         </div>
-        {withInterval.length === 0 && (
-          <p className="note small">No tag has an interval yet. Set one on a tag’s page (e.g. close
-            friends every month), or on a person’s page.</p>
-        )}
-        {due && due.length === 0 && <p className="muted empty">{everyone ? 'Nobody has an interval or a usual rhythm yet.' : 'Nobody’s due.'}</p>}
-        <Pager paged={paged} noun="people" />
-        <ul className="contact-list">
-          {paged.rows.map((r) => (
-            <li key={r.id} className={`card stack due-row${r.due ? '' : ' quiet'}`}>
-              <div className="section-head">
-                <div>
-                  <Link to={`/contacts/${r.id}`}><strong>{r.name}</strong></Link>
-                  {r.kind === 'group' && <span className="badge">group</span>}
-                  <div className="small">
-                    {r.due ? <span className="warn-text">{r.summary}</span>
-                      : r.snoozed_until ? <span className="muted">Snoozed until {fmtDay(r.snoozed_until)}</span>
-                        : r.due_in !== null && <span className="muted">Due {whenText(r.due_in)}</span>}
-                    {r.who_starts && <span className="muted"> · {r.who_starts}</span>}
-                    {r.open_reminders > 0 && <span className="muted"> · {r.open_reminders} reminder(s)</span>}
-                  </div>
-                </div>
-                {r.due && (
-                  <div className="actions small">
-                    <button disabled={act.busy} onClick={() => touched(r, 'call')}>Called</button>
-                    <button disabled={act.busy} onClick={() => touched(r, 'in-person')}>Saw them</button>
-                    <button disabled={act.busy} onClick={() => snooze(r, 7)}>Snooze a week</button>
-                  </div>
-                )}
-              </div>
-              {r.latest_note && (
-                <p className="small"><span className="muted">Latest note ({r.latest_note.day}):</span> {r.latest_note.body}</p>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
+      </div>
+      {reachOutOff && (
+        <p className="note">Reach-out reminders are off for everyone (<Link to="/settings">Settings</Link>). Your own
+          follow-up reminders still work.</p>
+      )}
+      {error && <p className="error">{error}</p>}
+      {act.error && <p className="error">{act.error}</p>}
+      {flash && <p className="ok" role="status">{flash}</p>}
+
+      <div className="two-col reach-layout">
+        <section className="stack">
+          {withInterval.length === 0 && (
+            <p className="note small">No tag has an interval yet. Set one on a tag’s page (e.g. close
+              friends every month), or on a person’s page.</p>
+          )}
+          {due && due.length === 0 && <p className="muted empty">{everyone ? 'Nobody has an interval or a usual rhythm yet.' : 'Nobody’s due.'}</p>}
+          <Pager paged={paged} noun="people" />
+          {paged.rows.length > 0 && (
+            <ul className="plain card reach-list">
+              {paged.rows.map((r) => <DueItem key={r.id} r={r} busy={act.busy} onTouched={touched} onSnooze={snooze} />)}
+              <li className="muted small reach-foot">The line marks how often you want to talk (or their usual gap);
+                the bar is how long it’s been. A message either way, or a call or catch-up you log, counts.</li>
+            </ul>
+          )}
+        </section>
+
+        <aside className="stack">
+          <section className="card stack">
+            <h2>Reminders</h2>
+            {dueNow.length === 0 && <p className="muted">Nothing due.</p>}
+            {dueNow.length > 0 && <ReminderList rows={dueNow} busy={act.busy} onDone={setDone} showName />}
+            {upcoming.length > 0 && (
+              <details>
+                <summary className="small">Coming up ({upcoming.length})</summary>
+                <ReminderList rows={upcoming} busy={act.busy} onDone={setDone} showName />
+              </details>
+            )}
+            <p className="muted small">Add one from a person’s page.</p>
+          </section>
+          {noRhythm !== null && noRhythm > 0 && (
+            <section className="card stack">
+              <h2>Not on a rhythm</h2>
+              <p className="small muted">{noRhythm} {noRhythm === 1 ? 'person has' : 'people have'} no interval and no
+                usual gap yet. <Link to="/tags">Set one on a tag</Link>, or pick people on <Link to="/contacts">Contacts</Link>.</p>
+            </section>
+          )}
+          <RecentNotes />
+        </aside>
+      </div>
     </main>
+  )
+}
+
+const SCALE = 3   // the bar runs to three times their gap; the line sits at one
+
+/** One person: who, their gap and how long it's been (as a bar against a line), and what to do. */
+function DueItem({ r, busy, onTouched, onSnooze }: {
+  r: DueRow; busy: boolean; onTouched: (r: DueRow, k: 'call' | 'in-person') => void; onSnooze: (r: DueRow, d: number) => void
+}) {
+  const since = r.days_since
+  // The gap that matters: when they're due, the one they're past (their interval, else their usual gap).
+  const byEvery = r.every_days !== null && (!r.due || r.usual_gap === null || since === null || since >= r.every_days)
+  const gap = byEvery ? r.every_days : r.usual_gap
+  const width = gap && since !== null ? Math.min(100, (since / gap / SCALE) * 100) : r.never_in_touch ? 100 : 0
+  const gapWord = gap ? `${byEvery ? 'every' : 'usually every'} ${gapText(gap)}` : null
+  const extra = [
+    !r.due && r.snoozed_until ? `Snoozed until ${fmtDay(r.snoozed_until)}` : null,
+    !r.due && !r.snoozed_until && r.due_in !== null ? `Due ${whenText(r.due_in)}` : null,
+    r.who_starts,
+    r.open_reminders > 0 ? `${r.open_reminders} reminder${r.open_reminders === 1 ? '' : 's'}` : null,
+  ].filter(Boolean)
+  const sinceWord = r.never_in_touch ? 'never in touch' : since === null ? null : since === 0 ? 'today' : `${gapText(since)} ago`
+  return (
+    <li className={`reach-item${r.due ? '' : ' quiet'}`}>
+      <Avatar id={r.id} name={r.name} photoId={r.photo_id} kind={r.kind} size={40} />
+      <div className="reach-main">
+        <div className="reach-top">
+          <span>
+            <Link to={`/contacts/${r.id}`}><strong>{r.name}</strong></Link>
+            {r.kind === 'group' && <span className="badge">group</span>}
+          </span>
+          <span className="small muted">{gapWord}{gapWord && sinceWord ? ' · ' : ''}
+            {sinceWord && <strong className={r.due ? 'warn-text' : ''}>{sinceWord}</strong>}</span>
+        </div>
+        {gap && (
+          <div className={`reach-bar${r.due ? ' due' : ''}`} role="img"
+            aria-label={`${sinceWord ?? 'No messages yet'}, against ${gapWord}`}>
+            <div className="reach-fill" style={{ width: `${width}%` }} />
+            <div className="reach-mark" style={{ left: `${100 / SCALE}%` }} />
+          </div>
+        )}
+        {extra.length > 0 && <div className="small muted">{extra.join(' · ')}</div>}
+        {r.latest_note && <p className="small reach-note"><span className="muted">Latest note ({r.latest_note.day}):</span> {r.latest_note.body}</p>}
+      </div>
+      {r.due && (
+        <div className="actions small reach-actions">
+          <Link className="button-link primary-link" to={`/contacts/${r.id}#compose`}>Write</Link>
+          <button disabled={busy} onClick={() => onTouched(r, 'call')}>Called</button>
+          <button disabled={busy} onClick={() => onTouched(r, 'in-person')}>Saw them</button>
+          <button disabled={busy} onClick={() => onSnooze(r, 7)}>Snooze a week</button>
+        </div>
+      )}
+    </li>
   )
 }

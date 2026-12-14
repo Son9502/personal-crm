@@ -175,7 +175,7 @@ def due(conn, today: date, *, everyone: bool = False, tag: str | None = None) ->
         known = [o for o in overdue if o is not None]
         rows.append({
             "id": cid, "name": c["name"], "kind": c["kind"], "tags": by_contact.get(cid, []),
-            "due": is_due, "reasons": reasons,
+            "photo_id": c["photo_id"], "due": is_due, "reasons": reasons,
             "never_in_touch": since is None,
             "days_since": since, "last_in_touch": last,
             "last_message": last_message[:10] if last_message else None, "last_touch": last_touch,
