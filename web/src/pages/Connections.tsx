@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { ApiError, get, post, put } from '../api.ts'
+import { ApiError, del, get, patch, post, put } from '../api.ts'
 import Avatar from '../components/Avatar.tsx'
 import { Suggestions } from '../components/ConnectionsSection.tsx'
 import PersonSelect from '../components/PersonSelect.tsx'
 import { LINK_KINDS, personOptions } from '../connectionsShared.ts'
 import { bounds, layout, separate, type LayoutEdge, type Pos, type Size } from '../graphLayout.ts'
 import { fmtDay } from '../prefs.ts'
-import type { Contact, ConnectionsGraph, GraphEdge, GraphEdgeKind, GraphNode, LinkKind } from '../types.ts'
+import type { Contact, ConnectionsGraph, GraphEdge, GraphEdgeKind, GraphNode, LinkKind, NamedCircle } from '../types.ts'
 import { useAction } from '../useAction.ts'
 
 const W = 1000
@@ -27,6 +27,7 @@ const LEGEND: { kind: GraphEdgeKind | 'suggested'; label: string }[] = [
 ]
 /** "Your circles", in this order. */
 const CIRCLE_KINDS: { kind: ConnectionsGraph['circles'][number]['kind']; title: string }[] = [
+  { kind: 'custom', title: 'Yours' },
   { kind: 'family', title: 'Families' },
   { kind: 'through', title: 'Introduced by' },
   { kind: 'group', title: 'Group chats' },
@@ -82,13 +83,14 @@ export default function Connections() {
   const [flash, setFlash] = useState<string | null>(null)
   const [params] = useSearchParams()
   const [selected, setSelected] = useState<string | null>(params.get('focus'))
-  const [circle, setCircle] = useState<string | null>(null)
+  const [circle, setCircle] = useState<string | null>(params.get('circle') ? `circle-${params.get('circle')}` : null)
   const [q, setQ] = useState('')
   const [tag, setTag] = useState('')
   const [show, setShow] = useState<Show>('all')
   const [suggested, setSuggested] = useState(true)
   const [shade, setShade] = useState(true)   // a soft area behind each family
   const [adding, setAdding] = useState<number | null | false>(false)   // false: closed; a number: from them
+  const [editing, setEditing] = useState<number | 'new' | null>(null)  // a named circle (its id), or a new one
   const [moved, setMoved] = useState<Map<string, Pos>>(new Map())
   const [view, setView] = useState<View | null>(null)                // null: fit everything in
   const svg = useRef<SVGSVGElement | null>(null)
@@ -400,10 +402,17 @@ export default function Connections() {
           )}
           {sel?.kind === 'me' && <YouPanel edges={edges} byId={byId} meId={key(sel.id)} />}
           <section className="card stack">
-            <h2>Your circles</h2>
-            {data.circles.length === 0 ? <p className="muted small">Circles show here once people are linked as family,
-              someone has introduced you to people, a group chat or event has two of your people in it, or two of them
-              share a tag.</p> : (
+            <div className="section-head">
+              <h2>Your circles</h2>
+              {editing === null && <button onClick={() => setEditing('new')}>New circle</button>}
+            </div>
+            {editing !== null && (
+              <CircleEditor key={editing} id={editing} contacts={contacts} onClose={() => setEditing(null)}
+                onDone={(m, id) => { setEditing(null); done(m); setCircle(id === null ? null : `circle-${id}`); setSelected(null) }} />
+            )}
+            {data.circles.length === 0 ? <p className="muted small">Make your own with <strong>New circle</strong>. Others
+              show here once people are linked as family, someone has introduced you to people, a group chat or event has
+              two of your people in it, or two of them share a tag.</p> : (
               CIRCLE_KINDS.map(({ kind, title }) => {
                 const list = data.circles.filter((c) => c.kind === kind)
                 if (list.length === 0) return null
@@ -417,6 +426,10 @@ export default function Connections() {
                             onClick={() => { setCircle(circle === c.key ? null : c.key); setSelected(null) }}>
                             {c.name}</button>
                           <span className="muted small"> {c.members.length} {c.members.length === 1 ? 'person' : 'people'}</span>
+                          {c.circle_id !== undefined && editing === null && (
+                            <button className="link small" onClick={() => setEditing(c.circle_id!)}
+                              aria-label={`Edit ${c.name}`}>Edit</button>
+                          )}
                         </li>
                       ))}
                     </ul>
@@ -443,6 +456,84 @@ export default function Connections() {
         </aside>
       </div>
     </main>
+  )
+}
+
+/** Make a circle or change one: its name and who's in it (or delete it). */
+function CircleEditor({ id, contacts, onClose, onDone }: {
+  id: number | 'new'; contacts: Contact[]; onClose: () => void; onDone: (m: string, id: number | null) => void
+}) {
+  const [name, setName] = useState('')
+  const [was, setWas] = useState<NamedCircle | null>(null)
+  const [who, setWho] = useState<{ id: number; name: string; archived?: boolean }[]>([])
+  const [loading, setLoading] = useState(id !== 'new')
+  const act = useAction()
+
+  useEffect(() => {
+    if (id === 'new') return
+    get<NamedCircle[]>('/circles').then((all) => {
+      const c = all.find((x) => x.id === id) ?? null
+      setWas(c); setName(c?.name ?? ''); setWho(c?.members ?? []); setLoading(false)
+    }).catch(() => setLoading(false))
+  }, [id])
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    const ids = who.map((p) => p.id)
+    if (id === 'new') {
+      const r = await act.run(() => post<{ id: number }>('/circles', { name, contact_ids: ids }))
+      if (r) onDone(`Made ${name.trim()}.`, r.id)
+      return
+    }
+    const before = new Set(was?.members.map((p) => p.id) ?? [])
+    const added = ids.filter((i) => !before.has(i))
+    const gone = [...before].filter((i) => !ids.includes(i))
+    const r = await act.run(async () => {
+      if (name.trim() !== was?.name) await patch(`/circles/${id}`, { name })
+      if (added.length) await post(`/circles/${id}/people`, { contact_ids: added })
+      if (gone.length) await post(`/circles/${id}/people/remove`, { contact_ids: gone })
+      return true
+    })
+    if (r) onDone('Saved.', id)
+  }
+
+  async function remove() {
+    if (id === 'new' || !window.confirm(`Delete ${was?.name ?? 'this circle'}? Its people stay as they are.`)) return
+    if (await act.run(() => del(`/circles/${id}`))) onDone('Deleted.', null)
+  }
+
+  if (loading) return <p className="muted small">Loading…</p>
+  return (
+    <form className="stack edit-box" onSubmit={save}>
+      <div className="field">
+        <label htmlFor="circle-name">Name</label>
+        <input id="circle-name" value={name} maxLength={60} required autoFocus placeholder="Uni friends"
+          onChange={(e) => setName(e.target.value)} />
+      </div>
+      <PersonSelect label="Add someone" value={null}
+        options={personOptions(contacts, { without: who.map((p) => p.id) })}
+        onChange={(pid) => {
+          const c = contacts.find((x) => x.id === pid)
+          if (c) setWho([...who, { id: c.id, name: c.name }].sort((a, b) => a.name.localeCompare(b.name)))
+        }} />
+      {who.length > 0 ? (
+        <ul className="plain chips" aria-label="In this circle">
+          {who.map((p) => (
+            <li key={p.id} className="chip">
+              {p.name}{p.archived && <span className="muted small">archived</span>}
+              <button type="button" className="link" aria-label={`Take ${p.name} out`}
+                onClick={() => setWho(who.filter((x) => x.id !== p.id))}>×</button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="muted small">Nobody in it yet.</p>}
+      {act.error && <p className="error">{act.error}</p>}
+      <div className="actions">
+        <button className="primary" disabled={act.busy || !name.trim()}>{id === 'new' ? 'Make circle' : 'Save'}</button>
+        <button type="button" onClick={onClose}>Cancel</button>
+        {id !== 'new' && <button type="button" className="link danger-link" disabled={act.busy} onClick={remove}>Delete circle</button>}
+      </div>
+    </form>
   )
 }
 

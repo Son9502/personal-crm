@@ -58,8 +58,8 @@ _RAW = argparse.RawDescriptionHelpFormatter
 # Top-level help, grouped by task. Each command's own --help has details and examples.
 _GROUPS = [
     ("Setup", ["init", "import", "import-vcard", "export", "chats", "cleanup", "reset"]),
-    ("People and dates", ["contact", "connect", "family", "gift", "tag", "occasion", "holiday", "report", "patterns",
-                          "stale", "sync-stats"]),
+    ("People and dates", ["contact", "connect", "circle", "family", "gift", "tag", "occasion", "holiday", "report",
+                          "patterns", "stale", "sync-stats"]),
     ("Keeping in touch", ["due", "calendar", "note", "event", "timeline", "remind", "touched", "snooze", "tidy"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "send-at", "attach", "redraft", "reroll", "approve",
                   "skip", "unskip", "send-due", "send-now", "whatsapp"]),
@@ -473,6 +473,27 @@ def build_parser() -> argparse.ArgumentParser:
                     examples=["crm connect not 7 9"])
     cnot.add_argument("a", type=int)
     cnot.add_argument("b", type=int)
+
+    ci = top("circle", "circles you name yourself (\"Uni friends\") on the connections graph",
+             "Make a circle, name it and put people in it. It shows on the Connections page beside "
+             "the circles found on their own (families, group chats, events, tags), and its people "
+             "show on the graph even with no link yet. Stays on this Mac, like connections.",
+             ["crm circle new \"Uni friends\" 4 7 9", "crm circle add 1 12", "crm circle list"])
+    cisub = ci.add_subparsers(dest="action", metavar="<action>", required=True)
+    _command(cisub, "list", "your circles and who's in them", examples=["crm circle list"])
+    cin = _command(cisub, "new", "make a circle (with people, if you like)",
+                   examples=["crm circle new \"Uni friends\"", "crm circle new \"Book club\" 4 7"])
+    cin.add_argument("name")
+    cin.add_argument("ids", type=int, nargs="*", help="contact ids")
+    cirn = _command(cisub, "rename", "rename a circle", examples=["crm circle rename 1 \"College friends\""])
+    cirn.add_argument("circle", type=int, help="circle id")
+    cirn.add_argument("name")
+    cid = _command(cisub, "delete", "delete a circle (its people stay)", examples=["crm circle delete 1"])
+    cid.add_argument("circle", type=int, help="circle id")
+    for action, what in (("add", "put people in a circle"), ("remove", "take people out of a circle")):
+        cia = _command(cisub, action, what, examples=[f"crm circle {action} 1 12 14"])
+        cia.add_argument("circle", type=int, help="circle id")
+        cia.add_argument("ids", type=int, nargs="+", help="contact ids")
 
     gf = top("gift", "gift ideas per person, shown in the digest before their birthday",
              "Two weeks before someone's birthday, and again one week before, the daily digest "
@@ -1419,6 +1440,8 @@ def _dispatch(args, conn, settings, today) -> int:
         return _event(args, conn, today)
     elif args.cmd == "connect":
         return _connect(args, conn)
+    elif args.cmd == "circle":
+        return _circle(args, conn)
     elif args.cmd == "message":
         return _message(args, conn, settings)
     elif args.cmd in ("redraft", "reroll"):
@@ -1918,6 +1941,32 @@ def _message(args, conn, settings) -> int:
 
 
 
+def _circle(args, conn) -> int:
+    a = args.action
+    if a == "list":
+        circles = connections.list_circles(conn)
+        if not circles:
+            print("No circles yet: crm circle new \"Uni friends\" <ids>")
+        for c in circles:
+            who = ", ".join(m["name"] + (" (archived)" if m["archived"] else "") for m in c["members"])
+            print(f"#{c['id']:<4} {c['name']}: " + (who or "nobody yet"))
+    elif a == "new":
+        cid = connections.new_circle(conn, args.name, args.ids)
+        print(f"Made circle #{cid}" + (f" with {len(set(args.ids))} people" if args.ids else ""))
+    elif a == "rename":
+        connections.rename_circle(conn, args.circle, args.name)
+        print("Renamed")
+    elif a == "delete":
+        name = connections.get_circle(conn, args.circle)["name"]
+        connections.delete_circle(conn, args.circle)
+        print(f"Deleted {name}")
+    elif a == "add":
+        print(f"Added {connections.add_to_circle(conn, args.circle, args.ids)}")
+    elif a == "remove":
+        print(f"Removed {connections.remove_from_circle(conn, args.circle, args.ids)}")
+    return 0
+
+
 def _connect(args, conn) -> int:
     a = args.action
     if a == "list" and args.id is not None:
@@ -1930,6 +1979,8 @@ def _connect(args, conn) -> int:
             print(f"  Met through {m['name']} (#{m['id']})" + (f": {where}" if where else ""))
         if info["introduced"]:
             print("  Introduced you to " + ", ".join(f"{p['name']} (#{p['id']})" for p in info["introduced"]))
+        if info["circles"]:
+            print("  In circles: " + ", ".join(f"{x['name']} (#{x['id']})" for x in info["circles"]))
         for x in info["links"]:
             lid = f"#{x['id']:<4}" if x["id"] else "     "
             note = f", {x['note']}" if x["note"] else ""

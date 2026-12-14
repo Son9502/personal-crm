@@ -739,6 +739,9 @@ dialog.find::backdrop { background: rgb(0 0 0 / 0.35); }
 .cg-hull-label { font-size: 12px; font-weight: 600; fill: var(--muted); pointer-events: none; }
 .cg-circle-group + .cg-circle-group { margin-top: 0.5rem; }
 .cg-circle-group h3 { margin: 0; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.72rem; }
+.cg-circle-group li button.link.small { margin-left: 0.4rem; }
+.conn-circles .filters { align-items: flex-end; }
+.conn-circles .chips { margin-top: 0.3rem; }
 
 /* ----- page layouts: Today, Drafts, a contact's page ----- */
 .today-head { margin-bottom: 1rem; }
