@@ -4,6 +4,8 @@ import { daysFromToday, friendlyDay } from '../dates.ts'
 import { WORDS } from '../attachments.ts'
 import type { OutboxItem } from '../types.ts'
 import AttachmentBox from './AttachmentBox.tsx'
+import Avatar from './Avatar.tsx'
+import { usePhotoIds } from '../photoIds.ts'
 import SendNowButton from './SendNowButton.tsx'
 import { fmtClock, fmtDateTime, fmtDay } from '../prefs.ts'
 
@@ -30,6 +32,7 @@ function localWhen(iso: string): string {
 }
 
 export default function DraftCard({ item, onChanged, showName = true }: Props) {
+  const photoIds = usePhotoIds()
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(item.body)
   const [busy, setBusy] = useState(false)
@@ -80,12 +83,16 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
   return (
     <article className={`card draft status-${item.status}`}>
       <header className="draft-head">
-        <div>
+        <div className="with-face">
+          {showName && <Avatar id={item.contact_id} name={item.name} photoId={photoIds.get(item.contact_id)}
+            kind={item.kind} size={32} />}
+          <div>
           {showName && <strong>{item.name}</strong>}
           {showName && item.kind === 'group' && <span className="badge">group</span>}
           <span className={showName ? 'muted' : ''}>
             {showName && ' · '}{item.label ?? 'occasion removed'}
           </span>
+          </div>
         </div>
         <div className="muted small">
           #{item.id} · {friendlyDay(item.send_on)}

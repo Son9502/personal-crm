@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError, get, post } from '../api.ts'
 import type { Contact, ContactDetail } from '../types.ts'
+import Avatar from '../components/Avatar.tsx'
 import ChatPicker from '../components/ChatPicker.tsx'
 import { splitTags } from '../format.ts'
 import { useAction } from '../useAction.ts'
@@ -132,13 +133,16 @@ export default function Contacts() {
         {paged.rows.map((c) => (
           <li key={c.id}>
             <Link to={`/contacts/${c.id}`} className="card contact-row">
-              <div>
+              <div className="contact-main">
+                <Avatar id={c.id} name={c.name} photoId={c.photo_id} kind={c.kind} />
+                <div>
                 <strong>{c.name}</strong> <span className="id-chip" title="Its id, for crm commands">#{c.id}</span>
                 {c.nickname && <span className="muted"> ({c.nickname})</span>}
                 {c.is_me && <span className="badge you">you</span>}
                 {c.kind === 'group' && <span className="badge">group</span>}
                 <div className="muted small">{c.kind === 'group' ? 'Group chat' : c.handle}</div>
                 {c.notes && <div className="muted small about-line">{c.notes}</div>}
+                </div>
               </div>
               <div className="row-meta small">
                 {c.tags.map((t) => <span key={t} className="badge">{t}</span>)}

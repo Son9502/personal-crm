@@ -171,6 +171,10 @@ export interface Contact {
   last: string | null
   /** This contact is you (CRM_MY_HANDLE, or marked): no drafts, reminders or report. */
   is_me: boolean
+  /** Their photo's id (changes when the photo does): /contacts/{id}/photo. null: none. */
+  photo_id: number | null
+  /** upload: you chose it; contacts: from the Contacts app (a later import may refresh it). */
+  photo_source: 'upload' | 'contacts' | null
   /** They have a birthday on file. */
   has_birthday?: boolean
 }
@@ -641,6 +645,8 @@ export interface GraphNode {
   kind: 'me' | 'person' | 'group' | 'event'
   /** Events only. */
   day?: string
+  /** People only: their photo (see Contact.photo_id). */
+  photo_id?: number | null
   tags: string[]
   about: string | null
   links: number

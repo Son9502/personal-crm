@@ -117,6 +117,19 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   (of up to 25 people; a tag like "Coworkers" suggests work): Link them or Not related.
   Merging contacts moves their connections. Stays on this Mac: never in texts, the digest,
   the menu bar or exports. Schema v35.
+- **Contact photos**: a photo for each person or group chat, on the contacts list, their
+  page, draft cards, the Today page (on today, reminders, longest since in touch, coming
+  up) and the connections graph's panel; people without one get their initials in a colour
+  of their own. Click the photo on their page, or **drop a picture** on the top of it, and
+  choose which part shows (drag, zoom, arrow keys) before it's saved; **Adjust** reframes
+  one you have. A JPEG, PNG, HEIC, GIF or TIFF, or **bring them in from the Contacts app** (Import contacts → Photos from the
+  Contacts app, or `crm contact photo --from-contacts`): each card's picture goes to the
+  person with one of its numbers or emails, filling gaps and refreshing earlier ones from
+  Contacts, never replacing one you chose; **Check first** shows what would change. Each is
+  kept as a small JPEG (at most 512 pixels across), encrypted in media.db with message
+  attachments, and cleaned up when replaced or removed. Merging keeps a photo. Never in
+  texts, the digest, the menu bar or exports. `crm contact photo` sets, saves or removes
+  one. Schema v36.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

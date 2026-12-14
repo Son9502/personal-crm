@@ -4,6 +4,8 @@ import { ApiError, del, get, patch, post } from '../api.ts'
 import { whenText } from '../format.ts'
 import type { Reminder } from '../types.ts'
 import { useAction } from '../useAction.ts'
+import { usePhotoIds } from '../photoIds.ts'
+import Avatar from './Avatar.tsx'
 import { fmtUtcDay } from '../prefs.ts'
 
 const IN_DAYS: [number, string][] = [[0, 'Today'], [1, 'Tomorrow'], [3, 'In 3 days'], [7, 'In a week'],
@@ -80,6 +82,7 @@ export function ReminderList({ rows, busy, onDone, onRemove, showName = false }:
   rows: Reminder[]; busy: boolean; showName?: boolean
   onDone: (r: Reminder, done: boolean) => void; onRemove?: (r: Reminder) => void
 }) {
+  const photoIds = usePhotoIds()
   return (
     <ul className="plain timeline">
       {rows.map((r) => (
@@ -88,7 +91,8 @@ export function ReminderList({ rows, busy, onDone, onRemove, showName = false }:
             {r.done_at ? `done ${fmtUtcDay(r.done_at)}` : whenText(r.days_left)}
           </span>
           <span className="grow">
-            {showName && <><Link to={`/contacts/${r.contact_id}`}>{r.name}</Link>: </>}
+            {showName && <><Avatar id={r.contact_id} name={r.name} photoId={photoIds.get(r.contact_id)} size={22} />{' '}
+              <Link to={`/contacts/${r.contact_id}`}>{r.name}</Link>: </>}
             {r.body}
           </span>
           <span className="actions small">

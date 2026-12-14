@@ -41,6 +41,9 @@ crm occasion edit 2 --date 06-03           # pending messages for the old date a
 crm contact remove 1                        # asks first; deletes their messages too
 crm contact me                              # which contact is you (found from CRM_MY_HANDLE)
 crm contact me 4                            # mark #4 as you (--not: it isn't you)
+crm contact photo 4 ~/Pictures/jo.jpg       # their photo (JPEG, PNG, HEIC, GIF, TIFF); no file: which they have
+crm contact photo 4 --save jo.jpg           # write it out (--remove: take it away)
+crm contact photo --from-contacts           # pictures from the Contacts app (--dry-run: just say)
 
 # tags: give a holiday to everyone with a tag, including people tagged later
 crm tag add family 1 4 7                    # tags are made the first time you use them

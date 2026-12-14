@@ -242,6 +242,32 @@ newest first: events, messages Carmen sent or skipped, notes, catch-ups, calls, 
 you texted each month (counts only), gifts given, reminders done, milestones and when they
 were added. Click a type to hide it (remembered on that browser), or search.
 
+### Photos
+
+Click the circle at the top of someone's page to give them a photo (a JPEG, PNG, HEIC, GIF
+or TIFF), or drag a picture from Finder or Photos onto the top of their page (it lights up:
+"Drop to use as …"). Before it's saved, choose which part shows: drag the picture inside the
+frame, zoom with the slider, scroll or a pinch, nudge with the arrow keys (+ and − zoom);
+the circle is what lists show. **Adjust** reframes the photo they have; **Change** picks
+another; **Remove** takes it away. (A HEIC can only be framed in Safari; elsewhere use it as
+it is, and lists show its middle.) People without one show their initials in a colour of
+their own. Photos show on the contacts list, their page, draft cards, the Today page and
+the connections graph.
+
+To bring in the pictures you already have in the Contacts app: **Contacts → Import →
+Photos from the Contacts app**. Each card's picture goes to the person here with one of its
+numbers or emails. People without a photo get one, and photos that came from Contacts
+before are refreshed (run it again after changing a picture there), but a photo you chose
+yourself is never replaced. **Check first** says what would change without changing
+anything. Contacts is asked card by card, so it takes about 15 seconds per 300 cards; it
+opens Contacts in the background if it isn't open. In Terminal: `crm contact photo
+--from-contacts` (`--dry-run` to check).
+
+Each photo is kept small (at most 512 pixels across, as a JPEG) and encrypted with the rest
+of Carmen, and deleted when you replace or remove it. Merging two contacts keeps the kept
+one's photo, or brings the other's if it had none. Photos never leave this Mac: not in
+texts, the digest, the menu bar or exports.
+
 ### Connections
 
 The **Connections** page draws who you met through whom and who knows whom, with you in

@@ -87,6 +87,12 @@ What the app reads, what it stores, and how it's locked down.
   names, nickname, numbers, emails, birthday, other dates and group names are asked for;
   never notes, addresses or photos. Nothing is saved until you import, and then only the
   people you pick. Tests can't reach the real Contacts app (`conftest.py` blocks it).
+- **Contact photos are encrypted** in media.db with message attachments (the same Keychain
+  key), shrunk to a small JPEG first. The web app is told not to cache them, so they're never
+  in the browser's cache on disk. Pictures from the Contacts app are only read when you ask
+  (Photos from the Contacts app, `crm contact photo --from-contacts`), go to a private
+  temporary folder (0700) and are deleted straight after. Never in texts, the digest, the
+  menu bar or exports.
 - **Connections stay in the database**: who introduced you to whom and who knows whom
   are never in the texted digest, the menu bar, `crm export` or anything sent. Suggestions
   use only who's in a group chat (already counted for patterns), who was at an event and

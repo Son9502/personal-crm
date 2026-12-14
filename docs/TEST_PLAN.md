@@ -83,6 +83,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M55 | Events | None |
 | M56 | Import from Calendar | None |
 | M57 | Connections | None |
+| M58 | Contact photos | None |
 
 ### M1. Setup and encryption
 
@@ -1293,6 +1294,36 @@ You need a contact marked as you (Settings, or `crm contact me <id>`).
 | 57.22 | `crm connect link me <C's id> --as close --note m57` then `crm connect list <C's id>` | "You (#…): close friends, m57" | |
 | 57.23 | `crm connect list` | The whole picture with circles | |
 | 57.24 | Clean up: B → **Clear** and **Remove** each link; A and C → **Remove** each link; delete "m57 party" | A, B and C have no connections; the graph is as before | |
+
+### M58. Contact photos
+
+About 10 minutes. Merge, then `make restart` (schema v36; a backup is made first). Nothing is sent.
+Use a test contact T, and a photo on this Mac (a HEIC from Photos and a PNG screenshot both work).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 58.1 | **Contacts** | Each person has a photo or their initials in a coloured circle; group chats show # | |
+| 58.2 | Open T | Their initials at the top left, with **Add photo** under them | |
+| 58.3 | Click the circle (or **Add photo**) → pick a JPEG | A frame with the picture and a circle: drag it, use the slider, scroll, then arrow keys and + / − (click the frame first) | |
+| 58.3a | **Cancel**, then pick it again and press Escape | Nothing changes either time | |
+| 58.3b | Pick it again, frame the face, **Use photo** | "T's photo is set."; it shows round, framed as chosen, at the top and in the contacts list | |
+| 58.4 | **Adjust** → zoom in on part of it → **Use photo** | Only that part shows now | |
+| 58.4a | Drag a PNG from Finder onto T's name at the top of the page | The top lights up: "Drop to use as T's photo"; dropping opens the frame; **Use photo** replaces it everywhere | |
+| 58.4b | Drag a picture over the page and away again without dropping | The highlight goes; nothing changes | |
+| 58.4c | In Chrome or Firefox, pick a HEIC (in Safari skip this) | "This browser can't show that picture…" with **Use it as it is**; it's saved and lists show its middle | |
+| 58.5 | **Change** → pick a text or PDF file (or drop one) | "That isn't a photo: use a JPEG, PNG, HEIC, GIF or TIFF"; the photo is unchanged | |
+| 58.6 | `crm contact photo <T's id>` | "T: a photo you chose" | |
+| 58.7 | `crm contact photo <T's id> --save /tmp/m58.jpg`, open it | A small JPEG (at most 512 pixels across); then delete /tmp/m58.jpg | |
+| 58.8 | **Connections** → click T (if T is on the graph) | Their photo beside their name in the panel | |
+| 58.8a | **Drafts** (with a draft for someone with a photo) and **Today** | Their photo beside their name on the draft card, and on Today's On today, reminders, Longest since you were in touch and Coming up; initials for people without one | |
+| 58.9 | Quit the Contacts app. **Contacts → Import → Photos from the Contacts app → Check first** | After about 15 s per 300 cards (Contacts opens in the background): "N card(s) with a picture. Would add …, … not anyone here"; **Who would get one** lists names; nothing changes | |
+| 58.10 | `crm contact photo --from-contacts --dry-run` | The same counts | |
+| 58.11 | **Bring in photos** | "Added …"; those people now have photos, marked "from Contacts" on their page; T's (yours) is kept | |
+| 58.12 | **Bring in photos** again | Everything "unchanged" (or "kept"); nothing added | |
+| 58.13 | On someone with a photo from Contacts: **Remove**, then **Bring in photos** | It comes back (a gap is filled again) | |
+| 58.14 | Merge two test contacts where only the other has a photo (Merge with…) | The plan says "their photo"; after merging the kept one has it | |
+| 58.15 | `crm export`, open contacts.csv | No photo column, no picture data | |
+| 58.16 | Clean up: T → **Remove** | Initials again | |
 
 ## 3. When to run what
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, get, post, put } from '../api.ts'
+import Avatar from '../components/Avatar.tsx'
 import { Suggestions } from '../components/ConnectionsSection.tsx'
 import PersonSelect from '../components/PersonSelect.tsx'
 import { LINK_KINDS, personOptions } from '../connectionsShared.ts'
@@ -502,7 +503,11 @@ function Selected({ n, data, edges, byId, onLink }: {
   return (
     <section className="card stack">
       <div>
-        <h2>{n.name} <span className="id-chip">#{n.id}</span></h2>
+        <div className="cg-selected-head">
+          {typeof n.id === 'number' && <Avatar id={n.id} name={n.name} photoId={n.photo_id}
+            kind={n.kind === 'group' ? 'group' : 'person'} size={48} />}
+          <h2>{n.name} <span className="id-chip">#{n.id}</span></h2>
+        </div>
         {n.about && <p className="muted small">{n.about}</p>}
         {n.tags.length > 0 && <p className="small">{n.tags.map((t) => <span key={t} className="badge">{t}</span>)}</p>}
       </div>
