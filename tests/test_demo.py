@@ -54,6 +54,9 @@ def test_made_up_people(demo_env):
         assert statuses.get("draft") and statuses.get("approved") and statuses.get("sent")
         assert conn.execute("SELECT COUNT(*) FROM contact_activity_days").fetchone()[0] > 100
         assert conn.execute("SELECT COUNT(*) FROM tidy_suggestions").fetchone()[0] >= 1
+        assert conn.execute("SELECT COUNT(*) FROM connections").fetchone()[0] >= 5        # Connections isn't empty
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM named_circles").fetchone()[0] == 2
         handles = [r[0] for r in conn.execute("SELECT handle FROM contacts")]
         assert all("555" in h or "example.com" in h or "77009001" in h for h in handles)   # fake numbers only
         demo.seed(conn, s, TODAY)                                   # only once

@@ -11,7 +11,7 @@ and sends iMessages **only after you approve them**.
 Everything stays on your Mac: an encrypted SQLite database, a key in the Keychain,
 and no server.
 
-![A short tour: reviewing and approving a draft, the calendar, a contact, the report](docs/images/tour.gif)
+![A short tour: Today, reviewing and approving a draft, the calendar, a contact, connections, the report](docs/images/tour.gif)
 
 <sub>All screenshots are from `make demo`: made-up people, nothing real.</sub>
 
@@ -37,16 +37,23 @@ Keychain item keep the name personal-crm.</sub>
 - **Keeps you in touch:** who you haven't talked to in a while, notes, follow-up
   reminders, family and gift ideas, and how often you talk (Messages, WhatsApp and call
   counts; never message text). Once a month it suggests who to archive and who to add.
-- **A web app** on the Mac, and on your phone over Tailscale; a menu bar icon; a CLI.
+- **Remembers who knows whom:** who introduced you, family, friends and coworkers as a
+  graph, with circles (families, group chats, events, tags, and your own like "Book club")
+  and suggestions for who might know each other. **Events** keep who was there, and can
+  draft a thank-you to everyone the day after.
+- **A web app** on the Mac (a sidebar, and a tab bar on your phone over Tailscale); a menu
+  bar icon; a CLI.
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![Drafts waiting for approval](docs/images/drafts.png) | ![The calendar: birthdays, holidays, messages, reminders](docs/images/calendar.png) |
-| **Drafts:** review, edit, approve or skip; nothing sends without you | **Calendar:** dates, holidays, messages going out, reminders, who's due |
-| ![A contact: notes, messages waiting, writing a one-off message](docs/images/contact.png) | ![The report: how often you're in touch with each person](docs/images/report.png) |
-| **A contact:** what's waiting, notes, family, gift ideas, history | **Report:** messages each way, usual rhythm, who's slipping (counts only) |
+| ![Today: what needs you, this week, who's been longest](docs/images/today.png) | ![Drafts waiting for approval](docs/images/drafts.png) |
+| **Today:** drafts to review, reminders, who to reach out to, this week's dates | **Drafts:** review, edit, approve or skip; nothing sends without you |
+| ![A contact: notes, messages waiting, writing a one-off message](docs/images/contact.png) | ![The calendar: birthdays, holidays, events, messages, reminders](docs/images/calendar.png) |
+| **A contact:** what's waiting, rhythm, notes, family, gift ideas, history | **Calendar:** dates, holidays, events, messages going out, reminders, who's due |
+| ![Connections: who knows whom, as a graph, with circles](docs/images/connections.png) | ![The report: how often you're in touch with each person](docs/images/report.png) |
+| **Connections:** who introduced you, who knows whom, circles and suggestions | **Report:** messages each way, usual rhythm, who's slipping (counts only) |
 | ![Monthly suggestions: archive or add](docs/images/suggestions.png) | <img src="docs/images/phone.png" alt="The web app on a phone" width="260"> |
 | **Tidy-up:** who to archive, who to add, once a month | **On your phone**, over Tailscale (your devices only) |
 

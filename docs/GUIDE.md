@@ -224,16 +224,16 @@ in for 30 days, through restarts. So far it has:
   people have no rhythm yet, and recent notes sit on the right.
 - **Editing a written message** lists the unsent drafts that still use the old wording,
   with a **Redraft them** button (the terminal prints the matching `crm redraft` ids).
-- **Report:** everyone (or one tag) over the last 3 to 24 months, longest silence first;
-  click any column header to sort by it (again to reverse). Averages (how often you start,
-  messages and calls a month per person) sit above it, and **See it as → Graph** shows
-  messages and calls month by month:
+- **Report:** **People**, **By tag** or **Compare** at the top, with the period (3 to 24
+  months) and, for People, a tag. People opens with four tiles (in touch, slipping, how
+  often you start, messages a month), then the month-by-month chart beside Messages or
+  WhatsApp (and calls, when this Mac has call history), then everyone, longest silence
+  first; click any column header to sort by it (again to reverse). The table has
   messages sent and received, months in touch, a monthly trend, each person's usual
-  rhythm, last in touch with a **slipping** marker; summary figures; a per-tag view with
-  the median gap and who's slipping. Each contact's page says their rhythm ("usually every
+  rhythm, last in touch with a **slipping** marker. **By tag** has the median gap and
+  who's slipping for each tag. Each contact's page says their rhythm ("usually every
   9 days; it's been 30 days") above a 12-month activity chart (with a table view).
-  The Graph view also splits your messages between Messages and WhatsApp, and has
-  **Compare people**: up to 3 people or group chats as lines, messages or calls a month
+  **Compare** puts up to 3 people or group chats as lines, messages or calls a month
   (each keeps its colour while you change the others; a contact's Activity tab has a
   **Compare … with others** link). The By tag view ranks tags by messages in bars; someone
   with two tags counts in both, so they don't add up to your total. Every chart has
@@ -352,7 +352,8 @@ people show on the graph even before you've linked them. From the terminal:
 To move around: drag the background, or use the arrow keys (click the graph first). To
 zoom: scroll, pinch, double-click, the **+ − Fit** buttons, or + and − (0 fits everything
 again). Drag people to arrange them (**Reset** puts them back). Search a name and press
-Enter to go to them, or pick a tag. **Spacing** packs people closer together (**Dense**:
+Enter to go to them, or pick a tag (both at the top). **Key**, at the bottom left of the
+graph, says what the shapes and lines mean (open it once and it stays open). **Spacing**, above the graph, packs people closer together (**Dense**:
 bigger names, less room) or spreads them out (**Spread out**: more room between them, zoom in
 to read the names); it's remembered, and puts dragged people back.
 
@@ -362,8 +363,9 @@ people), or share a tag (of up to 25 people, so a big "Friends" tag doesn't pair
 **Link them** links them as friends, or as the tag suggests: a tag with work, colleague,
 office, team or job in its name means work; family, cousin or relative means family; close,
 best or bff means close friends (change it on either page); **Not related**
-stops suggesting them. They come five at a time (**Show more**, **Show all**), in a list
-that scrolls; the graph draws dashed lines for the first 20. You and archived people are left out. `crm connect` does all of
+stops suggesting them. On the Connections page they come one at a time on the right
+("1 of 14", **Next** for the following one); on someone's page, five at a time (**Show
+more**, **Show all**) in a list that scrolls. The graph draws dashed lines for the first 20. You and archived people are left out. `crm connect` does all of
 this in Terminal. Connections never leave this Mac: not in texts, the digest, the menu
 bar or exports.
 
@@ -464,7 +466,9 @@ number again. Nothing is ever deleted by a suggestion.
 opens it logged in. It's for trying things out, showing the app, and screenshots:
 
 - its own folder (`~/.personal-crm-demo`, or `CRM_DEMO_HOME`), with a plain database of
-  made-up people, activity, reminders, family, gift ideas and messages in every state
+  made-up people, activity, reminders, family, gift ideas, connections, two events, two
+  circles and messages in every state (an existing demo keeps what it had: `crm demo
+  --reset` gets the new ones)
 - its own API token, kept in that folder: never your Keychain token
 - always dry run, and the digest is never texted to anyone
 - it never reads Messages, WhatsApp, call history, the Contacts app or Calendar, and never runs

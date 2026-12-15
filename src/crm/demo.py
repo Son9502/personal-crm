@@ -90,8 +90,9 @@ PEOPLE = [
 
 def seed(conn, settings, today: date) -> None:
     """Fill an empty demo database: people, dates, tags, notes, reminders, family, gift
-    ideas, made-up activity counts, a few messages in each state, and the first drafts."""
-    from . import family, gifts, manage, notes, onetap, reminders, service, tags, tidy
+    ideas, connections, events and circles, made-up activity counts, a few messages in each
+    state, and the first drafts."""
+    from . import connections, events, family, gifts, manage, notes, onetap, reminders, service, tags, tidy
 
     if conn.execute("SELECT 1 FROM contacts").fetchone():
         return
@@ -121,6 +122,22 @@ def seed(conn, settings, today: date) -> None:
     notes.add_touch(conn, ids["Grace Liu"], today, "call", day=today - timedelta(days=4))
     reminders.add(conn, ids["Priya Raman"], "Ask how the climbing trip went", today + timedelta(days=2), today)
     reminders.add(conn, ids["Alex Kim"], "Send the photos from the reunion", today + timedelta(days=8), today)
+
+    # who knows whom, two events and two circles, so Connections has something to draw
+    for a, b, kind in (("Grace Liu", "Sam Rivera", "family"), ("Maya Chen", "Priya Raman", "close"),
+                       ("Maya Chen", "Tomi Adeyemi", "friends"), ("Alex Kim", "Noor Haddad", "friends"),
+                       ("Jordan Okafor", "Diego Alvarez", "work"), ("Diego Alvarez", "Rosa Martinez", "work")):
+        connections.link(conn, ids[a], ids[b], kind)
+    connections.set_met_through(conn, ids["Priya Raman"], ids["Maya Chen"], note="her birthday, 2019")
+    connections.set_met_through(conn, ids["Ben Carter"], ids["Alex Kim"])
+    offsite = events.add(conn, "Team offsite", (today - timedelta(days=40)).isoformat(), today,
+                         place="Cabin on the lake",
+                         people=[ids["Jordan Okafor"], ids["Diego Alvarez"], ids["Rosa Martinez"]])
+    events.add_people(conn, offsite, [ids["Ellis Park"]], met=True)
+    events.add(conn, "Book club dinner", (today + timedelta(days=5)).isoformat(), today, place="Ramen place",
+               starts_at="7pm", people=[ids["Maya Chen"], ids["Priya Raman"], ids["Tomi Adeyemi"]])
+    connections.new_circle(conn, "Book club", [ids["Maya Chen"], ids["Priya Raman"], ids["Tomi Adeyemi"]])
+    connections.new_circle(conn, "Uni friends", [ids["Alex Kim"], ids["Noor Haddad"], ids["Ben Carter"]])
 
     _activity(conn, ids, today)
 
