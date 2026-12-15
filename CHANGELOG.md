@@ -20,6 +20,9 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   in headless Chromium (desktop and phone) against a fresh demo, and walks the main
   journeys: logging in, ⌘K, the Calendar, the Report, approving a draft. A page with a
   script error, a server error or something wider than a phone fails. CI runs them too.
+- **Tests for hooks and components** (149 web app tests): talking to the server, busy and
+  error handling, pages of a list, a draft's buttons (approve, edit, skip, WhatsApp) and the
+  Events page, in a pretend browser with a fake server. Nothing in the app changed.
 
 ## v5: Carmen, send times, photos, events, connections and a new look
 
