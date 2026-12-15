@@ -94,6 +94,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M66 | Report and Connections layouts | None |
 | M67 | Message a circle | None (drafts only; skip them after) |
 | M68 | Web app tests (Vitest) | None |
+| M69 | Calendar days and chart scales | None |
 
 ### M1. Setup and encryption
 
@@ -1514,12 +1515,24 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 5 passed`, `Tests 50 passed`, in about a second | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test` | 50 passed both times | |
+| 68.1 | `cd web && npm test` | `Test Files 7 passed`, `Tests 93 passed`, in about a second | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 93 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
 | 68.6 | Connections: Spacing Dense, then Spread out; Message on a circle and type `{first}` | The map squeezes and spreads as before; the preview fills the first name | |
+
+### M69. Calendar days and chart scales
+
+About 5 minutes. `cd web && npm run build`, then `make restart` (and ⌘R in an open tab).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 69.1 | Calendar, month view; step forward through to next February and back | Each month shows whole weeks starting on your week start (Settings), with every day of the month; no month is skipped or shown twice | |
+| 69.2 | Settings → week starts Monday, back to Calendar (month and week) | Weeks start on Monday; the week view shows Monday to Sunday | |
+| 69.3 | Open `/app/calendar?day=2026-02-31` | Today's month (the impossible day is ignored), not March | |
+| 69.4 | Open `/app/calendar?day=2028-02-29&view=week` | The week holding 29 Feb 2028 | |
+| 69.5 | Report: the Messages chart; a contact's Activity tab; Report → By tag; Report → Compare | Each y-axis has three lines (0, half, top), all whole numbers, and the top is just above the tallest bar or point | |
 
 ## 3. When to run what
 

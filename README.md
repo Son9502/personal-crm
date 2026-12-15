@@ -61,8 +61,9 @@ Keychain item keep the name personal-crm.</sub>
 
 Python 3.12 · FastAPI · SQLCipher (SQLite, encrypted; key in the macOS Keychain) ·
 React + TypeScript (Vite) · AppleScript for Messages · launchd · rumps (menu bar) ·
-Tailscale (phone access) · Ollama (optional, local). About 890 automated tests (pytest)
-plus a written manual test plan; 24 schema migrations, each with an automatic backup.
+Tailscale (phone access) · Ollama (optional, local). About 1,170 automated tests for the
+Python (pytest) and 90 for the web app (Vitest), plus a written manual test plan; 37 schema
+migrations, each with an automatic backup.
 
 ## Privacy at a glance
 
@@ -138,7 +139,7 @@ ops/install-daily.sh            # run every morning (see the Guide: The daily ru
 ```bash
 pytest                       # uses a temp, unencrypted DB and dry-run sending
 ruff check src tests         # Python lint (uv pip install -e ".[dev]" installs it)
-cd web && npm test                         # web app tests (Vitest)
+cd web && npm test                         # web app tests (Vitest): graph layout, calendar days, chart scales, dates
 cd web && npm run lint && npm run build   # web app: lint, type-check, build
 ops/screenshots.sh           # regenerate docs/images from a fresh demo (needs playwright, pillow)
 ```

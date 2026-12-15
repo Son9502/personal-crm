@@ -2,6 +2,7 @@ import DatePhrase from '../components/DatePhrase.tsx'
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, get } from '../api.ts'
+import { addDays, addMonths, daysBetween, isDay, range, toDate } from '../calendarDates.ts'
 import { chipHref } from '../calendarLinks.ts'
 import { friendlyDay, todayIso } from '../dates.ts'
 import { fmtClock, fmtDay, prefs } from '../prefs.ts'
@@ -26,52 +27,6 @@ const SHOWN_KEY = 'calendar:hidden'
 
 const STATUS_TEXT: Record<string, string> = {
   draft: 'to review', approved: 'approved', sent: 'sent', failed: 'failed', unknown: 'check Messages',
-}
-
-// ---------- local-day helpers (YYYY-MM-DD, no time zones) ----------
-
-const pad = (n: number) => String(n).padStart(2, '0')
-function toDate(day: string): Date {
-  const [y, m, d] = day.split('-').map(Number)
-  return new Date(y, m - 1, d)
-}
-function toIso(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-function addDays(day: string, n: number): string {
-  const d = toDate(day)
-  d.setDate(d.getDate() + n)
-  return toIso(d)
-}
-function weekStartOf(day: string, mondayFirst: boolean): string {
-  const back = (toDate(day).getDay() - (mondayFirst ? 1 : 0) + 7) % 7
-  return addDays(day, -back)
-}
-function addMonths(day: string, n: number): string {
-  const d = toDate(day)
-  return toIso(new Date(d.getFullYear(), d.getMonth() + n, 1))
-}
-function isDay(text: string | null): text is string {
-  return !!text && /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(toDate(text).getTime())
-}
-
-/** The days shown: a whole month as full weeks, or one week. */
-function range(view: 'month' | 'week', anchor: string, mondayFirst: boolean): { start: string; end: string } {
-  if (view === 'week') {
-    const start = weekStartOf(anchor, mondayFirst)
-    return { start, end: addDays(start, 6) }
-  }
-  const first = anchor.slice(0, 8) + '01'
-  const last = addDays(addMonths(first, 1), -1)
-  const start = weekStartOf(first, mondayFirst)
-  const end = addDays(weekStartOf(last, mondayFirst), 6)
-  return { start, end }
-}
-
-function daysBetween(start: string, end: string): string[] {
-  const out: string[] = []
-  for (let d = start; d <= end; d = addDays(d, 1)) out.push(d)
-  return out
 }
 
 // ---------- one item ----------

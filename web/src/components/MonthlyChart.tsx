@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { monthLabel } from '../dates.ts'
+import { niceMax } from '../chartScale.ts'
 
 export interface MonthPoint { month: string; sent: number; received: number; calls: number }
 
@@ -7,11 +8,6 @@ const W = 720
 const H = 240
 const PAD = { top: 16, right: 12, bottom: 28, left: 44 }
 
-function niceMax(v: number): number {
-  if (v <= 4) return 4
-  const step = 10 ** Math.floor(Math.log10(v))
-  return Math.ceil(v / step) * step
-}
 
 /** Messages sent and received, month by month: grouped bars (sent, then received), one
  *  y-axis, a legend, and a tooltip per month. Colors are the validated categorical slots

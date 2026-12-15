@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { monthLabel } from '../dates.ts'
 import type { ActivityMonth } from '../types.ts'
+import { niceMax } from '../chartScale.ts'
 
 /** Messages sent and received per month: stacked columns (received at the base, sent
  *  on top), a legend, the busiest month labelled, a tooltip on hover and keyboard focus,
@@ -11,12 +12,6 @@ const PAD = { top: 18, right: 8, bottom: 22, left: 30 }
 const GAP = 2       // surface gap between stacked segments
 const RADIUS = 4    // rounded data end, square at the baseline
 
-function niceMax(v: number): number {
-  if (v <= 4) return 4
-  const step = 10 ** Math.floor(Math.log10(v))
-  for (const m of [1, 2, 2.5, 5, 10]) if (m * step >= v) return m * step
-  return 10 * step
-}
 
 /** A column segment with only its top corners rounded. */
 function topRounded(x: number, y: number, w: number, h: number, r: number): string {

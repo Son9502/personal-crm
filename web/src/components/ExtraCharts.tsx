@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { monthLabel } from '../dates.ts'
 import type { CompareData, TagReport } from '../types.ts'
+import { niceMax } from '../chartScale.ts'
 
 /* The Report's extra charts, built to the dataviz method: the form picked for the job (no
  * donuts: tags overlap, and bars on one baseline compare better), validated categorical
@@ -10,12 +11,6 @@ import type { CompareData, TagReport } from '../types.ts'
 const pct = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0)
 const fmt = (n: number) => n.toLocaleString()
 
-function niceMax(v: number): number {
-  if (v <= 4) return 4
-  const step = 10 ** Math.floor(Math.log10(v))
-  const m = v / step
-  return (m <= 2 ? 2 : m <= 5 ? 5 : 10) * step
-}
 
 // ---------- Messages or WhatsApp: one whole, two parts -> a tall segmented bar ----------
 

@@ -104,18 +104,21 @@ Keep this table in step with the tests: when a file gains or loses tests, update
 count and what it checks. `pytest --collect-only -q | grep :: | cut -d: -f1 | sort | uniq -c`
 prints the counts.
 
-## What the web app's tests cover (50 tests)
+## What the web app's tests cover (93 tests)
 
 [Vitest](https://vitest.dev) runs the TypeScript in `web/src` under Node, using the app's
 own Vite setup. Tests sit next to the code they test (`graphLayout.ts` and
 `graphLayout.test.ts`). They cover logic, not looks: layouts on a real screen are still
 checked by hand (M11 and the page suites) and with the demo's screenshots. Date tests fix
 "now" and build their times from local times, so they pass in any time zone (CI runs in
-UTC; `TZ=Pacific/Kiritimati npm test` tries a far-off one).
+UTC; `TZ=Pacific/Kiritimati npm test` tries a far-off one and `TZ=America/Los_Angeles` crosses
+the US clock changes).
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
 | Connections graph | `graphLayout.test.ts` | 10 | The same graph lays out the same way; you stay in the middle and everyone fits the frame; linked people end up closer than unlinked ones; an empty or one-person graph; `stretch` scales around the centre; `separate` pushes stacked names apart (you stay put) and leaves apart ones alone; **Spacing: dense < normal < spread, with no names overlapping at any of them**; `bounds` includes the names. |
+| Calendar days | `calendarDates.test.ts` | 23 | Adding days across a month, a year, Feb 28 in leap and other years, and **both US clock changes**; months land on the 1st (Jan 31 + 1 is Feb 1, not March); Sunday- and Monday-first weeks; **`?day=` must be a real day** (2026-02-31, month 13 and other shapes refused); the days on screen for a week and a month (February 2026 is exactly four Sunday weeks); **every month of 2026–2028 shows 4–6 whole weeks from the right weekday and holds the whole month**; listing days, both ends included. |
+| Chart scales | `chartScale.test.ts` | 20 | The top of every chart's y-axis (Report, a contact's activity, By tag, Compare): the smallest round number at or above the highest value, never under 4, with **a whole number on the half-way line** (7 → 8, 21 → 30, 101 → 150); NaN and negatives still give an axis; **checked for every value from 1 to 5000**. |
 | Calendar links | `calendarLinks.test.ts` | 9 | Each kind of item opens its page (event, holiday, Drafts, Reach out, the person, a relative's birthday on their People tab); **nothing to open gives no link, never `/contacts/undefined`**. |
 | Connections helpers | `connectionsShared.test.ts` | 7 | The message-a-circle preview fills `{first}` `{last}` `{name}` `{circle}` (one-word names, extra spaces, repeats, unknown placeholders left alone); people pickers leave out you, archived people and group chats, sort by name, put "You" first when asked and leave out anyone given; link kind labels. |
 | Dates | `dates.test.ts` | 12 | At 11:30 PM local time it's still today (todayIso, days from today, a day n days away); **whole days across a clock change**; "today", "tomorrow", "yesterday", "in 10 days", "10 days ago", the year only when far off; "4 days overdue"; gaps as days, weeks, months and years. |
