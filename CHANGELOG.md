@@ -180,6 +180,9 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   **Connections** has its search, Show, Tag and Add at the top, a bigger graph with the key
   and zoom on it, and on the right whoever you clicked, then suggestions one at a time
   (Link, Not related, Next), then your circles.
+- **Message a circle.** **Message** beside one of your circles (or `crm circle message`)
+  writes the same note to everyone in it: a draft each, with `{first}`, `{last}`, `{name}`
+  and `{circle}` filled in, to approve in Drafts like any other.
 - **The demo has connections, events and circles** (`crm demo --reset` to get them in an
   existing demo), and the README's screenshots and tour show the new layouts, Today and
   Connections included.

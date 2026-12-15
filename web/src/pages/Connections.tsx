@@ -6,6 +6,7 @@ import { Suggestions } from '../components/ConnectionsSection.tsx'
 import PersonSelect from '../components/PersonSelect.tsx'
 import { LINK_KINDS, personOptions } from '../connectionsShared.ts'
 import { bounds, layout, separate, type LayoutEdge, type Pos, type Size } from '../graphLayout.ts'
+import { todayIso } from '../dates.ts'
 import { fmtDay } from '../prefs.ts'
 import type { Contact, ConnectionsGraph, GraphEdge, GraphEdgeKind, GraphNode, LinkKind, NamedCircle } from '../types.ts'
 import { useAction } from '../useAction.ts'
@@ -109,6 +110,7 @@ export default function Connections() {
   const [keyOpen, setKeyOpen] = useState(() => { try { return localStorage.getItem(KEY_OPEN) === '1' } catch { return false } })
   const [adding, setAdding] = useState<number | null | false>(false)   // false: closed; a number: from them
   const [editing, setEditing] = useState<number | 'new' | null>(null)  // a named circle (its id), or a new one
+  const [messaging, setMessaging] = useState<number | null>(null)       // writing to a named circle (its id)
   const [moved, setMoved] = useState<Map<string, Pos>>(new Map())
   const [view, setView] = useState<View | null>(null)                // null: fit everything in
   const svg = useRef<SVGSVGElement | null>(null)
@@ -470,9 +472,21 @@ export default function Connections() {
                             onClick={() => { setCircle(circle === c.key ? null : c.key); setSelected(null) }}>
                             {c.name}</button>
                           <span className="muted small"> {c.members.length} {c.members.length === 1 ? 'person' : 'people'}</span>
-                          {c.circle_id !== undefined && editing === null && (
-                            <button className="link small" onClick={() => setEditing(c.circle_id!)}
-                              aria-label={`Edit ${c.name}`}>Edit</button>
+                          {c.circle_id !== undefined && editing === null && messaging === null && (
+                            <>
+                              <button className="link small" onClick={() => setEditing(c.circle_id!)}
+                                aria-label={`Edit ${c.name}`}>Edit</button>
+                              {c.members.length > 0 && (
+                                <button className="link small" onClick={() => setMessaging(c.circle_id!)}
+                                  aria-label={`Message everyone in ${c.name}`}>Message</button>
+                              )}
+                            </>
+                          )}
+                          {c.circle_id !== undefined && messaging === c.circle_id && (
+                            <CircleMessage circleId={c.circle_id} name={c.name} count={c.members.length}
+                              example={byId.get(String(c.members[0]))?.name ?? ''}
+                              onClose={() => setMessaging(null)}
+                              onDone={(m) => { setMessaging(null); done(m) }} />
                           )}
                         </li>
                       ))}
@@ -495,6 +509,60 @@ export default function Connections() {
         </aside>
       </div>
     </main>
+  )
+}
+
+/** What {first} {last} {name} {circle} become for someone (roughly: a nickname, if they have one, wins). */
+function fillCircle(text: string, name: string, circle: string): string {
+  const words = name.trim().split(/\s+/)
+  const parts: Record<string, string> = { first: words[0] ?? '', last: words.length > 1 ? words.at(-1)! : '', name, circle }
+  return text.replace(/\{(first|last|name|circle)\}/g, (_, k: string) => parts[k])
+}
+
+/** The same note to everyone in one of your circles: a draft each, to approve in Drafts. */
+function CircleMessage({ circleId, name, count, example, onClose, onDone }: {
+  circleId: number; name: string; count: number; example: string; onClose: () => void; onDone: (m: string) => void
+}) {
+  const [body, setBody] = useState('')
+  const [sendOn, setSendOn] = useState(todayIso)
+  const [sendAt, setSendAt] = useState('')
+  const act = useAction()
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    const r = await act.run(() => post<{ drafted: number }>(`/circles/${circleId}/message`,
+      { body, send_on: sendOn, send_at: sendAt || null }))
+    if (r) onDone(`Drafted ${r.drafted} message${r.drafted === 1 ? '' : 's'} for ${name}: approve each one in Drafts.`)
+  }
+
+  return (
+    <form className="stack cg-circle-message" onSubmit={save}>
+      <label htmlFor={`cm-${circleId}`} className="small">Message everyone in {name}</label>
+      <textarea id={`cm-${circleId}`} rows={3} value={body} disabled={act.busy} required
+        placeholder="Dinner on Friday, {first}?" onChange={(e) => setBody(e.target.value)} />
+      <p className="muted small">{'{first}'}, {'{last}'}, {'{name}'} and {'{circle}'} are filled in for each person.
+        Each of the {count} gets their own draft; nothing goes until you approve it.</p>
+      {body.trim() && example && (
+        <p className="small cg-circle-preview"><span className="muted">For {example}: </span>{fillCircle(body.trim(), example, name)}</p>
+      )}
+      <div className="filters">
+        <div className="field">
+          <label htmlFor={`cm-on-${circleId}`}>Send on</label>
+          <input id={`cm-on-${circleId}`} type="date" min={todayIso()} value={sendOn} disabled={act.busy}
+            onChange={(e) => setSendOn(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor={`cm-at-${circleId}`} title="Empty: with the daily run">At (optional)</label>
+          <input id={`cm-at-${circleId}`} type="time" value={sendAt} disabled={act.busy}
+            onChange={(e) => setSendAt(e.target.value)} />
+        </div>
+      </div>
+      {act.error && <p className="error">{act.error}</p>}
+      <div className="actions small">
+        <button className="primary" disabled={act.busy || !body.trim()}>Draft {count} message{count === 1 ? '' : 's'}</button>
+        <button type="button" className="link" onClick={onClose}>Cancel</button>
+      </div>
+    </form>
   )
 }
 

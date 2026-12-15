@@ -92,6 +92,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M64 | Contacts, Reach out and Tags layouts | None |
 | M65 | Calendar, Events, Holidays, Report, Settings and Help layouts; Connections spacing | None |
 | M66 | Report and Connections layouts | None |
+| M67 | Message a circle | None (drafts only; skip them after) |
 
 ### M1. Setup and encryption
 
@@ -1490,6 +1491,21 @@ About 5 minutes. Merge, then `make restart` (and ⌘R in an open tab). Nothing i
 | 66.11 | **Next** a few times | Each suggestion in turn; after the last it starts again | |
 | 66.12 | Click someone on the graph | Their links show at the top of the right side, in place of the hint | |
 | 66.13 | Phone width: Report and Connections | Report's tiles two across, charts stacked; Connections' zoom is a row at the top right of the graph, Key below it | |
+
+### M67. Message a circle
+
+About 5 minutes. Merge, then `make restart` (and ⌘R in an open tab). This makes drafts only; skip them at the end so nothing is sent.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 67.1 | Connections → Your circles | One of yours has **Edit** and **Message**; an empty one has only Edit | |
+| 67.2 | **Message**; type `Dinner on Friday, {first}?` | The preview reads "For <first person>: Dinner on Friday, <their first name>?"; the button says Draft N messages | |
+| 67.3 | Type `{nick}` and press Draft | "Unknown placeholder {nick}…"; nothing made | |
+| 67.4 | Fix the text, pick tomorrow and 6pm, **Draft** | "Drafted N messages for …: approve each one in Drafts." | |
+| 67.5 | Open **Drafts** | One draft per person in the circle, labelled with the circle's name, each with their own first name, tomorrow at 6pm | |
+| 67.6 | Archive someone in the circle, message it again | They get no draft | |
+| 67.7 | `crm circle message <id> "Hi {first}" --on <tomorrow>` | "Drafted N message(s) for … #ids" | |
+| 67.8 | Skip all the drafts from this test | Nothing goes out | |
 
 ## 3. When to run what
 

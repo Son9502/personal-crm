@@ -583,6 +583,11 @@ h1 .id-chip { font-size: 0.9rem; }
 .cg-side > .card { margin: 0; }
 .cg-hint p { margin: 0; }
 .conn-suggestion-one { margin: 0; }
+.cg-circle-message { margin: 0.5rem 0 0.25rem; padding: 0.75rem; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg); }
+.cg-circle-message p { margin: 0; }
+.cg-circle-message textarea { width: 100%; }
+.cg-circle-preview { padding: 0.4rem 0.6rem; background: var(--surface); border-radius: 6px; }
 @media (max-width: 700px) {
   .cg-key { position: static; max-width: none; margin-top: 0.5rem; }
   .cg-frame .cg-zoom { flex-direction: row; top: 0.5rem; bottom: auto; }

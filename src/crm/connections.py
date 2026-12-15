@@ -221,6 +221,46 @@ def list_circles(conn) -> list[dict]:
     return list(circles.values())
 
 
+CIRCLE_PLACEHOLDERS = ("first", "last", "name", "circle")
+
+
+def _check_circle_text(text: str) -> None:
+    import string
+    try:
+        fields = [f for _, f, _, _ in string.Formatter().parse(text) if f is not None]
+    except ValueError:
+        raise UserError("Unmatched { or } in the message: write {{ or }} for a literal brace") from None
+    unknown = sorted({f for f in fields if f not in CIRCLE_PLACEHOLDERS})
+    if unknown:
+        raise UserError(f"Unknown placeholder {{{unknown[0]}}}. Available: "
+                        + " ".join(f"{{{p}}}" for p in CIRCLE_PLACEHOLDERS))
+
+
+def message_circle(conn, circle_id: int, body: str, send_on, today, label: str | None = None,
+                   send_at: str | None = None) -> list[int]:
+    """The same note to everyone in a circle: a draft each, with {first}, {last}, {name}
+    and {circle} filled in for them, to approve one by one like any other draft. Archived
+    people are left out. Returns the new drafts' ids."""
+    from . import drafts, service
+    circle = get_circle(conn, circle_id)
+    body = (body or "").strip()
+    if not body:
+        raise UserError("The message is empty")
+    _check_circle_text(body)
+    people = conn.execute(
+        """SELECT c.* FROM named_circle_members m JOIN contacts c ON c.id = m.contact_id
+           WHERE m.circle_id = ? AND c.archived_at IS NULL AND c.is_me IS NOT 1
+           ORDER BY c.name COLLATE NOCASE""", (circle_id,)).fetchall()
+    if not people:
+        raise UserError(f"Nobody in {circle['name']} to message")
+    label = " ".join((label or "").split()) or circle["name"]
+    return [service.write_message(conn, p["id"],
+                                  body.format(first=drafts.first_name(p), last=drafts._last(p),
+                                              name=p["name"], circle=circle["name"]),
+                                  send_on, today, label, send_at)
+            for p in people]
+
+
 def circles_for(conn, contact_id: int) -> list[dict]:
     """The named circles someone is in ({id, name}), by name."""
     return [dict(r) for r in conn.execute(

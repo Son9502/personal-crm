@@ -159,6 +159,8 @@ crm connect link 7 9 --as work                        # they know each other: fa
 crm connect link me 7 --note "best friends"           # how you know someone (me: you)
 crm connect list 7                                    # someone's connections; no id: the whole picture
 crm connect suggest                                   # pairs in the same group chat or event; crm connect not 7 9
+crm circle new "Book club" 4 7 9                      # a circle you name (add, remove, rename, delete, list)
+crm circle message 1 "Ramen on Friday, {first}?"      # a draft each for everyone in it (--on, --at, --label)
 crm event add "Jo's party" --on 2026-12-05 --time 7pm --until 11pm --with 4 5 --met 9   # (--at, --notes)
 crm event edit 3 --message "So good to see you at {event}, {first}!"   # drafted for everyone there the day after
 crm event follow-up 3                                 # draft that message now, once it's over
