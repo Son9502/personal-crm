@@ -102,6 +102,8 @@ crm send-at 12 default       # back to the holiday's time or the daily run time
 
 # WhatsApp, one tap at a time (see the Guide)
 crm contact edit 4 --send-via whatsapp   # their approved messages wait for you to send
+crm contact whatsapp         # people you mostly WhatsApp who still go through Messages: switch them (asks first)
+crm contact whatsapp --keep 4 9   # keep those on Messages and stop suggesting them
 crm contact edit 4 --send-to maya@example.com   # which of their numbers/emails messages go to
 crm contact zones            # time zones for people abroad, from their number's country (asks first)
 crm whatsapp                 # what to send today, each with a link that opens WhatsApp
@@ -128,7 +130,8 @@ crm retry 4                  # try a failed message again
 crm unskip 4                 # bring back a skipped message as a draft
 crm verify                   # check Messages for what really happened (needs Full Disk Access)
 crm resolve 4 sent           # settle an 'unknown' message yourself
-crm contact edit 4 --service sms   # Android contact: send as SMS via your iPhone
+crm contact edit 4 --service sms   # Android contact: send as SMS via your iPhone (usually picked for you)
+crm contact edit 4 --service auto  # back to picking iMessage or SMS from your history
 
 crm sync-stats               # last-contacted dates and monthly activity (needs Full Disk Access)
 crm stale --days 90          # who you haven't talked to in a while

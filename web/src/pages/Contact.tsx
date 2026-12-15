@@ -20,6 +20,7 @@ import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm, TimezoneChoices 
 import { useAction } from '../useAction.ts'
 import { fmtUtcDay } from '../prefs.ts'
 import { theirClock } from '../sendTimes.ts'
+import { serviceText } from '../channels.ts'
 
 const UNSENT = ['draft', 'approved', 'failed', 'unknown']
 
@@ -55,6 +56,7 @@ export default function Contact() {
   const [flash, setFlash] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const removing = useAction()
+  const switching = useAction()
   const [params, setParams] = useSearchParams()
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const askedRaw = params.get('tab') ?? ''
@@ -139,9 +141,8 @@ export default function Contact() {
 
   const unsent = outbox.filter((x) => UNSENT.includes(x.status))
   const counts: Partial<Record<TabKey, number>> = { overview: unsent.length }
-  const service = contact.kind === 'group' ? null
-    : contact.send_via === 'whatsapp' ? 'WhatsApp (one tap)'
-      : contact.service ?? `auto (${contact.detected_service ?? 'imessage'})`
+  const service = serviceText(contact)
+  const wa = contact.whatsapp_suggestion
 
   const first = contact.nickname ?? contact.name.split(' ')[0]
   const rhythm = act?.last_synced && act.rhythm.text ? act.rhythm : null
@@ -187,6 +188,25 @@ export default function Contact() {
             {contact.nickname && <div><span className="muted">Called</span> “{contact.nickname}”</div>}
             <div><span className="muted">{contact.kind === 'group' ? 'Group chat' : 'Sends to'}</span>{' '}
               {contact.kind === 'group' ? null : contact.handle}{service && <span className="muted"> · {service}</span>}</div>
+            {wa && (
+              <div className="stack" role="note">
+                <span>Most of your messages with {first} this year were on WhatsApp ({wa.whatsapp} of{' '}
+                  {wa.whatsapp + wa.messages}).</span>
+                <span className="actions">
+                  <button disabled={switching.busy} onClick={async () => {
+                    if (await switching.run(() => post('/whatsapp/suggestions/switch', { ids: [contact.id] }))) {
+                      changed(`${contact.name} is now on WhatsApp: approved messages wait for you to tap and send.`)
+                    }
+                  }}>Send on WhatsApp</button>
+                  <button disabled={switching.busy} onClick={async () => {
+                    if (await switching.run(() => post('/whatsapp/suggestions/keep', { ids: [contact.id] }))) {
+                      changed(`Kept ${contact.name} on Messages.`)
+                    }
+                  }}>Keep on Messages</button>
+                </span>
+                {switching.error && <span className="error">{switching.error}</span>}
+              </div>
+            )}
             {contact.kind === 'person' && contact.other_handles.length > 0 && (
               <div>
                 <label htmlFor="send-to" className="inline-label">Messages go to </label>

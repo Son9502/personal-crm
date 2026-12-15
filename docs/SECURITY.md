@@ -62,7 +62,9 @@ What the app reads, what it stores, and how it's locked down.
   per contact per day and per month. Message text is never read, with one exception
   below. A person's activity
   counts all their numbers and emails (`--also`), and people you add are synced straight
-  away (when Messages history can be read).
+  away (when Messages history can be read). Picking iMessage or SMS uses the same
+  metadata: how many messages went each way (`handle.service`) in the last 90 days and 12
+  months, stored as two yearly counts per person.
 - **The one exception: your replies to the digest.** To approve by replying (`y 4 5`),
   the app reads the text of messages in **your chat with yourself** (`CRM_MY_HANDLE`),
   only those sent after a digest from the last week. Which chat that is comes from

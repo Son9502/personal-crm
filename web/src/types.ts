@@ -150,7 +150,7 @@ export interface Contact {
   handle: string
   notes: string | null
   service: 'imessage' | 'sms' | null
-  detected_service: 'imessage' | 'sms' | null
+  detected_service: 'imessage' | 'sms' | 'rcs' | null
   /** whatsapp: one-tap send (you send each approved message from WhatsApp yourself). */
   send_via: 'messages' | 'whatsapp'
   /** Archived by the tidy-up (or by you): no drafts or reminders; null = active. */
@@ -200,6 +200,11 @@ export interface Occasion {
 export interface ContactDetail extends Omit<Contact, 'occasions' | 'recent_messages'> {
   /** A person whose main handle is a phone number: one-tap WhatsApp send is possible. */
   whatsapp_ok: boolean
+  /** Their one-to-one messages either way in the last year, by service (RCS as SMS):
+   *  why "auto" picked iMessage or SMS. null before the first sync. */
+  service_counts: { imessage: number; sms: number } | null
+  /** Most of your messages with them this year were on WhatsApp: offer to switch. */
+  whatsapp_suggestion: WhatsAppSuggestion | null
   /** The latest of Messages and WhatsApp. */
   last_sent_at: string | null
   last_received_at: string | null
@@ -551,6 +556,14 @@ export interface TodayOverview {
 }
 
 /** GET /time-zones/fill: people abroad with no time zone. */
+/** Someone you mostly talk to on WhatsApp, still sent to through Messages (last 12 months). */
+export interface WhatsAppSuggestion {
+  id: number
+  name: string
+  whatsapp: number
+  messages: number
+}
+
 export interface ZoneFillPlan {
   /** Their country has one time zone: safe to set. */
   fill: { id: number; name: string; handle: string; country: string; zone: string; label: string }[]

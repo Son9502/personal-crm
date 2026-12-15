@@ -33,12 +33,17 @@ MATCH_WINDOW = timedelta(minutes=2)
 VERIFY_FOR = timedelta(days=7)
 
 # Per conversation, so a person's dates come only from your one-to-one chats with them:
-# what they post in a group chat counts for that group, not for them.
-_STATS_SQL = """
+# what they post in a group chat counts for that group, not for them. Per service too,
+# with how many messages went each way lately and this year (counts, never text), to
+# choose iMessage or SMS. m.date is seconds on old macOS and nanoseconds on new.
+_SECONDS = "(CASE WHEN m.date > 1000000000000 THEN m.date / 1000000000 ELSE m.date END)"
+_STATS_SQL = f"""
 SELECT c.chat_identifier AS identifier, c.guid AS guid, h.service AS service,
        MAX(CASE WHEN m.is_from_me = 1 THEN m.date END) AS last_sent,
        MAX(CASE WHEN m.is_from_me = 0 THEN m.date END) AS last_received,
-       MAX(m.date) AS last_any
+       MAX(m.date) AS last_any,
+       SUM({_SECONDS} >= :recent) AS n_recent,
+       SUM({_SECONDS} >= :year) AS n_year
 FROM message m
 JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
 JOIN chat c ON c.ROWID = cmj.chat_id
@@ -134,7 +139,32 @@ def normalize_handle(handle: str) -> str:
 
 
 def _service_name(value: str | None) -> str | None:
-    return {"imessage": "imessage", "sms": "sms", "rcs": "rcs"}.get((value or "").lower())
+    """Messages' service as one we can send with. RCS is texting through your iPhone, so
+    it's sent as SMS (the iPhone upgrades it to RCS itself)."""
+    return {"imessage": "imessage", "sms": "sms", "rcs": "sms"}.get((value or "").lower())
+
+
+# Choosing iMessage or SMS for someone: what you've used lately, else this year, else last.
+RECENT_DAYS = 90
+RECENT_ENOUGH = 3      # messages in RECENT_DAYS before "lately" decides on its own
+
+
+def choose_service(by_service: dict[str, dict]) -> str | None:
+    """iMessage or SMS from a person's one-to-one history ({service: {"recent", "year",
+    "last"}}, every number and email they use, added up): the one used most in the last
+    90 days if there are at least 3 messages then, else the one used most this year, else
+    the most recent one. Ties go to the most recent. One text sent as SMS when iMessage
+    was down doesn't switch someone you mostly iMessage; a new Android phone does, within
+    a few messages. None with no history (sending then uses iMessage)."""
+    if not by_service:
+        return None
+    def most(key: str) -> str:
+        return max(by_service, key=lambda s: (by_service[s][key], by_service[s]["last"]))
+    if sum(v["recent"] for v in by_service.values()) >= RECENT_ENOUGH:
+        return most("recent")
+    if sum(v["year"] for v in by_service.values()):
+        return most("year")
+    return most("last")
 
 
 def _open(settings: Settings) -> sqlite3.Connection:
@@ -151,48 +181,62 @@ def is_group_chat(identifier: str | None, guid: str | None) -> bool:
     return not identifier or identifier.startswith("chat") or ";+;" in (guid or "")
 
 
-def _conversation_dates(settings: Settings) -> tuple[dict[str, dict], dict[str, dict]]:
+def _conversation_dates(settings: Settings, now: datetime | None = None) -> tuple[dict[str, dict], dict[str, dict]]:
     """Last sent / received / any per person (normalized handle, one-to-one chats only)
-    and per group chat (chat key), plus each person's most recently used service."""
+    and per group chat (chat key), plus how much each person's chats used each service
+    ("by_service": {service: {"recent", "year", "last"}})."""
+    now = now or datetime.now(UTC)
+    cut = lambda days: (now - timedelta(days=days) - APPLE_EPOCH).total_seconds()   # noqa: E731
     src = _open(settings)
     try:
-        rows = src.execute(_STATS_SQL).fetchall()
+        rows = src.execute(_STATS_SQL, {"recent": cut(RECENT_DAYS), "year": cut(365)}).fetchall()
     finally:
         src.close()
     people: dict[str, dict] = {}
     groups: dict[str, dict] = {}
-    for identifier, guid, service, last_sent, last_received, last_any in rows:
+    for identifier, guid, service, last_sent, last_received, last_any, n_recent, n_year in rows:
         if is_group_chat(identifier, guid):
             bucket, key = groups, chat_key(guid or identifier)
         else:
             bucket, key = people, normalize_handle(identifier)
-        entry = bucket.setdefault(key, {"sent": None, "received": None, "service": None,
-                                        "service_at": -1})
+        entry = bucket.setdefault(key, {"sent": None, "received": None, "by_service": {}})
         entry["sent"] = max(filter(None, (entry["sent"], last_sent)), default=None)
         entry["received"] = max(filter(None, (entry["received"], last_received)), default=None)
-        if service and (last_any or 0) > entry["service_at"]:  # the most recently used service wins
-            entry["service"], entry["service_at"] = _service_name(service), last_any or 0
+        if name := _service_name(service):
+            _add_service(entry["by_service"], name, n_recent or 0, n_year or 0, last_any or 0)
     return people, groups
 
 
+def _add_service(into: dict, name: str, recent: int, year: int, last: int) -> None:
+    s = into.setdefault(name, {"recent": 0, "year": 0, "last": 0})
+    s["recent"] += recent
+    s["year"] += year
+    s["last"] = max(s["last"], last)
+
+
 def _save_stats(conn, contact_id: int, hit: dict) -> None:
+    by = hit.get("by_service") or {}
+    year = lambda s: by[s]["year"] if s in by else (0 if by else None)   # noqa: E731
     conn.execute(
-        """INSERT INTO contact_stats (contact_id, last_sent_at, last_received_at, service, synced_at)
-           VALUES (?, ?, ?, ?, datetime('now'))
+        """INSERT INTO contact_stats (contact_id, last_sent_at, last_received_at, service,
+                                      imessage_year, sms_year, synced_at)
+           VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
            ON CONFLICT(contact_id) DO UPDATE SET
              last_sent_at = excluded.last_sent_at,
              last_received_at = excluded.last_received_at,
              service = excluded.service,
+             imessage_year = excluded.imessage_year,
+             sms_year = excluded.sms_year,
              synced_at = excluded.synced_at""",
         (contact_id, apple_time_to_iso(hit["sent"]), apple_time_to_iso(hit["received"]),
-         hit["service"]),
+         choose_service(by), year("imessage"), year("sms")),
     )
 
 
-def sync_stats(conn, settings: Settings) -> int:
-    """Last sent / received per contact. People: their one-to-one chats, on every number
-    and email they use. Group chats: that chat. Never mixed."""
-    people, groups = _conversation_dates(settings)
+def sync_stats(conn, settings: Settings, now: datetime | None = None) -> int:
+    """Last sent / received per contact, and iMessage or SMS (choose_service). People: their
+    one-to-one chats, on every number and email they use. Group chats: that chat. Never mixed."""
+    people, groups = _conversation_dates(settings, now)
 
     from .manage import all_handles
     updated = 0
@@ -200,16 +244,20 @@ def sync_stats(conn, settings: Settings) -> int:
         hits = [people[k] for k in {normalize_handle(h) for h in handles} if k in people]
         if not hits:
             continue
-        _save_stats(conn, contact_id, {  # every number and email they use, combined
+        by_service: dict = {}
+        for h in hits:   # every number and email they use, added up
+            for name, s in h["by_service"].items():
+                _add_service(by_service, name, s["recent"], s["year"], s["last"])
+        _save_stats(conn, contact_id, {
             "sent": max(filter(None, (h["sent"] for h in hits)), default=None),
             "received": max(filter(None, (h["received"] for h in hits)), default=None),
-            "service": max(hits, key=lambda h: h["service_at"])["service"],
+            "by_service": by_service,
         })
         updated += 1
     for r in conn.execute("SELECT id, handle FROM contacts WHERE kind = 'group'").fetchall():
         hit = groups.get(chat_key(r["handle"]))
         if hit:
-            _save_stats(conn, r["id"], {**hit, "service": None})
+            _save_stats(conn, r["id"], {**hit, "by_service": {}})   # a group's id says its service
             updated += 1
     conn.commit()
     return updated

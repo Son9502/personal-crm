@@ -377,6 +377,29 @@ more**, **Show all**) in a list that scrolls. The graph draws dashed lines for t
 this in Terminal. Connections never leave this Mac: not in texts, the digest, the menu
 bar or exports.
 
+### iMessage or SMS: picked for you
+
+You don't have to choose iMessage or SMS for each person. Each sync (and each import)
+looks at how your messages with them went, counts only, never the text:
+
+1. **Lately:** with at least 3 messages in the last 90 days, the one used most recently. A
+   friend who moved to Android switches to SMS as soon as their texts come in green.
+2. **This year:** otherwise, the one used most over the last 12 months, so one SMS
+   fallback on a bad connection doesn't switch an iPhone friend to SMS.
+3. **Last:** otherwise, the one used last. Never messaged at all: iMessage.
+
+RCS (green bubbles with typing dots) counts as SMS, since that's what Messages sends them
+as. An email can only take iMessage. Their page shows what was picked and why, for example
+"auto: iMessage (120 of 130 messages this year)"; Edit → **Send with** sets it yourself
+("SMS (set by you)"), and **Auto (from Messages history)** hands it back. `crm contact edit 4 --service sms` or
+`--service auto` does the same.
+
+**Mostly on WhatsApp?** People with at least 5 WhatsApp messages in the last 12 months, and
+more than on Messages, are suggested for one-tap WhatsApp sends (below): on their page
+("Most of your messages with Maya this year were on WhatsApp"), on Contacts and after an
+import (**Review** lists them all to tick), and in `crm contact whatsapp`. Nothing switches
+until you say so, and **Keep on Messages** stops suggesting them.
+
 ### Which number or email messages go to
 
 Someone with several numbers or emails (their page → Edit → Other numbers and emails) gets

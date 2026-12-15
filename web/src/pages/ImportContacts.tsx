@@ -8,6 +8,7 @@ import { usePaged } from '../usePaged.ts'
 import { fmtUtcDay } from '../prefs.ts'
 import { PrefsContext } from '../prefsContext.ts'
 import PhotosFromContacts from '../components/PhotosFromContacts.tsx'
+import WhatsAppSwitch from '../components/WhatsAppSwitch.tsx'
 
 /** One card from the vCard file, as the preview describes it. */
 interface Card {
@@ -167,11 +168,13 @@ export default function ImportContacts() {
           {result.sync_note
             ? <p className="note small">Their activity isn't counted yet: {result.sync_note}.</p>
             : (result.added.length > 0 || result.updated.length > 0) &&
-              <p className="muted small">Their message history is already counted in Report.</p>}
+              <p className="muted small">Their message history is already counted in Report, and
+                iMessage or SMS is picked for each from it (people you've never messaged start on iMessage).</p>}
           <p className="muted small">Next: check new people's birthdays on their pages, then
             Drafts → Check for new drafts.</p>
         </section>
       )}
+      {result && <WhatsAppSwitch key={result.added.map((a) => a.id).join(',')} />}
 
       <section className="card stack section-gap">
         <div className="filters">

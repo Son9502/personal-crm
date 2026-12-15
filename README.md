@@ -34,7 +34,8 @@ Keychain item keep the name personal-crm.</sub>
 - **Sends through Messages** each morning at your daily run time, at a time you set, at
   each person's local time if they live abroad, or spread over a window. iMessage or SMS
   is picked from your history with each person; photos, videos and PDFs can go with the
-  text. For people on WhatsApp: one tap opens WhatsApp with the message filled in.
+  text. For people on WhatsApp (suggested from how much you talk there): one tap opens
+  WhatsApp with the message filled in.
 - **Keeps you in touch:** who you haven't talked to in a while, notes, follow-up
   reminders, family and gift ideas, and how often you talk (Messages, WhatsApp and call
   counts; never message text). Once a month it suggests who to archive and who to add.
@@ -63,9 +64,9 @@ Keychain item keep the name personal-crm.</sub>
 
 Python 3.12 · FastAPI · SQLCipher (SQLite, encrypted; key in the macOS Keychain) ·
 React + TypeScript (Vite) · AppleScript for Messages · launchd · rumps (menu bar) ·
-Tailscale (phone access) · Ollama (optional, local). About 1,170 automated tests for the
-Python (pytest), 149 for the web app (Vitest) and 56 browser smoke tests (Playwright), plus
-a written manual test plan; 37 schema migrations, each with an automatic backup.
+Tailscale (phone access) · Ollama (optional, local). About 1,190 automated tests for the
+Python (pytest), 161 for the web app (Vitest) and 56 browser smoke tests (Playwright), plus
+a written manual test plan; 38 schema migrations, each with an automatic backup.
 
 ## Privacy at a glance
 
