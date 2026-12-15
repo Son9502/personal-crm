@@ -17,8 +17,8 @@ checks are in [AUTOMATED_TESTS.md](AUTOMATED_TESTS.md).
 ## 1. Automated tests
 
 They're described in **[AUTOMATED_TESTS.md](AUTOMATED_TESTS.md)**: how to run them, what
-runs on every push (ruff, pytest, the web app's lint and build), and what each test file
-covers. This plan is for the **manual** tests: what needs a real Mac, Messages and you.
+runs on every push (ruff and pytest; the web app's lint, Vitest tests and build; the browser
+smoke tests), and what each test file covers. This plan is for the **manual** tests: what needs a real Mac, Messages and you.
 
 ---
 
