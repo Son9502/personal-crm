@@ -33,6 +33,10 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   messages in a year, more than on Messages) are suggested for one-tap sends on their page,
   on Contacts, after an import and in `crm contact whatsapp`. Nothing switches until you
   say so; **Keep on Messages** stops suggesting them.
+- **Reach out: people you only talk to around holidays** (and their birthday or
+  anniversary) are nudged in between, 90 days after you were last in touch, never in the 2
+  weeks before one of those. Before, a few holiday texts made a nonsense rhythm ("usually
+  every 6 days") that flagged them right after New Year.
 
 ## v5: Carmen, send times, photos, events, connections and a new look
 

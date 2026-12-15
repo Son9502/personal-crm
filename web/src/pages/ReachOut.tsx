@@ -4,7 +4,7 @@ import { ApiError, get, patch, post } from '../api.ts'
 import Avatar from '../components/Avatar.tsx'
 import RecentNotes from '../components/RecentNotes.tsx'
 import { ReminderList } from '../components/RemindersSection.tsx'
-import { daysFromToday, gapText, whenText } from '../format.ts'
+import { daysFromToday, gapText, sentence, whenText } from '../format.ts'
 import type { Contact, DueRow, Reminder, Tag } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
@@ -175,6 +175,7 @@ function DueItem({ r, busy, onTouched, onSnooze }: {
             <div className="reach-mark" style={{ left: `${100 / SCALE}%` }} />
           </div>
         )}
+        {r.holiday_only && <div className="small">{sentence(r.holiday_only)}. Worth a message in between.</div>}
         {extra.length > 0 && <div className="small muted">{extra.join(' · ')}</div>}
         {r.latest_note && <p className="small reach-note"><span className="muted">Latest note ({r.latest_note.day}):</span> {r.latest_note.body}</p>}
       </div>

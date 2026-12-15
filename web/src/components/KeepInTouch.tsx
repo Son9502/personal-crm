@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { patch } from '../api.ts'
-import { daysFromToday, INTERVALS, whenText } from '../format.ts'
+import { daysFromToday, INTERVALS, sentence, whenText } from '../format.ts'
 import type { ContactDetail } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import { fmtDay } from '../prefs.ts'
@@ -38,9 +38,12 @@ export default function KeepInTouch({ contact, onChanged }: { contact: ContactDe
         {k.own_every_days === 0 ? 'No reach-out reminders for them.'
           : k.every_days ? <>Reach out <strong>{k.every_text}</strong>
             {k.every_from !== 'their own' && <span className="muted"> (from {k.every_from})</span>}.</>
-            : <span className="muted">No interval set; reminders only if it’s well past your usual rhythm.</span>}
+            : <span className="muted">{k.holiday_only ? 'No interval set.'
+              : 'No interval set; reminders only if it’s well past your usual rhythm.'}</span>}
         {status && <> <span className={k.due ? 'warn-text' : 'muted'}>{status}</span></>}
       </p>
+      {k.holiday_only && !k.due && <p className="small muted">{sentence(k.holiday_only)}. They're
+        nudged once it's been 3 months (not just before a holiday or their birthday).</p>}
       {editing && (
         <form className="filters edit-box" onSubmit={saveInterval}>
           <div className="field">
