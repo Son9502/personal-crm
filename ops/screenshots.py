@@ -1,6 +1,6 @@
 """Regenerate the README's screenshots and tour GIF from the demo (made-up people only).
 
-    uv pip install playwright pillow && .venv/bin/playwright install chromium
+    uv pip install -e ".[smoke]" pillow && .venv/bin/playwright install chromium
     ops/screenshots.sh            # starts a fresh demo, shoots, stops it
 
 Writes docs/images/*.png and docs/images/tour.gif. Never touches your real data: it only
