@@ -6,7 +6,7 @@
 
 **Carmen** (**C**a**RM**en) is a local-first personal CRM for macOS. It
 tracks birthdays, anniversaries and holidays, drafts messages a few days ahead, reminds you,
-and sends iMessages **only after you approve them**.
+and sends them through Messages (iMessage or SMS) **only after you approve them**.
 
 Everything stays on your Mac: an encrypted SQLite database, a key in the Keychain,
 and no server.
@@ -31,16 +31,18 @@ Keychain item keep the name personal-crm.</sub>
 - **Drafts messages ahead of time** for birthdays, anniversaries, holidays and one-offs,
   from your own written messages, a pool, or a local LLM (optional). Nothing sends until
   you approve it, in the web app, the CLI, or by replying to the daily digest.
-- **Sends through Messages** each morning at your daily run time (or at each person's
-  local time, or spread over a window you choose). For people on WhatsApp: one tap opens
-  WhatsApp with the message filled in.
+- **Sends through Messages** each morning at your daily run time, at a time you set, at
+  each person's local time if they live abroad, or spread over a window. iMessage or SMS
+  is picked from your history with each person; photos, videos and PDFs can go with the
+  text. For people on WhatsApp: one tap opens WhatsApp with the message filled in.
 - **Keeps you in touch:** who you haven't talked to in a while, notes, follow-up
   reminders, family and gift ideas, and how often you talk (Messages, WhatsApp and call
   counts; never message text). Once a month it suggests who to archive and who to add.
 - **Remembers who knows whom:** who introduced you, family, friends and coworkers as a
   graph, with circles (families, group chats, events, tags, and your own like "Book club")
-  and suggestions for who might know each other. **Events** keep who was there, and can
-  draft a thank-you to everyone the day after.
+  and suggestions for who might know each other. **Message a circle**: the same note to
+  everyone in it, a draft each. **Events** keep who was there, and can draft a thank-you to
+  everyone the day after.
 - **A web app** on the Mac (a sidebar, and a tab bar on your phone over Tailscale); a menu
   bar icon; a CLI.
 
@@ -94,6 +96,7 @@ uv pip install ~/.local/sqlcipher/wheels/sqlcipher3-*.whl
 
 cp .env.example .env          # sending stays in dry-run mode until CRM_DRY_RUN=0
 crm init                      # creates ~/.personal-crm/crm.db, key goes into the Keychain
+make up                       # builds the web app (needs Node.js) and starts it in the background
 ```
 
 `crm init` is also how you upgrade: it applies any pending schema migrations, after
@@ -137,13 +140,18 @@ ops/install-daily.sh            # run every morning (see the Guide: The daily ru
 ## Development
 
 ```bash
-pytest                       # uses a temp, unencrypted DB and dry-run sending
-pytest -m smoke              # every page in headless Chromium against a fresh demo (pip install -e ".[smoke]")
-ruff check src tests         # Python lint (uv pip install -e ".[dev]" installs it)
-cd web && npm test                         # web app tests (Vitest): logic, hooks and components (drafts, lists, events)
-cd web && npm run lint && npm run build   # web app: lint, type-check, build
-ops/screenshots.sh           # regenerate docs/images from a fresh demo (needs playwright, pillow)
+pytest                         # Python tests: a temp, unencrypted DB and dry-run sending
+ruff check src tests           # Python lint (uv pip install -e ".[dev]" installs it)
+cd web && npm test             # web app tests (Vitest): logic, hooks and components
+cd web && npm run lint         # web app lint (oxlint)
+cd web && npm run build        # web app type-check and build
+pytest -m smoke                # every page in headless Chromium against a fresh demo (below)
+ops/screenshots.sh             # regenerate docs/images from a fresh demo (below)
 ```
+
+The smoke tests and screenshots need Playwright once: `uv pip install -e ".[smoke]" pillow`
+and `.venv/bin/playwright install chromium`. `make help` lists the shortcuts for running
+the app (`make up`, `make restart`, `make demo`, …).
 
 What the automated checks cover: [docs/AUTOMATED_TESTS.md](docs/AUTOMATED_TESTS.md).
 The manual tests to run on a real Mac: [docs/TEST_PLAN.md](docs/TEST_PLAN.md).
