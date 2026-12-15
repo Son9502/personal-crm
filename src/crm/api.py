@@ -266,6 +266,14 @@ class CircleEdit(BaseModel):
     name: str
 
 
+class CircleMessage(BaseModel):
+    """The same note to everyone in a circle ({first} {last} {name} {circle}); a draft each."""
+    body: str
+    send_on: date | None = None
+    label: str | None = None      # default: the circle's name
+    send_at: str | None = None    # "6pm"; none: the daily run time
+
+
 class CalendarRange(BaseModel):
     start: date
     end: date
@@ -1362,6 +1370,14 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     @app.post("/circles/{circle_id}/people", dependencies=guarded)
     def circle_people_add(circle_id: int, payload: ContactIds, conn=Depends(get_conn)):
         return {"added": connections.add_to_circle(conn, circle_id, payload.contact_ids)}
+
+    @app.post("/circles/{circle_id}/message", dependencies=guarded, status_code=201)
+    def circle_message(circle_id: int, payload: CircleMessage, conn=Depends(get_conn)):
+        """Draft the same note for everyone in the circle; each is approved on its own."""
+        today = date.today()
+        ids = connections.message_circle(conn, circle_id, payload.body, payload.send_on or today, today,
+                                         payload.label, payload.send_at)
+        return {"drafted": len(ids), "ids": ids}
 
     @app.post("/circles/{circle_id}/people/remove", dependencies=guarded)
     def circle_people_remove(circle_id: int, payload: ContactIds, conn=Depends(get_conn)):

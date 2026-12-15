@@ -429,3 +429,49 @@ def test_circle_cli(env, capsys):
     assert cli.main(["connect", "list", str(sam)]) == 0 and "In circles: College (#1)" in capsys.readouterr().out
     assert run("delete", 1) == 0 and "Deleted College" in capsys.readouterr().out
     assert run("delete", 1) == 1 and "No circle #1" in capsys.readouterr().err
+
+
+def test_message_a_circle(env):
+    _, conn = env
+    jo, sam, maya, *_ = _people(conn)
+    club = connections.new_circle(conn, "Book club", [jo, sam, maya])
+    conn.execute("UPDATE contacts SET archived_at = datetime('now') WHERE id = ?", (maya,))   # left out
+    conn.execute("UPDATE contacts SET nickname = 'Sammy' WHERE id = ?", (sam,))
+    ids = connections.message_circle(conn, club, "  Dinner Friday, {first}? ({circle}, {name} {last}) ",
+                                     TODAY, TODAY, send_at="6pm")
+    rows = conn.execute("SELECT contact_id, body, status, label, send_on, send_at FROM outbox ORDER BY id").fetchall()
+    assert [r["id"] for r in conn.execute("SELECT id FROM outbox ORDER BY id")] == ids
+    assert [(r["contact_id"], r["body"]) for r in rows] == [
+        (jo, "Dinner Friday, Jo? (Book club, Jo Park Park)"),
+        (sam, "Dinner Friday, Sammy? (Book club, Sam Lee Lee)")]
+    assert {(r["status"], r["label"], r["send_on"], r["send_at"]) for r in rows} == {
+        ("draft", "Book club", TODAY.isoformat(), "18:00")}                   # each one waits for you
+    assert connections.message_circle(conn, club, "Hi", TODAY, TODAY, label="New year") and \
+        conn.execute("SELECT label FROM outbox ORDER BY id DESC").fetchone()[0] == "New year"
+    for bad, err in (("  ", "empty"), ("Hi {nick}", "Unknown placeholder {nick}"), ("Hi {", "Unmatched")):
+        with pytest.raises(UserError, match=err):
+            connections.message_circle(conn, club, bad, TODAY, TODAY)
+    with pytest.raises(UserError, match="past"):
+        connections.message_circle(conn, club, "Hi", date(2026, 12, 1), TODAY)
+    with pytest.raises(UserError, match="Nobody in Empty"):
+        connections.message_circle(conn, connections.new_circle(conn, "Empty"), "Hi", TODAY, TODAY)
+    with pytest.raises(UserError, match="No circle #99"):
+        connections.message_circle(conn, 99, "Hi", TODAY, TODAY)
+
+
+def test_message_a_circle_api_and_cli(env, capsys):
+    settings, conn = env
+    jo, sam, *_ = _people(conn)
+    cid = connections.new_circle(conn, "Uni friends", [jo, sam])
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    assert client.post(f"/circles/{cid}/message", json={"body": "Hi"}).status_code == 401
+    r = client.post(f"/circles/{cid}/message", headers=H, json={"body": "Hi {first}!", "label": "Catch-up"})
+    assert r.status_code == 201 and r.json()["drafted"] == 2
+    assert client.post(f"/circles/{cid}/message", headers=H, json={"body": "{oops}"}).status_code == 400
+    assert cli.main(["circle", "message", str(cid), "Reunion soon, {first}?", "--on", "2099-01-02"]) == 0
+    out = capsys.readouterr().out
+    assert "Drafted 2 message(s) for Uni friends" in out and "crm approve" in out
+    later = "SELECT COUNT(*) FROM outbox WHERE status = 'draft' AND send_on = '2099-01-02'"
+    assert conn.execute(later).fetchone()[0] == 2
+    assert cli.main(["circle", "message", str(cid), "Hi", "--on", "soon"]) == 1
+    assert "Bad date" in capsys.readouterr().err

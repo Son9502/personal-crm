@@ -349,6 +349,13 @@ people show on the graph even before you've linked them. From the terminal:
 `crm circle new "Uni friends" 4 7 9`, `crm circle add 1 12`, `crm circle remove 1 12`,
 `crm circle rename 1 "College"`, `crm circle delete 1`, `crm circle list`.
 
+**Message** beside one of your circles writes the same note to everyone in it: each person
+gets their own draft, with `{first}`, `{last}`, `{name}` and `{circle}` filled in for them
+("Ramen on Friday, {first}?"), on the day (and at the time) you pick, labelled with the
+circle's name. A preview shows how it reads for the first of them. Nothing goes until you
+approve each draft in Drafts, as with any other message; archived people are left out.
+From the terminal: `crm circle message 1 "Ramen on Friday, {first}?" --on 2026-12-18 --at 6pm`.
+
 To move around: drag the background, or use the arrow keys (click the graph first). To
 zoom: scroll, pinch, double-click, the **+ − Fit** buttons, or + and − (0 fits everything
 again). Drag people to arrange them (**Reset** puts them back). Search a name and press

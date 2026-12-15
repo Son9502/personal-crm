@@ -156,7 +156,8 @@ export default function Help() {
             circle (a family, everyone introduced by one person, a group chat, an event or a tag) to light it up and shade
             it; families are shaded softly all the time (Shade families turns it off). Make your own circles
             (“Uni friends”) with <strong>New circle</strong>, or <strong>Add to a circle</strong> on someone’s People
-            &amp; gifts; Edit renames one or changes who’s in it. <strong>Spacing</strong> (above the graph) packs people
+            &amp; gifts; Edit renames one or changes who’s in it, and <strong>Message</strong> writes the same note to
+            everyone in it (a draft each, with {'{first}'} filled in, to approve in Drafts). <strong>Spacing</strong> (above the graph) packs people
             closer (Dense) or spreads them out (Spread out); the choice is remembered. <strong>Key</strong>, at the
             bottom left of the graph, says what the shapes and lines mean. Drag to
             arrange; scroll, pinch, double-click or + / − to zoom; arrow keys move; 0 fits it all. Suggestions come from people in the same group chat (its members, never its messages), at

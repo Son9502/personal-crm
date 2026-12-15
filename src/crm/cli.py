@@ -478,7 +478,8 @@ def build_parser() -> argparse.ArgumentParser:
              "Make a circle, name it and put people in it. It shows on the Connections page beside "
              "the circles found on their own (families, group chats, events, tags), and its people "
              "show on the graph even with no link yet. Stays on this Mac, like connections.",
-             ["crm circle new \"Uni friends\" 4 7 9", "crm circle add 1 12", "crm circle list"])
+             ["crm circle new \"Uni friends\" 4 7 9", "crm circle add 1 12", "crm circle list",
+              "crm circle message 1 \"Dinner on Friday, {first}?\""])
     cisub = ci.add_subparsers(dest="action", metavar="<action>", required=True)
     _command(cisub, "list", "your circles and who's in them", examples=["crm circle list"])
     cin = _command(cisub, "new", "make a circle (with people, if you like)",
@@ -494,6 +495,16 @@ def build_parser() -> argparse.ArgumentParser:
         cia = _command(cisub, action, what, examples=[f"crm circle {action} 1 12 14"])
         cia.add_argument("circle", type=int, help="circle id")
         cia.add_argument("ids", type=int, nargs="+", help="contact ids")
+    cim = _command(cisub, "message", "the same note to everyone in a circle: a draft each, to approve",
+                   "Each person gets their own draft, with {first}, {last}, {name} and {circle} filled in "
+                   "for them; approve them in Drafts or with crm approve. Archived people are left out.",
+                   examples=["crm circle message 1 \"Dinner on Friday, {first}?\"",
+                             "crm circle message 1 \"Happy new term!\" --on 2027-01-10 --at 9am"])
+    cim.add_argument("circle", type=int, help="circle id")
+    cim.add_argument("text")
+    cim.add_argument("--on", metavar="YYYY-MM-DD", help="send date (default today)")
+    cim.add_argument("--label", help="what it's for, shown in the outbox (default: the circle's name)")
+    cim.add_argument("--at", metavar="TIME", help="send time on the day, e.g. 5pm (default: the daily run time)")
 
     gf = top("gift", "gift ideas per person, shown in the digest before their birthday",
              "Two weeks before someone's birthday, and again one week before, the daily digest "
@@ -1964,6 +1975,16 @@ def _circle(args, conn) -> int:
         print(f"Added {connections.add_to_circle(conn, args.circle, args.ids)}")
     elif a == "remove":
         print(f"Removed {connections.remove_from_circle(conn, args.circle, args.ids)}")
+    elif a == "message":
+        today = date.fromisoformat(args.today) if getattr(args, "today", None) else date.today()
+        try:
+            when = date.fromisoformat(args.on) if args.on else today
+        except ValueError:
+            raise manage.UserError(f"Bad date {args.on!r}: use YYYY-MM-DD") from None
+        ids = connections.message_circle(conn, args.circle, args.text, when, today, args.label, args.at)
+        name = connections.get_circle(conn, args.circle)["name"]
+        print(f"Drafted {len(ids)} message(s) for {name}: "
+              + ", ".join(f"#{i}" for i in ids) + ". Approve them in Drafts or with crm approve <id>.")
     return 0
 
 
