@@ -244,14 +244,17 @@ function AddConnection({ contactId, first, isMe, contacts, onDone }: {
 const BATCH = 5
 
 /** "Sam and Tom are both in Climbing crew. Do they know each other?" Link them / Not related.
- *  A few at a time (Show more), in a list that scrolls once it's long. */
-export function Suggestions({ items, focus, onDone }: {
-  items: Suggestion[]; focus?: number; onDone: (m: string) => void
+ *  A few at a time (Show more), in a list that scrolls once it's long; or, with oneAtATime,
+ *  a single card with Next (the Connections page's side panel). */
+export function Suggestions({ items, focus, onDone, oneAtATime = false }: {
+  items: Suggestion[]; focus?: number; onDone: (m: string) => void; oneAtATime?: boolean
 }) {
   const act = useAction()
   const [shown, setShown] = useState(BATCH)
+  const [at, setAt] = useState(0)
   if (items.length === 0) return null
   const left = items.length - shown
+  const i = at % items.length   // the list shrinks as you answer; wrap round rather than run off the end
 
   async function linkThem(s: Suggestion) {
     if (await act.run(() => post('/connections', { a: s.a.id, b: s.b.id, kind: s.kind }))) {
@@ -260,6 +263,31 @@ export function Suggestions({ items, focus, onDone }: {
   }
   async function notRelated(s: Suggestion) {
     if (await act.run(() => post('/connections/dismiss', { a: s.a.id, b: s.b.id }))) onDone('Won’t suggest them again.')
+  }
+
+  if (oneAtATime) {
+    const s = items[i]
+    return (
+      <div className="stack conn-suggest">
+        <div className="section-head">
+          <h2>Suggestions</h2>
+          <span className="muted small">{i + 1} of {items.length}</span>
+        </div>
+        {act.error && <p className="error">{act.error}</p>}
+        <p className="conn-suggestion-one">
+          <Link to={`/contacts/${s.a.id}?tab=people`}>{s.a.name}</Link> and{' '}
+          <Link to={`/contacts/${s.b.id}?tab=people`}>{s.b.name}</Link> are {s.reasons.join(', and ')}.
+          Do they know each other?
+        </p>
+        <div className="actions small">
+          <button className="primary" disabled={act.busy} onClick={() => linkThem(s)}
+            title={`Link them as ${kindLabel(s.kind).toLowerCase()}`}>Link as {kindLabel(s.kind).toLowerCase()}</button>
+          <button disabled={act.busy} onClick={() => notRelated(s)}>Not related</button>
+          {items.length > 1 && <button className="link" onClick={() => setAt(i + 1)}>Next</button>}
+        </div>
+        <p className="muted small">From group chat members, who was at an event and shared tags, never message text.</p>
+      </div>
+    )
   }
 
   return (

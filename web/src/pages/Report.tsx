@@ -12,7 +12,7 @@ import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
 import { fmtDateTime, fmtUtcDay } from '../prefs.ts'
 
-type View = 'people' | 'tags'
+type View = 'people' | 'tags' | 'compare'
 type Col = 'name' | 'tags' | 'sent' | 'received' | 'whatsapp' | 'calls' | 'months' | 'trend' | 'usually'
   | 'you_start' | 'last'
 
@@ -55,10 +55,9 @@ export default function Report() {
   const [compareIds] = useState(() => (params.get('compare') ?? '').split(',').map(Number).filter((n) => n > 0).slice(0, 3))
   const [months, setMonths] = useState(compareIds.length ? 12 : 6)
   const [tag, setTag] = useState('')
-  const [view, setView] = useState<View>('people')
+  const [view, setView] = useState<View>(compareIds.length ? 'compare' : 'people')
   const [col, setCol] = useState<Col>('last')
   const [dir, setDir] = useState<1 | -1>(-1)
-  const [shape, setShape] = useState<'table' | 'graph'>(compareIds.length ? 'graph' : 'table')
   const [quietOnly, setQuietOnly] = useState(false)
   const [slippingOnly, setSlippingOnly] = useState(false)
   const [data, setData] = useState<ReportData | null>(null)
@@ -118,58 +117,37 @@ export default function Report() {
 
   const range = data ? `${monthLabel(data.months[0], true)} to ${monthLabel(data.months.at(-1)!, true)}` : ''
 
+  const perMonth = data && data.months.length ? Math.round((data.totals.sent + data.totals.received) / data.months.length) : 0
+  const total = data ? data.totals.sent + data.totals.received : 0
+  const scope = data?.tag ? ` (${data.tag})` : ''
+
   return (
-    <main className="page wide">
-      <div className="page-head">
+    <main className="page wide report">
+      <div className="report-head">
         <div>
           <h1>Report</h1>
           <p className="muted">How often you're in touch, from your Messages history. Counts only, never text.</p>
         </div>
-      </div>
-
-      <div className="filters toolbar">
-        <div className="field">
-          <label htmlFor="rep-months">Period</label>
-          <select id="rep-months" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+        <div className="report-controls">
+          {view === 'people' && (
+            <select aria-label="Tag" value={tag} onChange={(e) => setTag(e.target.value)}>
+              <option value="">Everyone</option>
+              {tags.map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}
+            </select>
+          )}
+          <select aria-label="Period" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
             <option value={3}>Last 3 months</option>
             <option value={6}>Last 6 months</option>
             <option value={12}>Last 12 months</option>
             <option value={24}>Last 24 months</option>
           </select>
-        </div>
-        <div className="field">
-          <span className="label" id="rep-view">Show</span>
-          <div className="seg" role="group" aria-labelledby="rep-view">
-            {([['people', 'People'], ['tags', 'By tag']] as const).map(([k, l]) => (
+          <div className="seg" role="group" aria-label="Show">
+            {([['people', 'People'], ['tags', 'By tag'], ['compare', 'Compare']] as const).map(([k, l]) => (
               <button key={k} type="button" className={view === k ? 'on' : ''} aria-pressed={view === k}
                 onClick={() => setView(k)}>{l}</button>
             ))}
           </div>
         </div>
-        {view === 'people' && (
-          <>
-            <div className="field">
-              <label htmlFor="rep-tag">Tag</label>
-              <select id="rep-tag" value={tag} onChange={(e) => setTag(e.target.value)}>
-                <option value="">Everyone</option>
-                {tags.map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}
-              </select>
-            </div>
-            <div className="field">
-              <span className="label">See it as</span>
-              <div className="seg" role="group" aria-label="See it as">
-                <button type="button" className={shape === 'table' ? 'on' : ''} aria-pressed={shape === 'table'}
-                  onClick={() => setShape('table')}>Table</button>
-                <button type="button" className={shape === 'graph' ? 'on' : ''} aria-pressed={shape === 'graph'}
-                  onClick={() => setShape('graph')}>Graph</button>
-              </div>
-            </div>
-            <label className="check"><input type="checkbox" checked={quietOnly}
-              onChange={(e) => setQuietOnly(e.target.checked)} />Only people I wasn't in touch with</label>
-            <label className="check"><input type="checkbox" checked={slippingOnly}
-              onChange={(e) => setSlippingOnly(e.target.checked)} />Only people who are slipping</label>
-          </>
-        )}
       </div>
 
       {error && <p className="error">{error}</p>}
@@ -182,50 +160,66 @@ export default function Report() {
           Disk Access); the morning run keeps it current after that.</p>
       )}
 
-      {data && (
-        <div className="tiles">
-          <div className="card tile"><div className="tile-value">{data.totals.in_touch}<span className="muted"> of {data.totals.contacts}</span></div>
-            <div className="muted small">in touch{data.tag ? ` (${data.tag})` : ''}</div></div>
-          <div className="card tile"><div className="tile-value">{data.totals.sent.toLocaleString()}</div>
-            <div className="muted small">messages sent</div></div>
-          <div className="card tile"><div className="tile-value">{data.totals.received.toLocaleString()}</div>
-            <div className="muted small">messages received</div></div>
-          <div className="card tile"><div className="tile-value">{data.totals.quiet}</div>
-            <div className="muted small">not in touch at all</div></div>
-        </div>
-      )}
-      {data && data.averages.sent_per_month !== null && (
-        <div className="tiles section-gap">
-          <div className="card tile"><div className="tile-value">{data.averages.you_start ?? '–'}{data.averages.you_start !== null && '%'}</div>
-            <div className="muted small">of conversations you start, on average</div></div>
-          <div className="card tile"><div className="tile-value">{data.averages.sent_per_month}</div>
-            <div className="muted small">messages sent a month, per person</div></div>
-          <div className="card tile"><div className="tile-value">{data.averages.received_per_month}</div>
-            <div className="muted small">messages received a month, per person</div></div>
-          {hasCalls && (
-            <div className="card tile"><div className="tile-value">{data.averages.calls_per_month}</div>
-              <div className="muted small">calls a month, per person</div></div>
-          )}
-        </div>
-      )}
-      {data && data.averages.sent_per_month !== null && (
-        <p className="muted small">Averages are over the {data.totals.in_touch} people you were in touch with in
-          this period{data.tag ? ` (${data.tag})` : ''}.</p>
-      )}
+      {view === 'people' && data && (
+        <>
+          <div className="stat-tiles">
+            <div className="stat-tile">
+              <span className="tile-label">In touch{scope}</span>
+              <span className="tile-n">{data.totals.in_touch}</span>
+              <span className="tile-sub">of {data.totals.contacts} {data.totals.contacts === 1 ? 'person' : 'people'}
+                {data.totals.quiet > 0 && ` · ${data.totals.quiet} not at all`}</span>
+            </div>
+            <div className="stat-tile">
+              <span className="tile-label">Slipping</span>
+              <span className={`tile-n${data.totals.slipping ? ' warn-text' : ''}`}>{data.totals.slipping}</span>
+              <span className="tile-sub">past their usual gap</span>
+            </div>
+            <div className="stat-tile">
+              <span className="tile-label">You start</span>
+              <span className="tile-n">{data.averages.you_start === null ? '–' : `${data.averages.you_start}%`}</span>
+              <span className="tile-sub">of conversations, on average</span>
+            </div>
+            <div className="stat-tile">
+              <span className="tile-label">Messages a month</span>
+              <span className="tile-n">{perMonth.toLocaleString()}</span>
+              <span className="tile-sub">{hasWhatsApp && total ? `${Math.round((data.totals.whatsapp / total) * 100)}% on WhatsApp`
+                : data.averages.sent_per_month !== null
+                  ? `${data.averages.sent_per_month} sent, ${data.averages.received_per_month} received per person` : 'sent and received'}</span>
+            </div>
+            {hasCalls && (
+              <div className="stat-tile">
+                <span className="tile-label">Calls a month</span>
+                <span className="tile-n">{Math.round(data.totals.calls / data.months.length)}</span>
+                <span className="tile-sub">{data.averages.calls_per_month} per person</span>
+              </div>
+            )}
+          </div>
 
-      {view === 'people' && data && shape === 'graph' && (
-        <section className="card stack">
-          <p className="muted small">{range}{data.tag ? `, ${data.tag}` : ', everyone'}. Hover a month for its numbers;
-            the table has every person.</p>
-          <ChannelSplit total={data.totals.sent + data.totals.received} whatsapp={data.totals.whatsapp}
-            calls={data.totals.calls} scope={data.tag ? ` (${data.tag})` : ''} />
-          <MessagesChart data={data.monthly} />
-          {hasCalls && <CallsChart data={data.monthly} />}
-        </section>
-      )}
+          <div className="report-charts">
+            <section className="card stack report-chart-main">
+              <MessagesChart data={data.monthly} />
+              <p className="muted small">{range}{data.tag ? `, ${data.tag}` : ', everyone'}. Hover a month for its numbers.</p>
+            </section>
+            <section className="card stack">
+              <ChannelSplit total={total} whatsapp={data.totals.whatsapp} calls={data.totals.calls} scope={scope} />
+              {data.averages.sent_per_month !== null && (
+                <p className="muted small">Averages are over the {data.totals.in_touch} people you were in touch
+                  with{scope}.</p>
+              )}
+            </section>
+            {hasCalls && <section className="card stack report-chart-wide"><CallsChart data={data.monthly} /></section>}
+          </div>
 
-      {view === 'people' && data && shape === 'table' && (
-        <section className="card">
+          <section className="card">
+            <div className="report-table-head">
+              <h2>{data.tag ? `People tagged ${data.tag}` : 'Everyone'}</h2>
+              <div className="filters">
+                <label className="check"><input type="checkbox" checked={quietOnly}
+                  onChange={(e) => setQuietOnly(e.target.checked)} />Only people I wasn't in touch with</label>
+                <label className="check"><input type="checkbox" checked={slippingOnly}
+                  onChange={(e) => setSlippingOnly(e.target.checked)} />Only people who are slipping</label>
+              </div>
+            </div>
           <p className="muted small">{range}. {sortText}. Trend: one column per month, the latest highlighted.
             {hasWhatsApp && ' Counts are Messages and WhatsApp together; the WhatsApp column says how many were WhatsApp.'}
             {hasCalls && ' Calls: phone and FaceTime calls that connected, either way; they count as being in touch.'}</p>
@@ -268,9 +262,10 @@ export default function Report() {
           {people.length === 0 && <p className="muted">Nobody here.</p>}
           <Pager paged={pagedPeople} noun="people" />
         </section>
+        </>
       )}
 
-      {view === 'people' && shape === 'graph' && <ComparePeople months={months} initial={compareIds} />}
+      {view === 'compare' && <ComparePeople months={months} initial={compareIds} />}
 
       {view === 'tags' && tagData && tagData.tags.length > 0 && (
         <section className="card stack section-gap">

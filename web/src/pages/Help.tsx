@@ -156,10 +156,12 @@ export default function Help() {
             circle (a family, everyone introduced by one person, a group chat, an event or a tag) to light it up and shade
             it; families are shaded softly all the time (Shade families turns it off). Make your own circles
             (“Uni friends”) with <strong>New circle</strong>, or <strong>Add to a circle</strong> on someone’s People
-            &amp; gifts; Edit renames one or changes who’s in it. <strong>Spacing</strong> packs people closer
-            (Dense) or spreads them out (Spread out); the choice is remembered. Drag to
+            &amp; gifts; Edit renames one or changes who’s in it. <strong>Spacing</strong> (above the graph) packs people
+            closer (Dense) or spreads them out (Spread out); the choice is remembered. <strong>Key</strong>, at the
+            bottom left of the graph, says what the shapes and lines mean. Drag to
             arrange; scroll, pinch, double-click or + / − to zoom; arrow keys move; 0 fits it all. Suggestions come from people in the same group chat (its members, never its messages), at
-            the same small event, or with the same tag (“Coworkers” suggests work): <strong>Link them</strong> or <strong>Not related</strong>. Never in texts,
+            the same small event, or with the same tag (“Coworkers” suggests work), one at a time on the right:
+            <strong>Link</strong>, <strong>Not related</strong> or <strong>Next</strong>. Never in texts,
             the digest, the menu bar or exports.</dd>
           <dt><Link to="/holidays">Holidays</Link></dt>
           <dd>The next two months’ holidays as cards (who gets them, when they’re drafted and sent), then the rest
@@ -170,10 +172,12 @@ export default function Help() {
             the last 30 days. A tag can give holidays, have its own holiday messages, and set how often to reach
             out to its members.</dd>
           <dt><Link to="/report">Report</Link></dt>
-          <dd>Who you're in touch with: longest silence first, messages each way (Messages and WhatsApp,
+          <dd>People, By tag or Compare at the top, with the period (and a tag). People: tiles for who you're in
+            touch with, who's slipping, how often you start and messages a month; the month-by-month chart and
+            Messages or WhatsApp; then everyone, longest silence first, with messages each way (Messages and WhatsApp,
             with a WhatsApp column when there's any), calls that connected (when this Mac has call history),
-            usual rhythm, slipping, who starts. Also by tag. A call counts as being in touch, like a message. The Graph view splits
-            Messages from WhatsApp and compares up to 3 people month by month; By tag ranks tags by messages.</dd>
+            usual rhythm, slipping, who starts. A call counts as being in touch, like a message. Compare puts up to 3
+            people side by side month by month; By tag ranks tags by messages.</dd>
           <dt><Link to="/settings">Settings</Link></dt>
           <dd>Sections down the left, one at a time. Theme (light, dark or follow the Mac), accent colour, font, text size, date and time format, the first day of the week,
             results per page, when the daily run happens, downloading your contacts as a .vcf file, and pairing your

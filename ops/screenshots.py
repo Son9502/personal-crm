@@ -65,12 +65,15 @@ def main(out: str, demo_home: str) -> None:
             return file
 
         shot("drafts")
+        shot("today", "/app/")
         shot("contact", f"/app/contacts/{maya}")
         shot("calendar", "/app/calendar")
+        shot("connections", "/app/connections")
         shot("report", "/app/report")
         shot("suggestions", "/app/suggestions")
 
-        # the tour: review -> approve -> approved -> calendar -> a contact -> the report
+        # the tour: today -> review -> approve -> approved -> calendar -> a contact -> connections -> the report
+        frames.append(shot("tour-0", "/app/"))
         frames.append(shot("tour-1", "/app/drafts"))
         page.get_by_role("button", name="Approve").first.click()
         page.wait_for_timeout(1200)
@@ -80,6 +83,7 @@ def main(out: str, demo_home: str) -> None:
         frames.append(shot("tour-3"))
         frames.append(shot("tour-4", "/app/calendar"))
         frames.append(shot("tour-5", f"/app/contacts/{maya}"))
+        frames.append(shot("tour-5b", "/app/connections"))
         frames.append(shot("tour-6", "/app/report"))
 
         phone = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3,

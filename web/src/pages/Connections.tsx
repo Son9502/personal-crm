@@ -51,6 +51,7 @@ const SPACINGS: { key: Spacing; label: string; scale: number }[] = [
   { key: 'spread', label: 'Spread out', scale: 1.7 },
 ]
 const SPACING_KEY = 'connections:spacing'
+const KEY_OPEN = 'connections:key-open'   // the key to the lines, over the graph: closed until you open it
 function loadSpacing(): Spacing {
   try {
     const v = localStorage.getItem(SPACING_KEY)
@@ -105,6 +106,7 @@ export default function Connections() {
   const [suggested, setSuggested] = useState(true)
   const [shade, setShade] = useState(true)   // a soft area behind each family
   const [spacing, setSpacing] = useState<Spacing>(loadSpacing)
+  const [keyOpen, setKeyOpen] = useState(() => { try { return localStorage.getItem(KEY_OPEN) === '1' } catch { return false } })
   const [adding, setAdding] = useState<number | null | false>(false)   // false: closed; a number: from them
   const [editing, setEditing] = useState<number | 'new' | null>(null)  // a named circle (its id), or a new one
   const [moved, setMoved] = useState<Map<string, Pos>>(new Map())
@@ -291,22 +293,14 @@ export default function Connections() {
 
   return (
     <main className="page page-wide">
-      <div className="page-head">
+      <div className="cg-head">
         <div>
           <h1>Connections</h1>
           <p className="muted">Who you met through whom, and the circles your people form. {data.people} people,
             {' '}{data.links} links.</p>
         </div>
-        <button className="primary" onClick={() => setAdding(adding === false ? null : false)}>
-          {adding === false ? 'Add a connection' : 'Cancel'}</button>
-      </div>
-      {flash && <p className="ok" role="status">{flash}</p>}
-      {adding !== false && <AddLink contacts={contacts} from={adding} onDone={done} />}
-
-      <div className="filters toolbar">
-        <div className="field grow">
-          <label htmlFor="cg-search">Search</label>
-          <input id="cg-search" type="search" value={q} placeholder="A name (Enter goes to them)"
+        <div className="cg-controls">
+          <input id="cg-search" type="search" value={q} placeholder="Find on the graph" aria-label="Find on the graph (Enter goes to them)"
             onChange={(e) => { setQ(e.target.value); setSelected(null) }}
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return
@@ -314,53 +308,44 @@ export default function Connections() {
               const hit = nodes.find((n) => n.kind !== 'me' && n.name.toLowerCase().includes(needle))
               if (hit) { setSelected(key(hit.id)); centerOn(key(hit.id)) }
             }} />
-        </div>
-        {tags.length > 0 && (
-          <div className="field">
-            <label htmlFor="cg-tag">Tag</label>
-            <select id="cg-tag" value={tag} onChange={(e) => { setTag(e.target.value); setSelected(null) }}>
-              <option value="">All</option>
-              {tags.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
-          </div>
-        )}
-        <div className="field">
-          <label htmlFor="cg-show">Show</label>
-          <select id="cg-show" value={show} onChange={(e) => setShow(e.target.value as Show)}>
+          <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value as Show)}>
             {SHOWS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
+          {tags.length > 0 && (
+            <select aria-label="Tag" value={tag} onChange={(e) => { setTag(e.target.value); setSelected(null) }}>
+              <option value="">Any tag</option>
+              {tags.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          )}
+          <button className="primary" onClick={() => setAdding(adding === false ? null : false)}>
+            {adding === false ? 'Add a connection' : 'Cancel'}</button>
         </div>
-        <div className="field">
-          <span className="label" id="cg-spacing">Spacing</span>
-          <div className="seg" role="group" aria-labelledby="cg-spacing">
-            {SPACINGS.map((s) => (
-              <button key={s.key} type="button" aria-pressed={spacing === s.key} className={spacing === s.key ? 'on' : ''}
-                onClick={() => {
-                  // a new layout: drop where you'd dragged people to, and fit it all in again
-                  setSpacing(s.key); setMoved(new Map()); setView(null)
-                  try { localStorage.setItem(SPACING_KEY, s.key) } catch { /* storage off */ }
-                }}>{s.label}</button>
-            ))}
-          </div>
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={shade} onChange={(e) => setShade(e.target.checked)} />
-          Shade families
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={suggested} onChange={(e) => setSuggested(e.target.checked)} />
-          Suggestions
-        </label>
       </div>
+      {flash && <p className="ok" role="status">{flash}</p>}
+      {adding !== false && <AddLink contacts={contacts} from={adding} onDone={done} />}
 
       <div className="cg-layout">
         <section className="card cg-canvas">
-          <ul className="plain cg-legend small" aria-label="What the lines mean">
-            {LEGEND.map((l) => (
-              <li key={l.kind}><svg width="26" height="8" aria-hidden="true"><line x1="1" y1="4" x2="25" y2="4"
-                className={`cg-edge k-${l.kind}`} /></svg>{l.label}</li>
-            ))}
-          </ul>
+          <div className="cg-options small">
+            <div className="seg" role="group" aria-label="Spacing">
+              {SPACINGS.map((s) => (
+                <button key={s.key} type="button" aria-pressed={spacing === s.key} className={spacing === s.key ? 'on' : ''}
+                  onClick={() => {
+                    // a new layout: drop where you'd dragged people to, and fit it all in again
+                    setSpacing(s.key); setMoved(new Map()); setView(null)
+                    try { localStorage.setItem(SPACING_KEY, s.key) } catch { /* storage off */ }
+                  }}>{s.label}</button>
+              ))}
+            </div>
+            <label className="check">
+              <input type="checkbox" checked={shade} onChange={(e) => setShade(e.target.checked)} />
+              Shade families
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={suggested} onChange={(e) => setSuggested(e.target.checked)} />
+              Suggested links
+            </label>
+          </div>
           {data.people === 0 ? (
             <div className="cg-empty">
               <p><strong>No connections yet.</strong></p>
@@ -414,6 +399,21 @@ export default function Connections() {
                   })}
                 </g>
               </svg>
+              <details className="cg-key small" open={keyOpen}
+                onToggle={(e) => {
+                  const open = e.currentTarget.open
+                  setKeyOpen(open)
+                  try { localStorage.setItem(KEY_OPEN, open ? '1' : '') } catch { /* storage off */ }
+                }}>
+                <summary>Key</summary>
+                <ul className="plain cg-legend" aria-label="What the lines mean">
+                  <li>Oval: person</li><li># Square: group chat</li><li>◆ Diamond: event</li>
+                  {LEGEND.map((l) => (
+                    <li key={l.kind}><svg width="26" height="8" aria-hidden="true"><line x1="1" y1="4" x2="25" y2="4"
+                      className={`cg-edge k-${l.kind}`} /></svg>{l.label}</li>
+                  ))}
+                </ul>
+              </details>
               <div className="cg-zoom" role="group" aria-label="Zoom">
                 <button type="button" title="Zoom in (+)" aria-label="Zoom in" onClick={() => zoomAt(W / 2, H / 2, 1.3)}>+</button>
                 <button type="button" title="Zoom out (−)" aria-label="Zoom out" onClick={() => zoomAt(W / 2, H / 2, 1 / 1.3)}>−</button>
@@ -434,6 +434,17 @@ export default function Connections() {
               onLink={() => setAdding(typeof sel.id === 'number' ? sel.id : null)} />
           )}
           {sel?.kind === 'me' && <YouPanel edges={edges} byId={byId} meId={key(sel.id)} />}
+          {!sel && (
+            <section className="card cg-hint">
+              <p className="muted small">Click someone on the graph for their links, who introduced you and their events;
+                click an event for who was there.</p>
+            </section>
+          )}
+          {data.suggestions.length > 0 && (
+            <section className="card">
+              <Suggestions items={data.suggestions} onDone={done} oneAtATime />
+            </section>
+          )}
           <section className="card stack">
             <div className="section-head">
               <h2>Your circles</h2>
@@ -478,11 +489,6 @@ export default function Connections() {
                   {data.connector.name}</Link>, who introduced you to {data.connector.introduced}.</>}
               </p>
             )}
-          </section>
-          <section className="card">
-            <Suggestions items={data.suggestions} onDone={done} />
-            {data.suggestions.length === 0 && <p className="muted small">No suggestions: they come from people in the
-              same group chat or at the same event.</p>}
           </section>
           <p className="muted small">Stays on this Mac, encrypted like the rest of Carmen. Never in your texts, the digest,
             the menu bar or exports.</p>

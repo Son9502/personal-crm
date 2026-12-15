@@ -91,6 +91,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M63 | Circles you name yourself | None |
 | M64 | Contacts, Reach out and Tags layouts | None |
 | M65 | Calendar, Events, Holidays, Report, Settings and Help layouts; Connections spacing | None |
+| M66 | Report and Connections layouts | None |
 
 ### M1. Setup and encryption
 
@@ -1469,6 +1470,26 @@ About 10 minutes. Merge, then `make restart` (and ⌘R in an open tab). Nothing 
 | 65.18 | Connections: **Spacing** → **Dense**, then **Spread out** | Dense: people closer together, names bigger; Spread out: more room between them. Dragged people go back; the choice stays after a reload | |
 | 65.19 | Open **Help** | Sections down the left, How it works shown; click **When something goes wrong**, reload: it stays (`?section=trouble`) | |
 | 65.20 | Help at phone width | The sections are a row along the top that scrolls sideways | |
+
+### M66. Report and Connections layouts
+
+About 5 minutes. Merge, then `make restart` (and ⌘R in an open tab). Nothing is sent or changed, unless you press Link or Not related.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 66.1 | Open **Report** | Title on the left; Tag, Period and People / By tag / Compare on the right (below it on a narrow window) | |
+| 66.2 | People | Four tiles: In touch (of N people), Slipping (amber when any), You start, Messages a month (with the WhatsApp share when there is any); a fifth for calls when this Mac has call history | |
+| 66.3 | Wide window | Messages each month and Messages or WhatsApp side by side; the calls chart (if any) full width under them; the table below | |
+| 66.4 | Pick a tag | Tiles, charts and table are all for that tag; the table's heading says "People tagged …" | |
+| 66.5 | Tick **Only people who are slipping** | Only slipping people in the table; tiles unchanged | |
+| 66.6 | **By tag**, then **Compare** | By tag: the bars and the table, with a gap between them. Compare: pick up to 3 people; lines month by month | |
+| 66.7 | A contact's Activity tab → **Compare … with others** | Report opens on Compare with them picked | |
+| 66.8 | Open **Connections** | Search, Show, Tag and **Add a connection** at the top; Spacing and the two ticks above the graph; zoom buttons stacked at the bottom right; **Key** closed at the bottom left | |
+| 66.9 | Open **Key**, reload | It stays open; shapes and every kind of line are listed | |
+| 66.10 | Right side, nobody picked | A hint to click someone; then **Suggestions** "1 of N"; then Your circles | |
+| 66.11 | **Next** a few times | Each suggestion in turn; after the last it starts again | |
+| 66.12 | Click someone on the graph | Their links show at the top of the right side, in place of the hint | |
+| 66.13 | Phone width: Report and Connections | Report's tiles two across, charts stacked; Connections' zoom is a row at the top right of the graph, Key below it | |
 
 ## 3. When to run what
 

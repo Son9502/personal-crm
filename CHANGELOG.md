@@ -174,6 +174,15 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 - **Calendar items open.** Click an event (or a holiday, or the person) in a day's square to
   open it; a busy day shows everything and scrolls inside its square instead of "+N more".
 - **Connections spacing.** Dense, Normal or Spread out, remembered.
+- **New layouts for Report and Connections.** **Report** has People, By tag and Compare at
+  the top; People opens with four tiles (in touch, slipping, how often you start, messages
+  a month), the month-by-month chart beside Messages or WhatsApp, then the table.
+  **Connections** has its search, Show, Tag and Add at the top, a bigger graph with the key
+  and zoom on it, and on the right whoever you clicked, then suggestions one at a time
+  (Link, Not related, Next), then your circles.
+- **The demo has connections, events and circles** (`crm demo --reset` to get them in an
+  existing demo), and the README's screenshots and tour show the new layouts, Today and
+  Connections included.
 
 ## v4: WhatsApp, tidying up, bulk changes
 
