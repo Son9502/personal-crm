@@ -95,6 +95,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M67 | Message a circle | None (drafts only; skip them after) |
 | M68 | Web app tests (Vitest) | None |
 | M69 | Calendar days and chart scales | None |
+| M70 | Time zones on screen | None (one draft; skip it after) |
 
 ### M1. Setup and encryption
 
@@ -1515,8 +1516,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 7 passed`, `Tests 93 passed`, in about a second | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 93 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 8 passed`, `Tests 118 passed`, in about a second | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 118 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1533,6 +1534,19 @@ About 5 minutes. `cd web && npm run build`, then `make restart` (and ⌘R in an 
 | 69.3 | Open `/app/calendar?day=2026-02-31` | Today's month (the impossible day is ignored), not March | |
 | 69.4 | Open `/app/calendar?day=2028-02-29&view=week` | The week holding 29 Feb 2028 | |
 | 69.5 | Report: the Messages chart; a contact's Activity tab; Report → By tag; Report → Compare | Each y-axis has three lines (0, half, top), all whole numbers, and the top is just above the tallest bar or point | |
+
+### M70. Time zones on screen
+
+About 5 minutes. `cd web && npm run build`, then `make restart` (and ⌘R in an open tab). Uses one contact with a time zone (Contacts can set one); the draft is skipped at the end.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 70.1 | Their page | "Time zone Europe/London (5:44 PM there)": the time there now, in your time format | |
+| 70.2 | Settings → 24-hour clock, back to their page | The time there in 24-hour form (e.g. 17:44) | |
+| 70.3 | Write them a message for tomorrow, no time | Its card says "at 9:05 AM their time (Dec 16, 1:05 AM here)": your daily run time there, and the same moment here | |
+| 70.4 | **Set time** 6pm on it | "at 6:00 PM their time (Dec 16, 10:00 AM here)" (London 6 PM is 10 AM Pacific) | |
+| 70.5 | A holiday's page with a send time; Settings spread at 30 minutes, then the holiday's **All at exactly** ticked | "between 6:00 PM and 6:30 PM on the day, each person at their own minute…", then "at 6:00 PM on the day, all at once…" | |
+| 70.6 | Skip the draft from 70.3 | Nothing goes out | |
 
 ## 3. When to run what
 

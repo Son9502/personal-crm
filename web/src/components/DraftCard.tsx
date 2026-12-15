@@ -7,7 +7,8 @@ import AttachmentBox from './AttachmentBox.tsx'
 import Avatar from './Avatar.tsx'
 import { usePhotoIds } from '../photoIds.ts'
 import SendNowButton from './SendNowButton.tsx'
-import { fmtClock, fmtDateTime, fmtDay } from '../prefs.ts'
+import { fmtClock, fmtDateTime } from '../prefs.ts'
+import { localSendText, sendTimeText } from '../sendTimes.ts'
 
 const SOURCE_HELP: Record<string, string> = {
   personal: 'written for this person',
@@ -21,14 +22,6 @@ interface Props {
   /** Called after any change, with a message worth showing (e.g. the send result). */
   onChanged: (message?: string) => void
   showName?: boolean
-}
-
-/** "Dec 9, 4:05 PM" in this Mac's time zone, from an ISO time with an offset. */
-function localWhen(iso: string): string {
-  const t = new Date(iso)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const day = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`
-  return `${fmtDay(day, false)}, ${fmtClock(`${t.getHours()}:${t.getMinutes()}`)}`
 }
 
 export default function DraftCard({ item, onChanged, showName = true }: Props) {
@@ -98,10 +91,7 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
           #{item.id} · {friendlyDay(item.send_on)}
           {item.local_send && (
             <div title={item.local_send.timezone}>
-              {item.local_send.their_until
-                ? <>between {fmtClock(item.local_send.their_time)} and {fmtClock(item.local_send.their_until)} their
-                  time (from {localWhen(item.local_send.your_time)} here)</>
-                : <>at {fmtClock(item.local_send.their_time)} their time ({localWhen(item.local_send.your_time)} here)</>}
+              {localSendText(item.local_send)}
             </div>
           )}
           {item.send_window && (
@@ -110,12 +100,7 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
           {onWhatsApp && <div>on WhatsApp: you send it (one tap)</div>}
           {item.send_time && (
             <div title={item.send_time.timezone ?? undefined}>
-              {item.send_time.until
-                ? <>between {fmtClock(item.send_time.at)} and {fmtClock(item.send_time.until)}</>
-                : <>at {fmtClock(item.send_time.at)}</>}
-              {item.send_time.timezone
-                ? <> their time ({item.send_time.until ? 'from ' : ''}{localWhen(item.send_time.your_time)} here)</> : null}
-              {item.send_time.own ? '' : " · the holiday's time"}
+              {sendTimeText(item.send_time)}
             </div>
           )}
         </div>

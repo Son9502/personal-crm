@@ -13,6 +13,9 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   an impossible `?day=` (like 2026-02-31) instead of jumping to March. Every chart now
   pick the top of their y-axis the same way, so the half-way line is always a whole number
   (no more "2.5 messages").
+- **Tests for time zones on screen** (118 web app tests): the time where someone is, a
+  draft's "their time (… here)" line and a holiday's send time, checked across offsets,
+  clock changes and both time formats.
 
 ## v5: Carmen, send times, photos, events, connections and a new look
 
