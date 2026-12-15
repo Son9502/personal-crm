@@ -97,6 +97,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M69 | Calendar days and chart scales | None |
 | M70 | Time zones on screen | None (one draft; skip it after) |
 | M71 | Smoke tests (Playwright) | None |
+| M72 | Hook and component tests | None |
 
 ### M1. Setup and encryption
 
@@ -1517,8 +1518,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 8 passed`, `Tests 118 passed`, in about a second | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 118 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 13 passed`, `Tests 149 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 149 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1561,6 +1562,18 @@ About 5 minutes. Needs `uv pip install -e ".[smoke]"` and `.venv/bin/playwright 
 | 71.4 | In `web/src/pages/Tags.tsx`, add `throw new Error('test')` as the first line of `Tags()`; `cd web && npx vite build`, then `pytest -m smoke -k tags` | The two `/tags` tests fail with "page error: … test"; `smoke-failures/` has their screenshots. Undo the change, rebuild, delete `smoke-failures/` | |
 | 71.5 | Rename `web/dist` for a moment, `pytest -m smoke -rs` | All skipped: "build the web app first". Rename it back | |
 | 71.6 | The PR's checks (`gh pr checks`) | A **smoke** job, passed | |
+
+### M72. Hook and component tests
+
+About 5 minutes. Needs `cd web && npm install` once after pulling (jsdom and Testing Library are new).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 72.1 | `cd web && npx vitest run src/hooks.test.tsx src/components src/pages src/api.test.ts` | 31 passed; no "not wrapped in act" warnings | |
+| 72.2 | In `src/pages/Events.tsx`, change `(e.faces ?? []).length` to `e.faces!.length` and run `npx vitest run src/pages` | "a server still running older code (no faces) doesn't break the page" fails. Undo it: passes again | |
+| 72.3 | In `src/components/DraftCard.tsx`, change the Approve button's `/approve` to `/approved`, run `npx vitest run src/components` | The two Approve tests fail (the fake server answers 404). Undo it | |
+| 72.4 | `npm run build`, then check `dist/assets/*.js` for `fakeApi` (`grep -l fakeApi dist/assets/*.js`) | Nothing found: test helpers never ship in the app | |
+| 72.5 | `make restart`; Drafts: Edit a draft, Cancel; Approve one; open Events | Everything works as before (nothing in the app changed) | |
 
 ## 3. When to run what
 
