@@ -138,6 +138,7 @@ ops/install-daily.sh            # run every morning (see the Guide: The daily ru
 ```bash
 pytest                       # uses a temp, unencrypted DB and dry-run sending
 ruff check src tests         # Python lint (uv pip install -e ".[dev]" installs it)
+cd web && npm test                         # web app tests (Vitest)
 cd web && npm run lint && npm run build   # web app: lint, type-check, build
 ops/screenshots.sh           # regenerate docs/images from a fresh demo (needs playwright, pillow)
 ```

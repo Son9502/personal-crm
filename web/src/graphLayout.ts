@@ -84,6 +84,12 @@ export function layout(ids: string[], edges: LayoutEdge[], pinned: string | null
   return pos
 }
 
+/** Stretch (scale > 1) or squeeze (< 1) the map around a centre, in place. Names keep
+ *  their size, so the gaps between them grow or shrink (the Spacing choice). */
+export function stretch(pos: Map<string, Pos>, cx: number, cy: number, scale: number): void {
+  for (const p of pos.values()) { p.x = cx + (p.x - cx) * scale; p.y = cy + (p.y - cy) * scale }
+}
+
 export interface Size { w: number; h: number }
 
 /** Nudge boxes (names drawn inside their node) apart until none overlap, keeping the

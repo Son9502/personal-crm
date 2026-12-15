@@ -2,6 +2,7 @@ import DatePhrase from '../components/DatePhrase.tsx'
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, get } from '../api.ts'
+import { chipHref } from '../calendarLinks.ts'
 import { friendlyDay, todayIso } from '../dates.ts'
 import { fmtClock, fmtDay, prefs } from '../prefs.ts'
 import { PrefsContext } from '../prefsContext.ts'
@@ -90,21 +91,6 @@ function chipText(e: CalendarEvent): string {
     case 'message': return `To ${e.name}`
     case 'reminder': return `${e.name}: ${e.title}`
     case 'reach_out': return `Reach out: ${e.name}`
-  }
-}
-
-/** Where a chip in the grid goes: the page you'd change that item on. */
-function chipHref(e: CalendarEvent): string | null {
-  switch (e.kind) {
-    case 'event': return e.event_id ? `/events/${e.event_id}` : null
-    case 'holiday': return e.holiday_id ? `/holidays/${e.holiday_id}` : null
-    case 'message': return '/drafts'
-    case 'reach_out': return '/reach-out'
-    case 'birthday':
-    case 'anniversary':
-      if (e.relation_id) return `/contacts/${e.contact_id}?tab=people`
-      return e.contact_id ? `/contacts/${e.contact_id}` : null
-    default: return e.contact_id ? `/contacts/${e.contact_id}` : null
   }
 }
 

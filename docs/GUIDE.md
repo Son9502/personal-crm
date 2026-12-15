@@ -253,7 +253,8 @@ in for 30 days, through restarts. So far it has:
   commands used most.
 
 Working on the UI: run `crm serve`, then `cd web && npm run dev` and open
-http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code.
+http://127.0.0.1:5173/app/ for hot reload. `npm run lint` checks the code and `npm test`
+runs the web app's tests (Vitest; `npx vitest` re-runs them on every save).
 
 ### Events and the timeline
 
