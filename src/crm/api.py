@@ -28,6 +28,7 @@ from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
 from . import (
+    __version__,
     activity,
     agenda,
     calls,
@@ -553,7 +554,7 @@ def api_token(settings: Settings) -> str:
 
 
 def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
-    app = FastAPI(title="Carmen", version="0.1.0")
+    app = FastAPI(title="Carmen", version=__version__)
     allowed_origins = {f"http://{h}:{port}" for h in ALLOWED_HOSTS}
     phone_seen = {"at": 0.0, "access": None}   # phone access, re-read every few seconds
 
