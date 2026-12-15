@@ -9,6 +9,10 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   spacing, the Calendar's links, the circle message preview and the date and time formats
   (50 tests, in any time zone); CI runs them on every push. A Calendar chip with no one to
   open no longer links to a missing page.
+- **More web app tests: Calendar days and chart scales** (93 in all). The Calendar ignores
+  an impossible `?day=` (like 2026-02-31) instead of jumping to March. Every chart now
+  pick the top of their y-axis the same way, so the half-way line is always a whole number
+  (no more "2.5 messages").
 
 ## v5: Carmen, send times, photos, events, connections and a new look
 
