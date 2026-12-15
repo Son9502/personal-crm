@@ -191,6 +191,10 @@ class ZoneFill(BaseModel):
     ids: list[int]    # who to set, from GET /time-zones/fill
 
 
+class WhatsAppPick(BaseModel):
+    ids: list[int]    # from GET /whatsapp/suggestions
+
+
 class SendTimeEdit(BaseModel):
     send_at: str    # "6pm", "18:00", "midnight"; "" = the holiday's time or the daily run time
 
@@ -515,6 +519,10 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
     due_row = next((r for r in reminders.due(conn, today, everyone=True) if r["id"] == contact_id), None)
     return {**dict(row), "is_me": bool(row["is_me"]), "tags": tags.tags_by_contact(conn).get(contact_id, []),
             "whatsapp_ok": row["kind"] == "person" and onetap.number(row["handle"]) is not None,
+            # Why "auto" picked iMessage or SMS: their messages each way in the last year.
+            "service_counts": _service_counts(conn, contact_id),
+            # Most of your messages with them this year were on WhatsApp: offer to switch.
+            "whatsapp_suggestion": next((s for s in onetap.suggestions(conn, today) if s["id"] == contact_id), None),
             "first": names.first(row), "last": names.last(row),
             "keep_in_touch": {
                 "own_every_days": keep["every_days"],
@@ -541,6 +549,14 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
             "occasions": occ,
             "outbox": [{**dict(x), "note": service.show_note(x["note"], x["id"])
                         if x["note"] else None} for x in outbox]}
+
+
+def _service_counts(conn, contact_id: int) -> dict | None:
+    r = conn.execute("SELECT imessage_year, sms_year FROM contact_stats WHERE contact_id = ?",
+                     (contact_id,)).fetchone()
+    if r is None or r["imessage_year"] is None:
+        return None
+    return {"imessage": r["imessage_year"], "sms": r["sms_year"] or 0}
 
 
 def _occasion_row(conn, occasion_id: int):
@@ -980,6 +996,21 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     def zone_fill(payload: ZoneFill, conn=Depends(get_conn)):
         """Set the suggested time zone for these people (only those still in the plan)."""
         return {"set": zones.fill(conn, payload.ids)}
+
+    @app.get("/whatsapp/suggestions", dependencies=guarded)
+    def whatsapp_suggestions(today: date | None = None, conn=Depends(get_conn)):
+        """People you mostly talk to on WhatsApp who are still sent to through Messages."""
+        return onetap.suggestions(conn, today or date.today())
+
+    @app.post("/whatsapp/suggestions/switch", dependencies=guarded)
+    def whatsapp_switch(payload: WhatsAppPick, today: date | None = None, conn=Depends(get_conn)):
+        """Send on WhatsApp (one tap) from now on, for these people."""
+        return {"switched": onetap.switch(conn, payload.ids, today or date.today())}
+
+    @app.post("/whatsapp/suggestions/keep", dependencies=guarded)
+    def whatsapp_keep(payload: WhatsAppPick, conn=Depends(get_conn)):
+        """Keep these people on Messages: stop suggesting WhatsApp for them."""
+        return {"kept": onetap.keep_on_messages(conn, payload.ids)}
 
     @app.get("/contacts", dependencies=guarded)
     def contacts(days: int | None = None, months: int | None = None,

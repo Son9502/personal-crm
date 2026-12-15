@@ -405,8 +405,13 @@ class SendReport(NamedTuple):
 
 
 def _service_for(row) -> str:
-    """Hand-set service, else what sync-stats detected, else iMessage."""
-    return row["service"] or row["detected_service"] or "imessage"
+    """Hand-set service, else what sync-stats detected, else iMessage. A detected RCS (from
+    before migration 0038) goes as SMS; an email can only take iMessage, so detected SMS
+    history on their number doesn't apply when their messages go to their email."""
+    detected = {"rcs": "sms"}.get(row["detected_service"], row["detected_service"])
+    if not row["service"] and detected == "sms" and "handle" in row.keys() and "@" in (row["handle"] or ""):
+        detected = "imessage"
+    return row["service"] or detected or "imessage"
 
 
 _SEND_SQL = """SELECT x.id, x.body, x.send_on, x.status, c.name, c.kind, c.handle, c.service, c.timezone,

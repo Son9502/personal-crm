@@ -54,6 +54,57 @@ def check_via(kind: str, handle: str, via: str) -> str:
     return via
 
 
+# ---------- who mostly talks to you on WhatsApp ----------
+
+SUGGEST_MIN = 5   # WhatsApp messages this year before it's worth asking
+
+_SUGGEST_SQL = """
+SELECT c.id, c.name, c.handle,
+       COALESCE((SELECT SUM(sent + received) FROM whatsapp_activity w
+                 WHERE w.contact_id = c.id AND w.month >= :since), 0) AS whatsapp,
+       COALESCE((SELECT SUM(sent + received) FROM contact_activity a
+                 WHERE a.contact_id = c.id AND a.month >= :since), 0) AS messages
+FROM contacts c
+WHERE c.kind = 'person' AND c.send_via = 'messages' AND c.archived_at IS NULL
+  AND c.is_me IS NOT 1 AND c.whatsapp_kept_at IS NULL
+"""
+
+
+def suggestions(conn, today: date) -> list[dict]:
+    """People most of whose messages with you in the last 12 months were on WhatsApp (at
+    least SUGGEST_MIN there, more than in Messages), still sent through Messages: offer
+    to switch them to one-tap WhatsApp sends. Not people you chose to keep on Messages, or
+    whose main handle is an email. Most WhatsApp first. Counts only."""
+    month = today.month - 11
+    since = f"{today.year + (month - 1) // 12:04d}-{(month - 1) % 12 + 1:02d}"
+    rows = conn.execute(_SUGGEST_SQL, {"since": since}).fetchall()
+    out = [{"id": r["id"], "name": r["name"], "whatsapp": r["whatsapp"], "messages": r["messages"]}
+           for r in rows
+           if r["whatsapp"] >= SUGGEST_MIN and r["whatsapp"] > r["messages"] and number(r["handle"])]
+    return sorted(out, key=lambda r: (-r["whatsapp"], r["name"].lower()))
+
+
+def switch(conn, ids, today: date) -> int:
+    """Send on WhatsApp from now on, for these people (only those still suggested)."""
+    wanted = set(ids)
+    done = 0
+    for r in suggestions(conn, today):
+        if r["id"] in wanted:
+            done += conn.execute("UPDATE contacts SET send_via = 'whatsapp' WHERE id = ?", (r["id"],)).rowcount
+    conn.commit()
+    return done
+
+
+def keep_on_messages(conn, ids) -> int:
+    """Don't suggest WhatsApp for these people again (setting them to WhatsApp yourself
+    still works). Returns how many."""
+    done = sum(conn.execute("""UPDATE contacts SET whatsapp_kept_at = datetime('now')
+                               WHERE id = ? AND whatsapp_kept_at IS NULL""", (i,)).rowcount
+               for i in set(ids))
+    conn.commit()
+    return done
+
+
 _DUE_SQL = """SELECT x.id, x.body, x.send_on, c.id AS contact_id, c.name, c.handle,
                      COALESCE(o.label, x.label) AS label
               FROM outbox x JOIN contacts c ON c.id = x.contact_id

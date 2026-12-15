@@ -23,6 +23,16 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 - **Tests for hooks and components** (149 web app tests): talking to the server, busy and
   error handling, pages of a list, a draft's buttons (approve, edit, skip, WhatsApp) and the
   Events page, in a pretend browser with a fake server. Nothing in the app changed.
+- **iMessage or SMS, picked more carefully:** from the last 90 days when you've talked
+  lately, otherwise from the last 12 months, so one SMS fallback no longer switches an
+  iPhone friend and a switch to Android is picked up quickly. **RCS now counts as SMS**:
+  before, someone whose last text was RCS was set to "rcs", which Messages couldn't send
+  (migration 0038 fixes those). Email handles stay on iMessage. Each contact's page says
+  why: "auto: iMessage (120 of 130 messages this year)".
+- **WhatsApp suggested, not guessed:** people you mostly talk to on WhatsApp (5 or more
+  messages in a year, more than on Messages) are suggested for one-tap sends on their page,
+  on Contacts, after an import and in `crm contact whatsapp`. Nothing switches until you
+  say so; **Keep on Messages** stops suggesting them.
 
 ## v5: Carmen, send times, photos, events, connections and a new look
 

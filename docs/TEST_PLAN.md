@@ -98,6 +98,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M70 | Time zones on screen | None (one draft; skip it after) |
 | M71 | Smoke tests (Playwright) | None |
 | M72 | Hook and component tests | None |
+| M73 | iMessage, SMS or WhatsApp, picked for you | None |
 
 ### M1. Setup and encryption
 
@@ -1518,8 +1519,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 13 passed`, `Tests 149 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 149 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 15 passed`, `Tests 161 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 161 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1574,6 +1575,24 @@ About 5 minutes. Needs `cd web && npm install` once after pulling (jsdom and Tes
 | 72.3 | In `src/components/DraftCard.tsx`, change the Approve button's `/approve` to `/approved`, run `npx vitest run src/components` | The two Approve tests fail (the fake server answers 404). Undo it | |
 | 72.4 | `npm run build`, then check `dist/assets/*.js` for `fakeApi` (`grep -l fakeApi dist/assets/*.js`) | Nothing found: test helpers never ship in the app | |
 | 72.5 | `make restart`; Drafts: Edit a draft, Cancel; Approve one; open Events | Everything works as before (nothing in the app changed) | |
+
+### M73. iMessage, SMS or WhatsApp, picked for you
+
+About 15 minutes. Sends nothing. Merge, then `make restart` (migration 0038; a backup is
+made). Run in Terminal or VS Code (Full Disk Access).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 73.1 | `crm sync-stats`, then `crm contact list \| grep -c auto:sms` | No error; the count includes people whose recent texts were green (RCS), and no line says "rcs" | |
+| 73.2 | An iPhone friend's page | "Send with: auto: iMessage (N of M messages this year)", the counts about what you'd expect | |
+| 73.3 | Someone on Android (green bubbles) | "auto: SMS (…)", and `auto:sms` on their line in `crm contact list` | |
+| 73.4 | Someone you've never messaged (or add a made-up one) | "auto: iMessage", with no counts claimed | |
+| 73.5 | Edit → Send with → **SMS** on the iPhone friend, Save; then back to **Auto (from Messages history)** | "SMS (set by you)", then the auto line again | |
+| 73.6 | Contacts (with WhatsApp on this Mac) | If anyone mostly WhatsApps you: "N people you mostly talk to on WhatsApp are still sent messages through Messages." **Review** lists them with "WhatsApp X · Messages Y (last 12 months)" | |
+| 73.7 | Untick one, **Send N on WhatsApp**, then **Keep the other 1 on Messages** | The ticked ones say "WhatsApp (one tap)" on their page; the box is gone; the kept one isn't suggested again | |
+| 73.8 | `crm contact whatsapp` | The same list (or "Nobody to switch"); answering n changes nothing. `crm contact whatsapp \| cat` says to add --yes | |
+| 73.9 | One of the switched people: Edit → Send with → iMessage (to undo the test) | Back on Messages, and suggested again on Contacts (only **Keep on Messages** stops the suggestions) | |
+| 73.10 | Import a CSV with someone new (Contacts → Import) | The result says iMessage or SMS is picked from history; if they mostly WhatsApp you, the WhatsApp box shows under it | |
 
 ## 3. When to run what
 

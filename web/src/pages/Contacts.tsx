@@ -8,6 +8,7 @@ import { enc, gapText, INTERVALS, splitTags } from '../format.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import ZoneFill from '../components/ZoneFill.tsx'
+import WhatsAppSwitch from '../components/WhatsAppSwitch.tsx'
 import { usePaged } from '../usePaged.ts'
 import { fmtUtcDay } from '../prefs.ts'
 
@@ -110,6 +111,7 @@ export default function Contacts() {
 
       {adding && <AddContact />}
       <ZoneFill />
+      <WhatsAppSwitch />
 
       <div className="filters toolbar ct-filters">
         <div className="field grow">

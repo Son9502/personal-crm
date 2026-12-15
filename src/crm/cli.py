@@ -397,6 +397,15 @@ def build_parser() -> argparse.ArgumentParser:
                   "Brazil, Mexico, ...) are listed for you to set on their page.",
                   ["crm contact zones", "crm contact zones --yes"])
     cz.add_argument("--yes", action="store_true", help="don't ask for confirmation")
+    cw = _command(csub, "whatsapp", "people you mostly talk to on WhatsApp: send to them there",
+                  "Lists people most of whose messages with you in the last 12 months were on "
+                  "WhatsApp (at least 5) but who are still sent to through Messages, with the "
+                  "counts. Asks before switching them to WhatsApp one-tap sends, unless --yes. "
+                  "--keep leaves someone on Messages and stops suggesting it for them.",
+                  ["crm contact whatsapp", "crm contact whatsapp --yes", "crm contact whatsapp --keep 4 9"])
+    cw.add_argument("--yes", action="store_true", help="switch everyone listed without asking")
+    cw.add_argument("--keep", type=int, nargs="+", metavar="ID",
+                    help="keep these people on Messages and stop suggesting WhatsApp for them")
     cnd = _command(csub, "not-duplicates", "two people aren't the same: stop suggesting them",
                    examples=["crm contact not-duplicates 4 9", "crm contact not-duplicates 4 9 --undo"])
     cnd.add_argument("a", type=int)
@@ -1581,7 +1590,8 @@ def _contact(args, conn, settings, today) -> int:
             if r["kind"] == "group":
                 via = "-"
             else:
-                via = r["service"] or f"auto:{r['detected_service'] or 'imessage'}"
+                found = {"rcs": "sms"}.get(r["detected_service"], r["detected_service"])
+                via = r["service"] or f"auto:{found or 'imessage'}"
             tz = f"  {r['timezone']}" if r["timezone"] else ""
             tz += "  wants personal" if r["wants_personal"] else ""
             if args.sort == "recent":
@@ -1718,6 +1728,25 @@ def _contact(args, conn, settings, today) -> int:
                 print("Cancelled")
                 return 1
         print(f"Set {zones.fill(conn, [r['id'] for r in plan['fill']])} time zone(s)")
+    elif args.action == "whatsapp":
+        if args.keep:
+            print(f"Kept {onetap.keep_on_messages(conn, args.keep)} on Messages; WhatsApp won't be "
+                  "suggested for them again.")
+            return 0
+        rows = onetap.suggestions(conn, today)
+        if not rows:
+            print("Nobody to switch: no one you mostly talk to on WhatsApp is still sent to through Messages.")
+            return 0
+        for r in rows:
+            print(f"#{r['id']:<4} {r['name']:<28} WhatsApp {r['whatsapp']:>4} · Messages {r['messages']:>4}"
+                  " (last 12 months)")
+        if not args.yes:
+            if not sys.stdin.isatty():
+                raise manage.UserError("Not a terminal: add --yes to switch them")
+            if input(f"Send to these {len(rows)} on WhatsApp from now on? [y/N] ").strip().lower() not in ("y", "yes"):
+                print("Cancelled (crm contact whatsapp --keep <id> stops suggesting someone)")
+                return 1
+        print(f"Switched {onetap.switch(conn, [r['id'] for r in rows], today)} to WhatsApp one-tap sends")
     elif args.action == "not-duplicates":
         merge.not_duplicates(conn, args.a, args.b, undo=args.undo)
         print("They'll be suggested again." if args.undo else "Won't suggest them again.")

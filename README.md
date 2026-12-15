@@ -32,8 +32,9 @@ Keychain item keep the name personal-crm.</sub>
   from your own written messages, a pool, or a local LLM (optional). Nothing sends until
   you approve it, in the web app, the CLI, or by replying to the daily digest.
 - **Sends through Messages** each morning at your daily run time (or at each person's
-  local time, or spread over a window you choose). For people on WhatsApp: one tap opens
-  WhatsApp with the message filled in.
+  local time, or spread over a window you choose), as iMessage or SMS, picked for each
+  person from your history with them. For people on WhatsApp (suggested from how much you
+  talk there): one tap opens WhatsApp with the message filled in.
 - **Keeps you in touch:** who you haven't talked to in a while, notes, follow-up
   reminders, family and gift ideas, and how often you talk (Messages, WhatsApp and call
   counts; never message text). Once a month it suggests who to archive and who to add.
@@ -61,9 +62,9 @@ Keychain item keep the name personal-crm.</sub>
 
 Python 3.12 · FastAPI · SQLCipher (SQLite, encrypted; key in the macOS Keychain) ·
 React + TypeScript (Vite) · AppleScript for Messages · launchd · rumps (menu bar) ·
-Tailscale (phone access) · Ollama (optional, local). About 1,170 automated tests for the
-Python (pytest), 149 for the web app (Vitest) and 56 browser smoke tests (Playwright), plus
-a written manual test plan; 37 schema migrations, each with an automatic backup.
+Tailscale (phone access) · Ollama (optional, local). About 1,190 automated tests for the
+Python (pytest), 161 for the web app (Vitest) and 56 browser smoke tests (Playwright), plus
+a written manual test plan; 38 schema migrations, each with an automatic backup.
 
 ## Privacy at a glance
 
