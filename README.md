@@ -36,7 +36,8 @@ Keychain item keep the name personal-crm.</sub>
   is picked from your history with each person; photos, videos and PDFs can go with the
   text. For people on WhatsApp (suggested from how much you talk there): one tap opens
   WhatsApp with the message filled in.
-- **Keeps you in touch:** who you haven't talked to in a while, notes, follow-up
+- **Keeps you in touch:** who you haven't talked to in a while (and who you only text at
+  the holidays), notes, follow-up
   reminders, family and gift ideas, and how often you talk (Messages, WhatsApp and call
   counts; never message text). Once a month it suggests who to archive and who to add.
 - **Remembers who knows whom:** who introduced you, family, friends and coworkers as a

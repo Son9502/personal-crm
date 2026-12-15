@@ -230,6 +230,8 @@ export interface KeepInTouch {
   every_text: string
   snoozed_until: string | null
   due: boolean
+  /** Only in touch around holidays and their own occasions (see DueRow.holiday_only). */
+  holiday_only: string | null
   summary: string | null
   due_in: number | null
 }
@@ -312,6 +314,9 @@ export interface DueRow {
   every_days: number | null
   every_from: string | null
   usual_gap: number | null
+  /** "only in touch around Christmas and their birthday: 4 of 4 days this year": you're
+   *  only in touch around holidays and their own occasions, so they're nudged in between. */
+  holiday_only: string | null
   snoozed_until: string | null
   latest_note: NoteRef | null
   you_start: number | null

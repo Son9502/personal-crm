@@ -99,6 +99,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M71 | Smoke tests (Playwright) | None |
 | M72 | Hook and component tests | None |
 | M73 | iMessage, SMS or WhatsApp, picked for you | None |
+| M74 | Only in touch around holidays | None |
 
 ### M1. Setup and encryption
 
@@ -1593,6 +1594,20 @@ made). Run in Terminal or VS Code (Full Disk Access).
 | 73.8 | `crm contact whatsapp` | The same list (or "Nobody to switch"); answering n changes nothing. `crm contact whatsapp \| cat` says to add --yes | |
 | 73.9 | One of the switched people: Edit → Send with → iMessage (to undo the test) | Back on Messages, and suggested again on Contacts (only **Keep on Messages** stops the suggestions) | |
 | 73.10 | Import a CSV with someone new (Contacts → Import) | The result says iMessage or SMS is picked from history; if they mostly WhatsApp you, the WhatsApp box shows under it | |
+
+### M74. Only in touch around holidays
+
+About 10 minutes. Sends nothing. Needs `crm sync-stats` (Full Disk Access) so days in touch
+are up to date.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 74.1 | `crm --today 2026-10-15 due \| grep "only in touch around"` | Anyone you only text around holidays or their birthday, each with the occasions and "N of M days this year". Most of them are people you'd agree with | |
+| 74.2 | `crm due \| grep -c "only in touch around"` in the 2 weeks before Christmas | 0: nobody is nudged just before a holiday | |
+| 74.3 | Web app (`make restart`) → Reach out, on a day not in the 2 weeks before a holiday, with one of the 74.1 people 90+ days since you were in touch | Their row says "Only in touch around …. Worth a message in between."; no "usually every N days" for them | |
+| 74.4 | One of them: their page → Keep in touch | Before they're due: the same line in grey, and "No interval set." (not the line about your usual rhythm) | |
+| 74.5 | Holidays → add a holiday on a day you texted someone (e.g. their name day), then `crm due --all` | If that day was the only one keeping them from the 80%, they now show as only around holidays. Remove the holiday after | |
+| 74.6 | Their page → Keep in touch → Off, then `crm due --all` | They're gone; turn it back on | |
 
 ## 3. When to run what
 

@@ -58,3 +58,8 @@ export function gapText(days: number): string {
   const years = Math.round(days / 365)
   return years === 1 ? 'a year' : `${years} years`
 }
+
+/** "only in touch around Easter" -> "Only in touch around Easter". */
+export function sentence(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}

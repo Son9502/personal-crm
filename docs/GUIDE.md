@@ -222,6 +222,15 @@ in for 30 days, through restarts. So far it has:
   past), the bar how long it's been. **Write** opens their page at the message box;
   **Called**, **Saw them** and **Snooze a week** are beside it. Your reminders, how many
   people have no rhythm yet, and recent notes sit on the right.
+
+  **Only in touch around holidays?** Someone whose days in touch over the last year were
+  nearly all (80% or more) within 2 days of a holiday (any on the Holidays page, including
+  ones you add) or their own birthday or anniversary, across at least 2 of them, is nudged
+  in between: once it's been 90 days, but not in the 2 weeks before one of those (you'll
+  likely be in touch then anyway). Their row says why ("Only in touch around Christmas, New
+  Year and their birthday: 4 of 4 days this year"), and so does Keep in touch on their page
+  before they're due. For them this replaces the usual rhythm, which a few holiday texts
+  would get wrong ("usually every 6 days"). Snooze, Off and tags with reminders off still apply.
 - **Editing a written message** lists the unsent drafts that still use the old wording,
   with a **Redraft them** button (the terminal prints the matching `crm redraft` ids).
 - **Report:** **People**, **By tag** or **Compare** at the top, with the period (3 to 24

@@ -103,6 +103,72 @@ def intervals(conn) -> dict[int, tuple[int, str]]:
     return out
 
 
+# ---------- only around holidays ----------
+
+HOLIDAY_WINDOW = 2     # days either side of a holiday, birthday or anniversary that count as "around" it
+HOLIDAY_SHARE = 0.8    # at least this share of their days in touch were around one
+HOLIDAY_NUDGE = 90     # then nudge once it's been this long since you were last in touch...
+HOLIDAY_QUIET = 14     # ...unless one of their occasions is this close (you'll be in touch then anyway)
+
+
+def _their_occasions(conn) -> dict[int, list[tuple[int, int, str]]]:
+    """{contact_id: [(month, day, "their birthday"), ...]}: birthdays and anniversaries."""
+    out: dict[int, list[tuple[int, int, str]]] = {}
+    for r in conn.execute("SELECT contact_id, kind, month, day FROM occasions "
+                          "WHERE kind IN ('birthday', 'anniversary')"):
+        out.setdefault(r["contact_id"], []).append((r["month"], r["day"], f"their {r['kind']}"))
+    return out
+
+
+def holiday_only(conn, today: date) -> dict[int, dict]:
+    """People you're in touch with only around holidays (any in Holidays) and their own
+    birthday or anniversary. Over the last year: at least 2 days in touch, around at least 2
+    different occasions, and at least 80% of those days within 2 days of one.
+    {contact_id: {"days", "around", "labels" (in date order), "next_in" (days to their
+    next occasion, or None)}}. People only; counts and dates only."""
+    from . import holidays as holidays_mod
+    from . import occasions
+    years = (today.year - 1, today.year, today.year + 1)
+    shared = [(d, h.name) for h in holidays_mod.load(conn) for y in years if (d := h.on(y))]
+    own = _their_occasions(conn)
+    start = (today - timedelta(days=activity.RHYTHM_DAYS - 1)).isoformat()
+    days: dict[int, list[date]] = {}
+    for r in conn.execute(
+        """SELECT d.contact_id, d.day FROM in_touch_days d JOIN contacts c ON c.id = d.contact_id
+           WHERE c.kind = 'person' AND d.day BETWEEN ? AND ? ORDER BY d.contact_id, d.day""",
+        (start, today.isoformat()),
+    ):
+        days.setdefault(r["contact_id"], []).append(date.fromisoformat(r["day"]))
+    out = {}
+    for cid, active in days.items():
+        if len(active) < 2:
+            continue
+        dated = shared + [(occasions.safe_date(y, m, d), label)
+                          for m, d, label in own.get(cid, []) for y in years]
+        hits: dict[tuple[date, str], None] = {}
+        around = 0
+        for day in active:
+            near = min(((abs((when - day).days), when, label) for when, label in dated
+                        if abs((when - day).days) <= HOLIDAY_WINDOW), default=None)
+            if near:
+                around += 1
+                hits[(near[1], near[2])] = None
+        if len(hits) < 2 or around < HOLIDAY_SHARE * len(active):
+            continue
+        labels = list(dict.fromkeys(label for _, label in sorted(hits)))
+        upcoming = [(when - today).days for when, _ in dated if when >= today]
+        out[cid] = {"days": len(active), "around": around, "labels": labels,
+                    "next_in": min(upcoming) if upcoming else None}
+    return out
+
+
+def describe_holiday_only(h: dict) -> str:
+    """"only in touch around Christmas, New Year and their birthday: 5 of 5 days this year"."""
+    names = h["labels"][:3] + ([f"{len(h['labels']) - 3} more"] if len(h["labels"]) > 3 else [])
+    listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    return f"only in touch around {listed}: {h['around']} of {h['days']} days this year"
+
+
 # ---------- who's due ----------
 
 def _since(day: str | None, today: date) -> int | None:
@@ -113,6 +179,9 @@ def due(conn, today: date, *, everyone: bool = False, tag: str | None = None) ->
     """People due a message, most overdue first (never in touch at the top):
     - every: it's been at least their interval (their own, or their tags')
     - rhythm: it's been at least twice their usual gap, and at least a week
+    - holidays: you're only in touch around holidays and their birthday or anniversary
+      (holiday_only), it's been 90 days, and none of those is in the next 2 weeks; this
+      replaces their rhythm
     Being in touch is the latest of a message either way (crm sync-stats) and a logged
     call or catch-up. Snoozed people and anyone set to never are left out.
     everyone=True: everyone with an interval or a rhythm, due or not (with due_in and
@@ -127,6 +196,7 @@ def due(conn, today: date, *, everyone: bool = False, tag: str | None = None) ->
         "SELECT ct.contact_id FROM contact_tags ct JOIN tags t ON t.id = ct.tag_id WHERE t.reach_out = 0")}
     every = intervals(conn)
     rhythm = activity.rhythms(conn, today)
+    seasonal = holiday_only(conn, today)
     touched = notes.last_touches(conn, today)
     latest = notes.latest_notes(conn)
     convo = patterns.load_all(conn)
@@ -146,8 +216,11 @@ def due(conn, today: date, *, everyone: bool = False, tag: str | None = None) ->
             continue
         if cid in quiet_tags and source != "their own":  # a tag says no; their own interval says yes
             continue
-        gap = (rhythm.get(cid) or {}).get("usual_gap")
-        if days is None and gap is None:
+        hol = seasonal.get(cid)
+        # Holiday-only days make a misleading rhythm (Christmas, the day after and New Year:
+        # "usually every 3 days"), so for them the holiday rule replaces it.
+        gap = None if hol else (rhythm.get(cid) or {}).get("usual_gap")
+        if days is None and gap is None and hol is None:
             continue
         last_message = c["last_contact"] or None
         last_touch = touched.get(cid)
@@ -167,6 +240,13 @@ def due(conn, today: date, *, everyone: bool = False, tag: str | None = None) ->
                 overdue.append(since - gap)
             else:
                 due_in.append(threshold - since)
+        if hol is not None and since is not None:
+            soon = hol["next_in"] is not None and hol["next_in"] <= HOLIDAY_QUIET
+            if since >= HOLIDAY_NUDGE and not soon:
+                reasons.append(describe_holiday_only(hol))
+                overdue.append(since - HOLIDAY_NUDGE)
+            else:   # not yet, or an occasion is close: due after it if you're not in touch then
+                due_in.append(HOLIDAY_NUDGE - since if since < HOLIDAY_NUDGE else hol["next_in"] + 1)
         snoozed = extra[cid]["snoozed_until"]
         is_snoozed = bool(snoozed and snoozed > today.isoformat())
         is_due = bool(reasons) and not is_snoozed
@@ -182,6 +262,7 @@ def due(conn, today: date, *, everyone: bool = False, tag: str | None = None) ->
             "overdue_by": max(known) if known else None,
             "due_in": None if reasons else (min(due_in) if due_in else None),
             "every_days": days, "every_from": source, "usual_gap": gap,
+            "holiday_only": describe_holiday_only(hol) if hol else None,
             "snoozed_until": snoozed if is_snoozed else None,
             "latest_note": latest.get(cid),
             "you_start": patterns.start_share(convo.get(cid)),

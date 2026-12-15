@@ -533,6 +533,8 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
                 "due": bool(due_row and due_row["due"]),
                 "summary": reminders.describe_due(due_row) if due_row and due_row["due"] else None,
                 "due_in": due_row["due_in"] if due_row else None,
+                # "only in touch around Christmas and their birthday: 4 of 4 days this year"
+                "holiday_only": due_row["holiday_only"] if due_row else None,
             },
             "latest_note": notes.latest_notes(conn).get(contact_id),
             "other_handles": manage.extra_handles(conn, contact_id),
