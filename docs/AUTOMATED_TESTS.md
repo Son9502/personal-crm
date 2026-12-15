@@ -17,6 +17,8 @@ source .venv/bin/activate
 pytest                                 # everything, a few seconds
 pytest tests/test_reminders.py -v      # one area, with test names
 ruff check src tests                   # lint the Python
+cd web && npm test                     # the web app's tests (Vitest), about a second
+cd web && npx vitest                   # the same, re-run on every save while you work
 cd web && npm run lint && npm run build   # lint and type-check the web app
 ```
 
@@ -31,11 +33,12 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | Check | Where | What fails it |
 |---|---|---|
 | **ruff** | Python 3.11 and 3.12 | Unused imports and variables, likely bugs (bugbear), import order, lines over 120 characters, old syntax. Config in `pyproject.toml` |
-| **pytest** | Python 3.11 and 3.12 | Any of the 951 tests below |
+| **pytest** | Python 3.11 and 3.12 | Any of the Python tests below |
 | **oxlint** | Node 22 | Any warning in `web/src` (React rules, hooks, purity) |
+| **Vitest** | Node 22 | Any of the web app's tests below |
 | **TypeScript + Vite build** | Node 22 | Type errors in the web app, or a build that doesn't finish |
 
-## What the tests cover (1173 tests)
+## What the Python tests cover (1173 tests)
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
@@ -100,6 +103,25 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 Keep this table in step with the tests: when a file gains or loses tests, update its
 count and what it checks. `pytest --collect-only -q | grep :: | cut -d: -f1 | sort | uniq -c`
 prints the counts.
+
+## What the web app's tests cover (50 tests)
+
+[Vitest](https://vitest.dev) runs the TypeScript in `web/src` under Node, using the app's
+own Vite setup. Tests sit next to the code they test (`graphLayout.ts` and
+`graphLayout.test.ts`). They cover logic, not looks: layouts on a real screen are still
+checked by hand (M11 and the page suites) and with the demo's screenshots. Date tests fix
+"now" and build their times from local times, so they pass in any time zone (CI runs in
+UTC; `TZ=Pacific/Kiritimati npm test` tries a far-off one).
+
+| Area | File | Tests | What's checked |
+|---|---|---|---|
+| Connections graph | `graphLayout.test.ts` | 10 | The same graph lays out the same way; you stay in the middle and everyone fits the frame; linked people end up closer than unlinked ones; an empty or one-person graph; `stretch` scales around the centre; `separate` pushes stacked names apart (you stay put) and leaves apart ones alone; **Spacing: dense < normal < spread, with no names overlapping at any of them**; `bounds` includes the names. |
+| Calendar links | `calendarLinks.test.ts` | 9 | Each kind of item opens its page (event, holiday, Drafts, Reach out, the person, a relative's birthday on their People tab); **nothing to open gives no link, never `/contacts/undefined`**. |
+| Connections helpers | `connectionsShared.test.ts` | 7 | The message-a-circle preview fills `{first}` `{last}` `{name}` `{circle}` (one-word names, extra spaces, repeats, unknown placeholders left alone); people pickers leave out you, archived people and group chats, sort by name, put "You" first when asked and leave out anyone given; link kind labels. |
+| Dates | `dates.test.ts` | 12 | At 11:30 PM local time it's still today (todayIso, days from today, a day n days away); **whole days across a clock change**; "today", "tomorrow", "yesterday", "in 10 days", "10 days ago", the year only when far off; "4 days overdue"; gaps as days, weeks, months and years. |
+| Date and time formats | `prefs.test.ts` | 12 | Every date format from Settings, with and without the year; a day without a year, a timestamp, nothing, nonsense; 12- and 24-hour clocks (midnight, noon); adding minutes past midnight; **server timestamps (UTC) shown as your local day and time**, late at night included. |
+
+`cd web && npx vitest run --reporter=verbose` lists every test by name.
 
 ## What they can't cover
 

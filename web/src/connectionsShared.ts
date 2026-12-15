@@ -23,3 +23,19 @@ export function personOptions(contacts: Contact[], { withMe = false, without = [
 }
 
 export const kindLabel = (kind: LinkKind): string => LINK_KINDS.find((k) => k.key === kind)?.label ?? kind
+
+export type Spacing = 'dense' | 'normal' | 'spread'
+/** How far apart the map lays people out, compared with the size of their names. */
+export const SPACINGS: { key: Spacing; label: string; scale: number }[] = [
+  { key: 'dense', label: 'Dense', scale: 0.6 },
+  { key: 'normal', label: 'Normal', scale: 1 },
+  { key: 'spread', label: 'Spread out', scale: 1.7 },
+]
+
+/** A preview of what {first} {last} {name} {circle} become for someone, from their full
+ *  name. The drafts themselves are filled on the server, where a nickname wins. */
+export function fillCircle(text: string, name: string, circle: string): string {
+  const words = name.trim().split(/\s+/)
+  const parts: Record<string, string> = { first: words[0] ?? '', last: words.length > 1 ? words.at(-1)! : '', name, circle }
+  return text.replace(/\{(first|last|name|circle)\}/g, (_, k: string) => parts[k])
+}

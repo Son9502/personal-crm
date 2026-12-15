@@ -93,6 +93,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M65 | Calendar, Events, Holidays, Report, Settings and Help layouts; Connections spacing | None |
 | M66 | Report and Connections layouts | None |
 | M67 | Message a circle | None (drafts only; skip them after) |
+| M68 | Web app tests (Vitest) | None |
 
 ### M1. Setup and encryption
 
@@ -1507,6 +1508,19 @@ About 5 minutes. Merge, then `make restart` (and ⌘R in an open tab). This make
 | 67.7 | `crm circle message <id> "Hi {first}" --on <tomorrow>` | "Drafted N message(s) for … #ids" | |
 | 67.8 | Skip all the drafts from this test | Nothing goes out | |
 
+### M68. Web app tests (Vitest)
+
+About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 68.1 | `cd web && npm test` | `Test Files 5 passed`, `Tests 50 passed`, in about a second | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test` | 50 passed both times | |
+| 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
+| 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
+| 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
+| 68.6 | Connections: Spacing Dense, then Spread out; Message on a circle and type `{first}` | The map squeezes and spreads as before; the preview fills the first name | |
+
 ## 3. When to run what
 
 
@@ -1515,7 +1529,7 @@ About 5 minutes. Merge, then `make restart` (and ⌘R in an open tab). This make
 | Every change | `pytest` locally; CI runs it again on push | — |
 | A new migration | `pytest` | M1.1 on your real database (check the backup appears) |
 | Changes to sending, verify or chat.db code | `pytest` | M5 |
-| Changes to `web/` | `pytest`, `cd web && npm run lint && npm run build` (CI runs both) | M11 |
+| Changes to `web/` | `pytest`, `cd web && npm test && npm run lint && npm run build` (CI runs them all) | M11 |
 | Before merging a branch into `main` | `pytest` | Smoke test: M1.1, M3.1, M5.5, M5.10–5.12 |
 | New Mac, macOS update, or Messages behaving differently | `pytest` | M1, M5 |
 | Before relying on it for a holiday | `pytest` | M5 and M6 within the week before |

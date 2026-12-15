@@ -3,6 +3,13 @@
 What each version added. Details of every feature are in the [Guide](docs/GUIDE.md) and
 [Commands](docs/COMMANDS.md).
 
+## v6 (in progress)
+
+- **Tests for the web app:** `cd web && npm test` runs Vitest over the Connections layout and
+  spacing, the Calendar's links, the circle message preview and the date and time formats
+  (50 tests, in any time zone); CI runs them on every push. A Calendar chip with no one to
+  open no longer links to a missing page.
+
 ## v5: Carmen, send times, photos, events, connections and a new look
 
 - **Renamed Carmen** (the app, web app, menu bar, digest and docs). The repo, the `crm`

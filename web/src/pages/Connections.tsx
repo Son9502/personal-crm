@@ -4,8 +4,8 @@ import { ApiError, del, get, patch, post, put } from '../api.ts'
 import Avatar from '../components/Avatar.tsx'
 import { Suggestions } from '../components/ConnectionsSection.tsx'
 import PersonSelect from '../components/PersonSelect.tsx'
-import { LINK_KINDS, personOptions } from '../connectionsShared.ts'
-import { bounds, layout, separate, type LayoutEdge, type Pos, type Size } from '../graphLayout.ts'
+import { fillCircle, LINK_KINDS, personOptions, SPACINGS, type Spacing } from '../connectionsShared.ts'
+import { bounds, layout, separate, stretch, type LayoutEdge, type Pos, type Size } from '../graphLayout.ts'
 import { todayIso } from '../dates.ts'
 import { fmtDay } from '../prefs.ts'
 import type { Contact, ConnectionsGraph, GraphEdge, GraphEdgeKind, GraphNode, LinkKind, NamedCircle } from '../types.ts'
@@ -44,13 +44,6 @@ const SHOWS: { key: Show; label: string }[] = [
   { key: 'people', label: 'People only' },
 ]
 
-type Spacing = 'dense' | 'normal' | 'spread'
-/** How far apart the map lays people out, compared with the size of their names. */
-const SPACINGS: { key: Spacing; label: string; scale: number }[] = [
-  { key: 'dense', label: 'Dense', scale: 0.6 },
-  { key: 'normal', label: 'Normal', scale: 1 },
-  { key: 'spread', label: 'Spread out', scale: 1.7 },
-]
 const SPACING_KEY = 'connections:spacing'
 const KEY_OPEN = 'connections:key-open'   // the key to the lines, over the graph: closed until you open it
 function loadSpacing(): Spacing {
@@ -150,7 +143,7 @@ export default function Connections() {
     const pos = layout(nodes.map((n) => key(n.id)), le, pinned, W, H)
     // Spacing stretches (or squeezes) the map around you; names stay the same size, so
     // the gaps between them grow or shrink. Then nothing is left overlapping.
-    for (const p of pos.values()) { p.x = W / 2 + (p.x - W / 2) * scale; p.y = H / 2 + (p.y - H / 2) * scale }
+    stretch(pos, W / 2, H / 2, scale)
     separate(pos, sizes, pinned, 8 * scale)
     return pos
   }, [nodes, edges, me, sizes, spacing])
@@ -510,13 +503,6 @@ export default function Connections() {
       </div>
     </main>
   )
-}
-
-/** What {first} {last} {name} {circle} become for someone (roughly: a nickname, if they have one, wins). */
-function fillCircle(text: string, name: string, circle: string): string {
-  const words = name.trim().split(/\s+/)
-  const parts: Record<string, string> = { first: words[0] ?? '', last: words.length > 1 ? words.at(-1)! : '', name, circle }
-  return text.replace(/\{(first|last|name|circle)\}/g, (_, k: string) => parts[k])
 }
 
 /** The same note to everyone in one of your circles: a draft each, to approve in Drafts. */
