@@ -3,7 +3,7 @@
 What each version added. Details of every feature are in the [Guide](docs/GUIDE.md) and
 [Commands](docs/COMMANDS.md).
 
-## v5 (in progress)
+## v5: Carmen, send times, photos, events, connections and a new look
 
 - **Renamed Carmen** (the app, web app, menu bar, digest and docs). The repo, the `crm`
   command, the `~/.personal-crm` folder and the Keychain item keep their names.
@@ -186,6 +186,8 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 - **The demo has connections, events and circles** (`crm demo --reset` to get them in an
   existing demo), and the README's screenshots and tour show the new layouts, Today and
   Connections included.
+- **`crm --version`** shows which version you have (5.0.0); the package and the web app carry
+  the same number.
 
 ## v4: WhatsApp, tidying up, bulk changes
 

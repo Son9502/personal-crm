@@ -10,6 +10,7 @@ crm demo                                    # try it all on made-up people (port
 crm --demo report                           # any command, on the demo's data
 crm help                                    # all commands, grouped by task
 crm help occasion add                       # details and examples for one command
+crm --version                               # which version of Carmen this is
 
 cp contacts.example.csv data/contacts.csv   # edit with real people (git-ignored)
 crm chats                                   # your group chats: name, members, last active, id

@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import (
+    __version__,
     activity,
     agenda,
     calls,
@@ -107,6 +108,8 @@ def build_parser() -> argparse.ArgumentParser:
                           "you approve them."),
         formatter_class=_RAW,
     )
+    p.add_argument("--version", action="version", version=f"Carmen {__version__}",
+                   help="show the version and stop")
     p.add_argument("--demo", action="store_true",
                    help="use the demo's made-up data (~/.personal-crm-demo) instead of yours")
     p.add_argument("--today", metavar="YYYY-MM-DD",
