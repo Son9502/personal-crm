@@ -20,6 +20,7 @@ dependencies = [
 [project.optional-dependencies]
 secure = ["sqlcipher3>=0.5"]   # needs `brew install sqlcipher` first (see README)
 dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]
+smoke = ["playwright==1.49.1"]   # pytest -m smoke (then: playwright install chromium)
 menubar = ["rumps>=0.4; sys_platform == 'darwin'"]   # crm menubar
 
 [project.scripts]
@@ -33,6 +34,10 @@ crm = ["migrations/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The smoke tests (tests/smoke: the web app in a real browser) run only when asked:
+# `pytest -m smoke`. A plain `pytest` leaves them out.
+addopts = "-m 'not smoke'"
+markers = ["smoke: the built web app in headless Chromium against a fresh demo (pytest -m smoke)"]
 
 [tool.ruff]
 line-length = 120

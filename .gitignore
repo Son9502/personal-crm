@@ -28,3 +28,6 @@ web/dist/
 
 # --- Exported contacts (vCard): personal data, never commit ---
 *.vcf
+
+# pytest -m smoke: screenshots of failing pages
+smoke-failures/

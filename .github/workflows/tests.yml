@@ -57,3 +57,33 @@ jobs:
         run: npm test
       - name: Type-check and build
         run: npm run build
+
+  smoke:
+    # The built web app in headless Chromium against a fresh demo (tests/smoke).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the web app
+        working-directory: web
+        run: npm ci && npm run build
+      - name: Install
+        run: pip install -e ".[dev,smoke]" && python -m playwright install --with-deps chromium
+      - name: Smoke tests (Playwright)
+        run: pytest -m smoke -q -rs
+      - name: Screenshots of failing pages
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-failures
+          path: smoke-failures/
+          if-no-files-found: ignore

@@ -4,16 +4,12 @@ import { ApiError, del, get, patch, post } from '../api.ts'
 import MessagesSection from '../components/MessagesSection.tsx'
 import { friendlyDay } from '../dates.ts'
 import { describeChanges, enc } from '../format.ts'
-import { addMinutes, fmtClock, prefs } from '../prefs.ts'
+import { fmtClock, prefs } from '../prefs.ts'
+import { holidaySendText } from '../sendTimes.ts'
 import type { HolidayDetail, Tag, TagChanges } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
-
-/** Minutes a holiday's send time is spread over (0: all at once). */
-function spreadOf(h: { send_at?: string | null; send_exact?: boolean }): number {
-  return h.send_at && !h.send_exact ? Number(prefs().send_spread) || 0 : 0
-}
 
 export default function Holiday() {
   const id = Number(useParams().id)
@@ -76,12 +72,7 @@ export default function Holiday() {
           <div><span className="muted">Greeting</span> {h.greeting ?? `Happy ${h.name}`}
             {!h.greeting && <span className="muted"> (default)</span>}</div>
           <div><span className="muted">Drafted</span> {h.lead_days} day(s) ahead</div>
-          <div><span className="muted">Sent</span> {h.send_at
-            ? spreadOf(h)
-              ? <>between {fmtClock(h.send_at)} and {fmtClock(addMinutes(h.send_at, spreadOf(h)))} on the day,
-                each person at their own minute (their time, for people with a time zone)</>
-              : <>at {fmtClock(h.send_at)} on the day, all at once (their time, for people with a time zone)</>
-            : 'at your daily run time'}</div>
+          <div><span className="muted">Sent</span> {holidaySendText(h)}</div>
           {h.wake_command && (
             <div className="stack">
               <span className="muted">If your Mac might be asleep then, wake it 5 minutes before: run this once in

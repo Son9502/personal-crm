@@ -18,7 +18,8 @@ import TimelineSection from '../components/TimelineSection.tsx'
 import { enc, splitTags } from '../format.ts'
 import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm, TimezoneChoices } from '../types.ts'
 import { useAction } from '../useAction.ts'
-import { fmtClock, fmtUtcDay } from '../prefs.ts'
+import { fmtUtcDay } from '../prefs.ts'
+import { theirClock } from '../sendTimes.ts'
 
 const UNSENT = ['draft', 'approved', 'failed', 'unknown']
 
@@ -26,16 +27,6 @@ const UNSENT = ['draft', 'approved', 'failed', 'unknown']
 const TIME_ZONES: string[] = (() => {
   try { return Intl.supportedValuesOf('timeZone') } catch { return [] }
 })()
-
-/** The time now in a time zone, in your time format. */
-function theirClock(zone: string): string {
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-      .formatToParts(new Date())
-    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '00'
-    return fmtClock(`${get('hour')}:${get('minute')}`)
-  } catch { return '?' }
-}
 
 /** The contact page's tabs, kept in the address (?tab=activity) so back and links work.
  *  Who they are stays in the panel beside them, whichever tab is open. */

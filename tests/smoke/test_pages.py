@@ -1,0 +1,129 @@
+"""Every page opens without errors, on a desktop and a phone, and the main journeys work.
+
+Run with `pytest -m smoke` (see conftest.py)."""
+
+import re
+
+import pytest
+from playwright.sync_api import expect
+
+pytestmark = pytest.mark.smoke
+
+# path (ids filled in from the demo), what its heading says
+PAGES = [
+    ("/today", "Today"),
+    ("/drafts", "Drafts"),
+    ("/reach-out", "Reach out"),
+    ("/contacts", "Contacts"),
+    ("/contacts/{maya}", "Maya Chen"),
+    ("/contacts/{maya}?tab=activity", "Maya Chen"),
+    ("/contacts/{maya}?tab=messages", "Maya Chen"),
+    ("/contacts/{maya}?tab=people", "Maya Chen"),
+    ("/contacts/duplicates", "Duplicates"),
+    ("/connections", "Connections"),
+    ("/tags", "Tags"),
+    ("/tags/family", "family"),
+    ("/calendar", r"\w+ \d{4}"),
+    ("/calendar?view=week", r"\w+"),
+    ("/events", "Events"),
+    ("/events/{book_club}", "Book club dinner"),
+    ("/holidays", "Holidays"),
+    ("/holidays/{christmas}", "Christmas"),
+    ("/report", "Report"),
+    ("/report?view=tags", "Report"),
+    ("/suggestions", "Suggestions"),
+    ("/settings", "Settings"),
+    ("/help", "Help"),
+    ("/help?section=privacy", "Help"),
+]
+
+
+def _check(page, demo_server, path, heading):
+    page.app(path.format(**demo_server.ids))
+    expect(page.locator("h1").first).to_have_text(re.compile(heading))
+    page.wait_for_load_state("networkidle")
+    assert page.problems.items == []
+
+
+@pytest.mark.parametrize(("path", "heading"), PAGES, ids=[p for p, _ in PAGES])
+def test_page_opens_on_a_desktop(page, demo_server, path, heading):
+    _check(page, demo_server, path, heading)
+    expect(page.locator("nav").first).to_be_visible()
+
+
+@pytest.mark.parametrize(("path", "heading"), PAGES, ids=[p for p, _ in PAGES])
+def test_page_opens_on_a_phone(phone, demo_server, path, heading):
+    _check(phone, demo_server, path, heading)
+    width = phone.evaluate("document.documentElement.scrollWidth")
+    assert width <= 390, f"the page is {width}px wide on a 390px phone: something sticks out sideways"
+
+
+def test_an_unknown_page_says_so(page):
+    page.app("/no-such-page")
+    expect(page.locator("h1")).to_have_text("Not found")
+
+
+def test_logged_out_you_get_the_login_page(browser, demo_server):
+    context = browser.new_context()
+    try:
+        page = context.new_page()
+        page.goto(demo_server.base + "/app/drafts")
+        expect(page.locator("h1")).to_have_text("Carmen")
+        expect(page.get_by_role("button", name="Log in")).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_the_sidebar_goes_to_each_page(page):
+    page.app("/today")
+    for name, heading in [("Contacts", "Contacts"), ("Calendar", r"\w+ \d{4}"), ("Report", "Report"),
+                          ("Drafts", "Drafts"), ("Today", "Today")]:
+        page.locator("nav").get_by_role("link", name=re.compile(rf"^{name}\b")).first.click()   # "Drafts 4"
+        expect(page.locator("h1").first).to_have_text(re.compile(heading))
+    assert page.problems.items == []
+
+
+def test_find_someone_opens_their_page(page, demo_server):
+    page.app("/today")
+    expect(page.locator("h1").first).to_have_text("Today")   # the app is up and listening
+    page.keyboard.press("ControlOrMeta+k")
+    box = page.get_by_placeholder("Find someone, or a page")
+    box.fill("Maya")
+    expect(page.get_by_role("option", name=re.compile("Maya Chen"))).to_be_visible()
+    box.press("Enter")
+    expect(page).to_have_url(re.compile(rf"/app/contacts/{demo_server.ids['maya']}"))
+    expect(page.locator("h1").first).to_have_text(re.compile("Maya Chen"))
+
+
+def test_a_calendar_item_opens_its_page(page, demo_server):
+    page.app(f"/calendar?day={demo_server.ids['book_club_day']}")
+    page.locator(f".cal-chip[href$='/events/{demo_server.ids['book_club']}']").first.click()
+    expect(page.locator("h1").first).to_have_text(re.compile("Book club dinner"))
+    assert page.problems.items == []
+
+
+def test_the_phone_tab_bar_goes_to_drafts(phone):
+    phone.app("/today")
+    phone.get_by_role("link", name=re.compile("^Drafts")).last.click()
+    expect(phone.locator("h1").first).to_have_text("Drafts")
+
+
+def test_report_views_switch(page):
+    page.app("/report")
+    for view in ["By tag", "Compare", "People"]:
+        page.get_by_role("button", name=view).click()
+        page.wait_for_load_state("networkidle")
+    expect(page.locator("h1")).to_have_text("Report")
+    assert page.problems.items == []
+
+
+def test_approving_a_draft_moves_it_to_approved(page):
+    """The core flow. The demo is always dry run: nothing is sent."""
+    page.app("/drafts")
+    approved = page.get_by_role("tab", name=re.compile("^Approved"))
+    if approved.count() == 0:
+        approved = page.get_by_role("button", name=re.compile("^Approved"))
+    before = approved.first.inner_text()
+    page.get_by_role("button", name="Approve", exact=True).first.click()
+    expect(approved.first).not_to_have_text(before)
+    assert page.problems.items == []

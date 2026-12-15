@@ -14,7 +14,8 @@ the Contacts app, so a test that forgets its fake fails instead of reading your 
 ```bash
 cd ~/Dev\ Projects/Full-Stack\ Projects/personal-crm
 source .venv/bin/activate
-pytest                                 # everything, a few seconds
+pytest                                 # everything but the smoke tests, about a minute
+pytest -m smoke                        # the web app in a real browser, about 40 seconds (below)
 pytest tests/test_reminders.py -v      # one area, with test names
 ruff check src tests                   # lint the Python
 cd web && npm test                     # the web app's tests (Vitest), about a second
@@ -37,6 +38,7 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | **oxlint** | Node 22 | Any warning in `web/src` (React rules, hooks, purity) |
 | **Vitest** | Node 22 | Any of the web app's tests below |
 | **TypeScript + Vite build** | Node 22 | Type errors in the web app, or a build that doesn't finish |
+| **Smoke tests** | Python 3.12, Node 22, Chromium | Any page that doesn't open cleanly, or a journey below that breaks. A failing page's screenshot is kept with the run (Artifacts: `smoke-failures`) |
 
 ## What the Python tests cover (1173 tests)
 
@@ -104,7 +106,7 @@ Keep this table in step with the tests: when a file gains or loses tests, update
 count and what it checks. `pytest --collect-only -q | grep :: | cut -d: -f1 | sort | uniq -c`
 prints the counts.
 
-## What the web app's tests cover (93 tests)
+## What the web app's tests cover (118 tests)
 
 [Vitest](https://vitest.dev) runs the TypeScript in `web/src` under Node, using the app's
 own Vite setup. Tests sit next to the code they test (`graphLayout.ts` and
@@ -119,12 +121,29 @@ the US clock changes).
 | Connections graph | `graphLayout.test.ts` | 10 | The same graph lays out the same way; you stay in the middle and everyone fits the frame; linked people end up closer than unlinked ones; an empty or one-person graph; `stretch` scales around the centre; `separate` pushes stacked names apart (you stay put) and leaves apart ones alone; **Spacing: dense < normal < spread, with no names overlapping at any of them**; `bounds` includes the names. |
 | Calendar days | `calendarDates.test.ts` | 23 | Adding days across a month, a year, Feb 28 in leap and other years, and **both US clock changes**; months land on the 1st (Jan 31 + 1 is Feb 1, not March); Sunday- and Monday-first weeks; **`?day=` must be a real day** (2026-02-31, month 13 and other shapes refused); the days on screen for a week and a month (February 2026 is exactly four Sunday weeks); **every month of 2026–2028 shows 4–6 whole weeks from the right weekday and holds the whole month**; listing days, both ends included. |
 | Chart scales | `chartScale.test.ts` | 20 | The top of every chart's y-axis (Report, a contact's activity, By tag, Compare): the smallest round number at or above the highest value, never under 4, with **a whole number on the half-way line** (7 → 8, 21 → 30, 101 → 150); NaN and negatives still give an axis; **checked for every value from 1 to 5000**. |
+| Time zones on screen | `sendTimes.test.ts` | 25 | Runs as if this Mac were in New York, so "here" has one answer. **The time where someone is** (their page): whole-, half- and quarter-hour offsets, summer and winter time, a zone already in tomorrow, midnight as 12:00 AM (00:00 in 24-hour), an unknown zone as "?"; **the same moment here** for a draft (their tomorrow can be our today, across our clock change, in your date and time formats); a draft's line for someone abroad ("at 9:05 AM their time (Dec 9, 3:05 AM here)", or between two times when spread out); its own send time or a holiday's, with and without a time zone; **a holiday's send time**: the daily run, spread over the minutes from Settings (past midnight too), or all at once ("All at exactly", or no spread). |
 | Calendar links | `calendarLinks.test.ts` | 9 | Each kind of item opens its page (event, holiday, Drafts, Reach out, the person, a relative's birthday on their People tab); **nothing to open gives no link, never `/contacts/undefined`**. |
 | Connections helpers | `connectionsShared.test.ts` | 7 | The message-a-circle preview fills `{first}` `{last}` `{name}` `{circle}` (one-word names, extra spaces, repeats, unknown placeholders left alone); people pickers leave out you, archived people and group chats, sort by name, put "You" first when asked and leave out anyone given; link kind labels. |
 | Dates | `dates.test.ts` | 12 | At 11:30 PM local time it's still today (todayIso, days from today, a day n days away); **whole days across a clock change**; "today", "tomorrow", "yesterday", "in 10 days", "10 days ago", the year only when far off; "4 days overdue"; gaps as days, weeks, months and years. |
 | Date and time formats | `prefs.test.ts` | 12 | Every date format from Settings, with and without the year; a day without a year, a timestamp, nothing, nonsense; 12- and 24-hour clocks (midnight, noon); adding minutes past midnight; **server timestamps (UTC) shown as your local day and time**, late at night included. |
 
 `cd web && npx vitest run --reporter=verbose` lists every test by name.
+
+## Smoke tests: the web app in a real browser (56 tests)
+
+`tests/smoke` opens the **built** web app (`web/dist`) in headless Chromium through
+[Playwright](https://playwright.dev/python/), against a fresh demo: made-up people, its own
+temporary folder, a free port and always dry run, so it never touches your data, your own
+demo or Messages. A plain `pytest` leaves them out; `pytest -m smoke` runs them.
+
+First time: `uv pip install -e ".[smoke]"` and `.venv/bin/playwright install chromium`.
+Rebuild the web app (`cd web && npm run build`) before running them after changes to `web/`;
+without a build they're skipped. A failing test leaves a screenshot in `smoke-failures/`.
+
+| Area | File | Tests | What's checked |
+|---|---|---|---|
+| Every page | `smoke/test_pages.py` | 48 | Each page (Today, Drafts, Reach out, Contacts and a contact's four tabs, Duplicates, Connections, Tags and a tag, Calendar by month and week, Events and an event, Holidays and a holiday, Report and By tag, Suggestions, Settings, Help) **opens on a desktop and on a phone**: its heading shows, **no script errors, no console errors and no server errors (5xx)** from its API calls; the desktop has its menu; **nothing on the phone is wider than the screen**. |
+| Journeys | `smoke/test_pages.py` | 8 | An unknown page says Not found; **logged out, you get the login page**; the sidebar goes to Contacts, Calendar, Report, Drafts and Today; **⌘K / Ctrl K finds Maya and opens her page**; **a Calendar item opens its event**; the phone's tab bar opens Drafts; the Report switches between By tag, Compare and People; **approving a draft moves it to Approved** (dry run). |
 
 ## What they can't cover
 
