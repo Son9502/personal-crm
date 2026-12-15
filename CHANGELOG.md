@@ -16,6 +16,10 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 - **Tests for time zones on screen** (118 web app tests): the time where someone is, a
   draft's "their time (… here)" line and a holiday's send time, checked across offsets,
   clock changes and both time formats.
+- **Smoke tests in a real browser:** `pytest -m smoke` opens every page of the built web app
+  in headless Chromium (desktop and phone) against a fresh demo, and walks the main
+  journeys: logging in, ⌘K, the Calendar, the Report, approving a draft. A page with a
+  script error, a server error or something wider than a phone fails. CI runs them too.
 
 ## v5: Carmen, send times, photos, events, connections and a new look
 

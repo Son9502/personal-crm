@@ -14,7 +14,8 @@ the Contacts app, so a test that forgets its fake fails instead of reading your 
 ```bash
 cd ~/Dev\ Projects/Full-Stack\ Projects/personal-crm
 source .venv/bin/activate
-pytest                                 # everything, a few seconds
+pytest                                 # everything but the smoke tests, about a minute
+pytest -m smoke                        # the web app in a real browser, about 40 seconds (below)
 pytest tests/test_reminders.py -v      # one area, with test names
 ruff check src tests                   # lint the Python
 cd web && npm test                     # the web app's tests (Vitest), about a second
@@ -37,6 +38,7 @@ are on the repo's Actions tab; `gh run list` or `gh pr checks` shows them in the
 | **oxlint** | Node 22 | Any warning in `web/src` (React rules, hooks, purity) |
 | **Vitest** | Node 22 | Any of the web app's tests below |
 | **TypeScript + Vite build** | Node 22 | Type errors in the web app, or a build that doesn't finish |
+| **Smoke tests** | Python 3.12, Node 22, Chromium | Any page that doesn't open cleanly, or a journey below that breaks. A failing page's screenshot is kept with the run (Artifacts: `smoke-failures`) |
 
 ## What the Python tests cover (1173 tests)
 
@@ -126,6 +128,22 @@ the US clock changes).
 | Date and time formats | `prefs.test.ts` | 12 | Every date format from Settings, with and without the year; a day without a year, a timestamp, nothing, nonsense; 12- and 24-hour clocks (midnight, noon); adding minutes past midnight; **server timestamps (UTC) shown as your local day and time**, late at night included. |
 
 `cd web && npx vitest run --reporter=verbose` lists every test by name.
+
+## Smoke tests: the web app in a real browser (56 tests)
+
+`tests/smoke` opens the **built** web app (`web/dist`) in headless Chromium through
+[Playwright](https://playwright.dev/python/), against a fresh demo: made-up people, its own
+temporary folder, a free port and always dry run, so it never touches your data, your own
+demo or Messages. A plain `pytest` leaves them out; `pytest -m smoke` runs them.
+
+First time: `uv pip install -e ".[smoke]"` and `.venv/bin/playwright install chromium`.
+Rebuild the web app (`cd web && npm run build`) before running them after changes to `web/`;
+without a build they're skipped. A failing test leaves a screenshot in `smoke-failures/`.
+
+| Area | File | Tests | What's checked |
+|---|---|---|---|
+| Every page | `smoke/test_pages.py` | 48 | Each page (Today, Drafts, Reach out, Contacts and a contact's four tabs, Duplicates, Connections, Tags and a tag, Calendar by month and week, Events and an event, Holidays and a holiday, Report and By tag, Suggestions, Settings, Help) **opens on a desktop and on a phone**: its heading shows, **no script errors, no console errors and no server errors (5xx)** from its API calls; the desktop has its menu; **nothing on the phone is wider than the screen**. |
+| Journeys | `smoke/test_pages.py` | 8 | An unknown page says Not found; **logged out, you get the login page**; the sidebar goes to Contacts, Calendar, Report, Drafts and Today; **⌘K / Ctrl K finds Maya and opens her page**; **a Calendar item opens its event**; the phone's tab bar opens Drafts; the Report switches between By tag, Compare and People; **approving a draft moves it to Approved** (dry run). |
 
 ## What they can't cover
 

@@ -96,6 +96,7 @@ covers. This plan is for the **manual** tests: what needs a real Mac, Messages a
 | M68 | Web app tests (Vitest) | None |
 | M69 | Calendar days and chart scales | None |
 | M70 | Time zones on screen | None (one draft; skip it after) |
+| M71 | Smoke tests (Playwright) | None |
 
 ### M1. Setup and encryption
 
@@ -1548,6 +1549,19 @@ About 5 minutes. `cd web && npm run build`, then `make restart` (and ⌘R in an 
 | 70.5 | A holiday's page with a send time; Settings spread at 30 minutes, then the holiday's **All at exactly** ticked | "between 6:00 PM and 6:30 PM on the day, each person at their own minute…", then "at 6:00 PM on the day, all at once…" | |
 | 70.6 | Skip the draft from 70.3 | Nothing goes out | |
 
+### M71. Smoke tests (Playwright)
+
+About 5 minutes. Needs `uv pip install -e ".[smoke]"` and `.venv/bin/playwright install chromium` once.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 71.1 | `pytest` | `… passed, 56 deselected`: the smoke tests are left out of the everyday run | |
+| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `56 passed` in under a minute; no browser window opens | |
+| 71.3 | While `crm demo` (or `crm serve`) is running, `pytest -m smoke` again | Still passes: it uses its own port and folder; your demo's data is unchanged afterwards | |
+| 71.4 | In `web/src/pages/Tags.tsx`, add `throw new Error('test')` as the first line of `Tags()`; `cd web && npx vite build`, then `pytest -m smoke -k tags` | The two `/tags` tests fail with "page error: … test"; `smoke-failures/` has their screenshots. Undo the change, rebuild, delete `smoke-failures/` | |
+| 71.5 | Rename `web/dist` for a moment, `pytest -m smoke -rs` | All skipped: "build the web app first". Rename it back | |
+| 71.6 | The PR's checks (`gh pr checks`) | A **smoke** job, passed | |
+
 ## 3. When to run what
 
 
@@ -1556,7 +1570,7 @@ About 5 minutes. `cd web && npm run build`, then `make restart` (and ⌘R in an 
 | Every change | `pytest` locally; CI runs it again on push | — |
 | A new migration | `pytest` | M1.1 on your real database (check the backup appears) |
 | Changes to sending, verify or chat.db code | `pytest` | M5 |
-| Changes to `web/` | `pytest`, `cd web && npm test && npm run lint && npm run build` (CI runs them all) | M11 |
+| Changes to `web/` | `pytest`, `cd web && npm test && npm run lint && npm run build`, then `pytest -m smoke` (CI runs them all) | M11 |
 | Before merging a branch into `main` | `pytest` | Smoke test: M1.1, M3.1, M5.5, M5.10–5.12 |
 | New Mac, macOS update, or Messages behaving differently | `pytest` | M1, M5 |
 | Before relying on it for a holiday | `pytest` | M5 and M6 within the week before |
