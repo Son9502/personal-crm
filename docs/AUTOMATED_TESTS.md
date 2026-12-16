@@ -109,7 +109,7 @@ Keep this table in step with the tests: when a file gains or loses tests, update
 count and what it checks. `pytest --collect-only -q | grep :: | cut -d: -f1 | sort | uniq -c`
 prints the counts.
 
-## What the web app's tests cover (189 tests)
+## What the web app's tests cover (199 tests)
 
 [Vitest](https://vitest.dev) runs the TypeScript in `web/src` under Node, using the app's
 own Vite setup. Tests sit next to the code they test (`graphLayout.ts` and
@@ -144,7 +144,9 @@ what was sent.
 | Sentences | `format.test.ts` | 2 | `sentence` capitalises the first letter only; already capitalised, empty and numbers left alone. |
 | How you met | `components/HowMetCard.test.tsx` | 7 | Nothing known: asks, and **Add it** opens the form; **the whole date: Make it an event asks for a name (empty to start: no "Met Sam") and a description (the note to start), and only then makes it**; an empty description is sent as none, a refusal is shown, Cancel goes back; only a year: no event button, says what it needs; already an event: links to it; **Save sends everything (blanks as null)**, the server's refusal is shown, and all blank is fine (cleared). **People the description mentions are offered** (not who's on it anyway); **only the ones you add are sent**, listed as Also there and counted on Who else was there. |
 | How you met, in words | `howMet.test.ts` | 4 | "in 2019", "in June 2019", "on …" (your date format); the sentence from whatever is known, with no stray commas ("You met Sam at UW in 2019, through Jo Park."). **Who a description mentions**: a whole name in any case; a first name or nickname of 3+ letters only as written ("Jo" too short, "will" isn't Will, not inside "william"); two Sams both offered; skipped, you, archived and group chats never; at most 6. |
-| Pages of a list | `components/Pager.test.tsx` | 3 | Hidden for 10 or fewer; Prev and Next move through the pages and stop at the ends ("51–60 of 60 people"); Show All: one page, remembered. |
+| Pages of a list | `components/Pager.test.tsx` | 5 | Hidden for 10 or fewer; Prev and Next move through the pages and stop at the ends ("51–60 of 60 people"); Show All: one page, remembered. **First and Last jump to the ends and are off there** (6 pages); with two pages there's no First or Last. |
+| Editing a connection | `components/ConnectionsSection.test.tsx` | 2 | **Edit** opens the link's form in place with its kind and note (a Family link has no Edit); Save stays off until something changes; it sends the kind and the trimmed note, says "Saved: work together with Dana Wu." and closes; **an emptied note is sent as "" (cleared)**, a refusal is shown, Cancel closes. |
+| The graph's glide | `tween.test.ts` | 6 | Easing runs 0 to 1, fast then gentle, clamped; part of the way for each person, newcomers in place and the gone dropped; the Reduce motion setting is read; **the first layout shows at once, a new one glides there and stops**; **a change mid-glide carries on from where things are**; Reduce motion jumps straight there. |
 | Events page | `pages/Events.test.tsx` | 4 | Lists events with where and who, each linking to its page; **a server still running older code (no `faces`) doesn't break it** (the "events aren't opening" bug); the server's error is shown instead. **An event's description shows on its card** (none without one). |
 | Calendar links | `calendarLinks.test.ts` | 9 | Each kind of item opens its page (event, holiday, Drafts, Reach out, the person, a relative's birthday on their People tab); **nothing to open gives no link, never `/contacts/undefined`**. |
 | Connections helpers | `connectionsShared.test.ts` | 7 | The message-a-circle preview fills `{first}` `{last}` `{name}` `{circle}` (one-word names, extra spaces, repeats, unknown placeholders left alone); people pickers leave out you, archived people and group chats, sort by name, put "You" first when asked and leave out anyone given; link kind labels. |
@@ -153,7 +155,7 @@ what was sent.
 
 `cd web && npx vitest run --reporter=verbose` lists every test by name.
 
-## Smoke tests: the web app in a real browser (67 tests)
+## Smoke tests: the web app in a real browser (68 tests)
 
 `tests/smoke` opens the **built** web app (`web/dist`) in headless Chromium through
 [Playwright](https://playwright.dev/python/), against a fresh demo: made-up people, its own
@@ -167,7 +169,7 @@ without a build they're skipped. A failing test leaves a screenshot in `smoke-fa
 | Area | File | Tests | What's checked |
 |---|---|---|---|
 | Every page | `smoke/test_pages.py` | 54 | Each page (Today, Drafts, Reach out, Contacts and a contact's five tabs, Duplicates, Connections, Tags and a tag's three tabs, Calendar by month and week, Events and an event, Holidays and a holiday, Report and By tag, Suggestions, Settings, Help) **opens on a desktop and on a phone**: its heading shows, **no script errors, no console errors and no server errors (5xx)** from its API calls; the desktop has its menu; **nothing on the phone is wider than the screen**. |
-| Journeys | `smoke/test_pages.py` | 10 | An unknown page says Not found; **logged out, you get the login page**; the sidebar goes to Contacts, Calendar, Report, Drafts and Today; **⌘K / Ctrl K finds Maya and opens her page**; **a Calendar item opens its event**; the phone's tab bar opens Drafts; the Report switches between By tag, Compare and People; **approving a draft moves it to Approved** (dry run). **How you met**: Ben's card (met through Alex, from the demo) → Change → where and the day → Save says "You met Ben at UW on …, through Alex Kim."; **Make it an event** with a name and a description links it; the Timeline tab shows "Met at …", and the event's page shows the description. **A tag gives a holiday from its own page** (close-friends → Easter, from a list without the ones it gives), and **Write one offers only its holidays**; its Report tab opens. |
+| Journeys | `smoke/test_pages.py` | 11 | An unknown page says Not found; **logged out, you get the login page**; the sidebar goes to Contacts, Calendar, Report, Drafts and Today; **⌘K / Ctrl K finds Maya and opens her page**; **a Calendar item opens its event**; the phone's tab bar opens Drafts; the Report switches between By tag, Compare and People; **approving a draft moves it to Approved** (dry run). **How you met**: Ben's card (met through Alex, from the demo) → Change → where and the day → Save says "You met Ben at UW on …, through Alex Kim."; **Make it an event** with a name and a description links it; the Timeline tab shows "Met at …", and the event's page shows the description. **A tag gives a holiday from its own page** (close-friends → Easter, from a list without the ones it gives), and **Write one offers only its holidays**; its Report tab opens. **A link is edited in place** (Maya and Tomi: friends → close friends, "book club"), and on Connections **Spread out moves people and they settle**. |
 | The demo's examples | `smoke/test_pages.py` | 3 | The demo has one of each on purpose, and these only look: **Contacts suggests WhatsApp for Noor** (Review lists her with both counts) and her page offers Send on WhatsApp; **Grace's page says "auto: iMessage (x of y messages this year)"**; **Reach out (with Also who isn't due yet) says Kofi is only in touch around three holidays**, and his page says so too, with "No interval set." |
 
 ## What they can't cover

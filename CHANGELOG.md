@@ -57,6 +57,13 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   holiday list now has only the holidays it gives) and **Report**, the tag's own numbers
   (in touch, messages month by month, the usual gap, who's slipping, each member). Reach out
   and the Report open on a tag from a link (`?tag=`).
+- **First and Last in long lists:** from three pages up, **« First** and **Last »** sit
+  either side of Prev and Next.
+- **Edit a connection in place:** **Edit** by a link on someone's page changes how they
+  know each other or its note, instead of removing it and adding it again.
+- **The connections graph glides** between Dense, Normal and Spread out (and when a new link
+  moves people), zooming to fit as it goes; Reduce motion makes it jump as before.
+  (199 web app tests, 68 smoke tests.)
 
 ## v5: Carmen, send times, photos, events, connections and a new look
 

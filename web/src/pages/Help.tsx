@@ -96,7 +96,8 @@ export default function Help() {
         <h2>The pages</h2>
         <p>They're in the menu down the left (on a phone, the bar along the bottom, with the rest under More).
           The numbers by Drafts and Reach out are what's waiting on you. <strong>Find someone</strong> (⌘K, or
-          Ctrl K) opens anyone, a group chat or a page as you type.</p>
+          Ctrl K) opens anyone, a group chat or a page as you type. Lists of more than 10 come in pages, with
+          Prev and Next (and First and Last from three pages up) and how many to show per page.</p>
         <dl className="defs">
           <dt><Link to="/today">Today</Link></dt>
           <dd>Four counts (drafts, reminders, people to reach out to, dates this week), then what needs you: the next
@@ -159,7 +160,8 @@ export default function Help() {
             (“Uni friends”) with <strong>New circle</strong>, or <strong>Add to a circle</strong> on someone’s People
             &amp; gifts; Edit renames one or changes who’s in it, and <strong>Message</strong> writes the same note to
             everyone in it (a draft each, with {'{first}'} filled in, to approve in Drafts). <strong>Spacing</strong> (above the graph) packs people
-            closer (Dense) or spreads them out (Spread out); the choice is remembered. <strong>Key</strong>, at the
+            closer (Dense) or spreads them out (Spread out), gliding there; the choice is remembered. Edit by a link on
+            someone’s page changes its kind or note. <strong>Key</strong>, at the
             bottom left of the graph, says what the shapes and lines mean. Drag to
             arrange; scroll, pinch, double-click or + / − to zoom; arrow keys move; 0 fits it all. Suggestions come from people in the same group chat (its members, never its messages), at
             the same small event, or with the same tag (“Coworkers” suggests work), one at a time on the right:

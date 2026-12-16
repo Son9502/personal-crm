@@ -171,6 +171,8 @@ in for 30 days, through restarts. So far it has:
   Dry run / Sending paused pill at the bottom. **Find someone** (or ⌘K, Ctrl K elsewhere)
   jumps to anyone, a group chat or a page as you type. On a phone the menu is a bar along
   the bottom: Today, Drafts, People, Calendar and **More** for the rest.
+- **Long lists** (over 10) come in pages: **Show** 10, 25, 50, 100 or All per page (remembered
+  for each list), **Prev** and **Next**, and from three pages up **« First** and **Last »**.
 - **Today:** four counts at the top (drafts to review, reminders due, people to reach
   out to, dates this week; each opens its page), then **Needs you**: the next three drafts
   to approve, edit or skip right there, and reminders due. Beside it: what's on today,
@@ -351,6 +353,9 @@ the middle. Add to it from anyone's page (**Connections** tab) or **Add a connec
   **you**: pick **You** under Who ("You and Sam: close friends"). Someone can have both: you met Sam through Jo, *and* you and Sam are friends.
   Partners, parents and children linked under People & gifts → Family (yours too) show as family on
   their own.
+- **Edit** by a link on someone's page changes how they know each other or the note in
+  place (an emptied note is removed), no need to remove it and add it again. Family links
+  are edited under Family.
 
 People are picked from a dropdown: click it for everyone, or type to narrow it.
 
@@ -388,7 +393,8 @@ again). Drag people to arrange them (**Reset** puts them back). Search a name an
 Enter to go to them, or pick a tag (both at the top). **Key**, at the bottom left of the
 graph, says what the shapes and lines mean (open it once and it stays open). **Spacing**, above the graph, packs people closer together (**Dense**:
 bigger names, less room) or spreads them out (**Spread out**: more room between them, zoom in
-to read the names); it's remembered, and puts dragged people back.
+to read the names); it's remembered, and puts dragged people back. Switching glides
+everyone to their new place (instantly if your Mac is set to Reduce motion).
 
 **Suggestions** are pairs who might know each other because they're in the same group
 chat (from its members, never its messages), were at the same event (of up to 15 of your
