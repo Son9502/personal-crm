@@ -42,6 +42,8 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   the whole date, **Make it an event** adds "Met Sam" that day, at that place. It's on their
   timeline, which is now its own tab (Overview was getting long). `crm connect met` takes
   `--where`, `--when` and `--make-event`. Migration 0039.
+- **"Not Found" after an update now says what to do:** when the page is newer than the
+  running server (rebuilt, not restarted), saving says to restart it (`make restart`).
 - **The demo shows both:** Noor is suggested for WhatsApp, Kofi only texts around holidays,
   and contact pages say how many messages this year were iMessage or SMS (`crm demo --reset`
   to see them). Smoke tests check all three; web app tests cover the holiday line on Reach
