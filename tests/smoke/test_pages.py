@@ -202,3 +202,32 @@ def test_a_tag_gives_a_holiday_and_writes_for_it(page):
     page.get_by_role("tab", name="Report").click()
     expect(page.get_by_text("In touch", exact=True)).to_be_visible()
     assert page.problems.items == []
+
+
+def test_a_link_is_edited_in_place_and_the_graph_glides(page, demo_server):
+    """Changes the shared demo's Maya–Tomi link (friends → close): nothing else looks at it."""
+    page.app(f"/contacts/{demo_server.ids['maya']}?tab=people")
+    row = page.locator("li.event-person", has=page.get_by_role("link", name="Tomi Adeyemi"))
+    expect(row).to_contain_text("friends")
+    row.get_by_role("button", name="Edit").click()
+    form = page.get_by_role("form", name="Edit the link with Tomi Adeyemi")
+    form.get_by_label("How they know each other").select_option("close")
+    form.get_by_label("Note (empty: none)").fill("book club")
+    form.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("status")).to_have_text("Saved: close friends with Tomi Adeyemi.")
+    expect(row).to_contain_text("book club")
+    expect(form).to_have_count(0)
+
+    page.app("/connections")
+    node = page.locator("g.cg-node", has=page.locator("title", has_text="Tomi Adeyemi"))
+    before = node.get_attribute("transform")
+    spacing = page.get_by_role("group", name="Spacing")
+    other = spacing.get_by_role("button", name="Spread out")   # a fresh browser: Normal until now
+    other.click()
+    expect(other).to_have_attribute("aria-pressed", "true")
+    expect(node).not_to_have_attribute("transform", before)
+    page.wait_for_timeout(600)                       # the glide is over: it stays put
+    settled = node.get_attribute("transform")
+    page.wait_for_timeout(200)
+    assert node.get_attribute("transform") == settled
+    assert page.problems.items == []

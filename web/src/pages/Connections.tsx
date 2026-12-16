@@ -7,6 +7,7 @@ import PersonSelect from '../components/PersonSelect.tsx'
 import { fillCircle, LINK_KINDS, personOptions, SPACINGS, type Spacing } from '../connectionsShared.ts'
 import { bounds, layout, separate, stretch, type LayoutEdge, type Pos, type Size } from '../graphLayout.ts'
 import { todayIso } from '../dates.ts'
+import { useTweened } from '../tween.ts'
 import { fmtDay } from '../prefs.ts'
 import type { Contact, ConnectionsGraph, GraphEdge, GraphEdgeKind, GraphNode, LinkKind, NamedCircle } from '../types.ts'
 import { useAction } from '../useAction.ts'
@@ -147,17 +148,20 @@ export default function Connections() {
     separate(pos, sizes, pinned, 8 * scale)
     return pos
   }, [nodes, edges, me, sizes, spacing])
-  const at = (id: string): Pos => moved.get(id) ?? placed.get(id) ?? { x: W / 2, y: H / 2 }
+  // A new layout (another spacing, a new link) glides into place rather than jumping.
+  const shown = useTweened(placed)
+  const at = (id: string): Pos => moved.get(id) ?? shown.get(id) ?? placed.get(id) ?? { x: W / 2, y: H / 2 }
 
-  // The view that fits everything (with a margin), used until you zoom or pan.
+  // The view that fits everything (with a margin), used until you zoom or pan. It follows
+  // the glide, so the map zooms out (or in) as it spreads (or packs).
   const fit = useMemo((): View => {
-    if (placed.size === 0) return { x: 0, y: 0, k: 1 }
-    const b = bounds(placed.entries(), sizes)
+    if (shown.size === 0) return { x: 0, y: 0, k: 1 }
+    const b = bounds(shown.entries(), sizes)
     // room around the edges for the shading behind families and its name
     const pad = 2 * (HULL_PAD + 10)
     const k = clampK(Math.min((W - 40) / (b.x1 - b.x0 + pad), (H - 40) / (b.y1 - b.y0 + pad + 16), 1.4))
     return { k, x: W / 2 - ((b.x0 + b.x1) / 2) * k, y: H / 2 - ((b.y0 + b.y1) / 2) * k }
-  }, [placed, sizes])
+  }, [shown, sizes])
   const v = view ?? fit
   const fitRef = useRef(fit)
   useEffect(() => { fitRef.current = fit }, [fit])

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { ApiError, del, get, post, put } from '../api.ts'
+import { ApiError, del, get, patch, post, put } from '../api.ts'
 import { fmtDay } from '../prefs.ts'
 import type { Contact, ContactConnections, EventRow, LinkKind, NamedCircle, Suggestion } from '../types.ts'
 import { useAction } from '../useAction.ts'
@@ -15,6 +15,7 @@ export default function ConnectionsSection({ contactId, name, isMe }: { contactI
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [editingLink, setEditingLink] = useState<number | null>(null)
   const act = useAction()
   const first = name.split(' ')[0]
 
@@ -90,9 +91,17 @@ export default function ConnectionsSection({ contactId, name, isMe }: { contactI
                 <span className={`badge conn-k-${x.kind}`}>{x.word}</span>
                 {x.note && <span className="muted small">{x.note}</span>}
                 {x.id !== null ? (
-                  <button className="link small" disabled={act.busy} onClick={() => unlink(x.id as number, x.other.name)}>Remove</button>
+                  <>
+                    <button className="link small" disabled={act.busy}
+                      onClick={() => setEditingLink(editingLink === x.id ? null : x.id)}>{editingLink === x.id ? 'Cancel' : 'Edit'}</button>
+                    <button className="link small" disabled={act.busy} onClick={() => unlink(x.id as number, x.other.name)}>Remove</button>
+                  </>
                 ) : <Link to={`/contacts/${contactId}?tab=people`} className="small muted">from Family</Link>}
               </div>
+              {x.id !== null && editingLink === x.id && (
+                <EditLink id={x.id} kind={x.kind} note={x.note} other={x.other.me ? 'you' : x.other.name}
+                  onDone={(m) => { setEditingLink(null); done(m) }} />
+              )}
             </li>
           ))}
         </ul>
@@ -170,6 +179,37 @@ function CirclesRow({ contactId, first, inCircles, onDone }: {
         {pick && <div className="field"><span aria-hidden="true">&nbsp;</span>
           <button className="primary" disabled={act.busy || (pick === 'new' && !newName.trim())}>Add</button></div>}
       </div>
+      {act.error && <p className="error">{act.error}</p>}
+    </form>
+  )
+}
+
+/** Change how two people know each other, and the note, in place (no remove and re-add). */
+function EditLink({ id, kind, note, other, onDone }: {
+  id: number; kind: LinkKind; note: string | null; other: string; onDone: (m: string) => void
+}) {
+  const [k, setK] = useState<LinkKind>(kind)
+  const [n, setN] = useState(note ?? '')
+  const act = useAction()
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (await act.run(() => patch(`/connections/${id}`, { kind: k, note: n.trim() }))) onDone(`Saved: ${kindLabel(k).toLowerCase()} with ${other}.`)
+  }
+
+  return (
+    <form className="filters edit-box" onSubmit={save} aria-label={`Edit the link with ${other}`}>
+      <div className="field">
+        <label htmlFor={`link-kind-${id}`}>How they know each other</label>
+        <select id={`link-kind-${id}`} value={k} onChange={(e) => setK(e.target.value as LinkKind)}>
+          {LINK_KINDS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+        </select>
+      </div>
+      <div className="field grow">
+        <label htmlFor={`link-note-${id}`}>Note (empty: none)</label>
+        <input id={`link-note-${id}`} value={n} maxLength={200} onChange={(e) => setN(e.target.value)} />
+      </div>
+      <button className="primary" disabled={act.busy || (k === kind && n.trim() === (note ?? ''))}>Save</button>
       {act.error && <p className="error">{act.error}</p>}
     </form>
   )

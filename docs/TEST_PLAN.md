@@ -103,6 +103,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M75 | The demo's examples | None |
 | M76 | How you met, and the Timeline tab | None |
 | M77 | A tag's page: members, holidays, report | None |
+| M78 | First and Last, editing a link, the graph's glide | None |
 
 ### M1. Setup and encryption
 
@@ -1523,8 +1524,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 21 passed`, `Tests 189 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 189 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 23 passed`, `Tests 199 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 199 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1561,8 +1562,8 @@ About 5 minutes. Needs `uv pip install -e ".[smoke]"` and `.venv/bin/playwright 
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 71.1 | `pytest` | `… passed, 67 deselected`: the smoke tests are left out of the everyday run | |
-| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `67 passed` in under a minute; no browser window opens | |
+| 71.1 | `pytest` | `… passed, 68 deselected`: the smoke tests are left out of the everyday run | |
+| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `68 passed` in under a minute; no browser window opens | |
 | 71.3 | While `crm demo` (or `crm serve`) is running, `pytest -m smoke` again | Still passes: it uses its own port and folder; your demo's data is unchanged afterwards | |
 | 71.4 | In `web/src/pages/Tags.tsx`, add `throw new Error('test')` as the first line of `Tags()`; `cd web && npx vite build`, then `pytest -m smoke -k tags` | The two `/tags` tests fail with "page error: … test"; `smoke-failures/` has their screenshots. Undo the change, rebuild, delete `smoke-failures/` | |
 | 71.5 | Rename `web/dist` for a moment, `pytest -m smoke -rs` | All skipped: "build the web app first". Rename it back | |
@@ -1671,6 +1672,25 @@ holiday you give at the end.
 | 77.9a | A tag with more than 10 people → Report | Above the members table: "1–25 of N members", **Show** (10, 25, 50, 100, All) **per page**, Prev / Next; pick 10, open another tag's Report: still 10 per page | |
 | 77.10 | 3 / 12 months, then **Open in the Report** | The numbers change with the period; the Report opens with this tag picked | |
 | 77.11 | On a phone (or a narrow window) | The tabs fit, the tiles wrap, the members table scrolls sideways if it has to | |
+
+### M78. First and Last, editing a link, the graph's glide
+
+About 5 minutes. Sends nothing. Undo the link change at the end.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 78.1 | Contacts, **Show** 10 per page (with more than 30 people) | Under the list: **« First**, Prev, "Page 1 of N", Next, **Last »**; First and Prev are greyed out | |
+| 78.2 | **Last »** | The last page ("… of N people"); Next and Last are greyed out | |
+| 78.3 | **« First** | Back to page 1 | |
+| 78.4 | **Show** 25 so there are only two pages (or a list of 11–20) | Only Prev and Next: no First or Last | |
+| 78.5 | Someone's **People & gifts** → Connections, by a link (not one "from Family") **Edit** | A form under it: How they know each other (its kind picked) and its note; **Save** is greyed out until you change something; the button now says **Cancel** | |
+| 78.6 | Change the kind, type a note, **Save** | "Saved: <kind> with <name>."; the badge and note change in the row; the form closes; the other person's page shows the same | |
+| 78.7 | **Edit** again, empty the note, **Save** | The note is gone | |
+| 78.8 | A family link (from Family) | No Edit: "from Family" instead | |
+| 78.9 | Put the link back how it was | As it was before 78.6 | |
+| 78.10 | Connections → **Spacing**: Dense, Normal, Spread out | Each time everyone glides (about a third of a second) to their new place, and the view zooms to fit as they go; no jump | |
+| 78.11 | Spread out, then click Dense at once, mid-glide | It turns round from where people are, no jump back | |
+| 78.12 | System Settings → Accessibility → Display → **Reduce motion** on, switch spacing again (then turn it off) | It jumps straight there, as before | |
 
 ## 3. When to run what
 

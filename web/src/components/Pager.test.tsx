@@ -45,3 +45,26 @@ test('Show All: one page, no Prev/Next, no "per page"', async () => {
   expect(screen.queryByText('per page')).toBeNull()
   expect(localStorage.getItem('pageSize:people')).toBe('0')
 })
+
+test('First and Last jump to the ends, and are off there', async () => {
+  const user = userEvent.setup()
+  render(<List n={140} />)                                     // 6 pages of 25
+  const first = screen.getByRole('button', { name: 'First page' }) as HTMLButtonElement
+  const last = screen.getByRole('button', { name: 'Last page' }) as HTMLButtonElement
+  expect(first.disabled).toBe(true)
+  await user.click(last)
+  expect(screen.getByText('126–140 of 140 people')).toBeTruthy()
+  expect(screen.getByText('Page 6 of 6')).toBeTruthy()
+  expect(last.disabled).toBe(true)
+  await user.click(screen.getByRole('button', { name: 'Previous page' }))
+  await user.click(first)
+  expect(screen.getByText('Page 1 of 6')).toBeTruthy()
+  expect(screen.getAllByRole('listitem')[0].textContent).toBe('Person 1')
+})
+
+test('two pages: Prev and Next are enough, no First or Last', () => {
+  render(<List n={40} />)
+  expect(screen.getByRole('button', { name: 'Next page' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'First page' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Last page' })).toBeNull()
+})
