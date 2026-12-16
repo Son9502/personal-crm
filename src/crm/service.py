@@ -263,7 +263,7 @@ def set_send_time(conn, outbox_id: int, text: str) -> str | None:
 
 
 def _attachment_target(conn, outbox_id: int):
-    row = conn.execute("""SELECT x.status, x.photo_id, x.photo_sent_at, c.kind, c.send_via, c.service,
+    row = conn.execute("""SELECT x.status, x.photo_id, x.photo_sent_at, c.kind, c.handle, c.send_via, c.service,
                                  s.service AS detected_service
                           FROM outbox x JOIN contacts c ON c.id = x.contact_id
                           LEFT JOIN contact_stats s ON s.contact_id = c.id WHERE x.id = ?""",
@@ -282,8 +282,6 @@ def attach_file(conn, settings: Settings, outbox_id: int, data: bytes, name: str
     editing the text, an approved message goes back to draft so you approve what's
     actually sent. Returns its kind."""
     row = _attachment_target(conn, outbox_id)
-    if row["kind"] == "group":
-        raise UserError("Attachments can't go to group chats yet")
     if row["send_via"] == "whatsapp":
         raise UserError("On WhatsApp, add it yourself when you send: Carmen can only fill in the text")
     kind = media.kind_of(media.check(data))
@@ -407,7 +405,10 @@ class SendReport(NamedTuple):
 def _service_for(row) -> str:
     """Hand-set service, else what sync-stats detected, else iMessage. A detected RCS (from
     before migration 0038) goes as SMS; an email can only take iMessage, so detected SMS
-    history on their number doesn't apply when their messages go to their email."""
+    history on their number doesn't apply when their messages go to their email. A group
+    chat's id says which it is ("SMS;+;chat…" is a green-bubble group)."""
+    if "kind" in row.keys() and row["kind"] == "group":
+        return "sms" if (row["handle"] or "").lower().startswith(("sms;", "rcs;")) else "imessage"
     detected = {"rcs": "sms"}.get(row["detected_service"], row["detected_service"])
     if not row["service"] and detected == "sms" and "handle" in row.keys() and "@" in (row["handle"] or ""):
         detected = "imessage"
@@ -524,7 +525,7 @@ def _send_photo(conn, settings: Settings, row) -> str:
         conn.execute("UPDATE outbox SET photo_name = ? WHERE id = ?",
                      (str(path.relative_to(media.stage_dir())), row["id"]))
         conn.commit()
-        sender.send_file(row["handle"], str(path), dry_run=False, service=_service_for(row))
+        sender.send_file(row["handle"], str(path), dry_run=False, service=_service_for(row), kind=row["kind"])
     except sender.SendTimeout as exc:
         conn.execute("UPDATE outbox SET error = ?, updated_at = datetime('now') WHERE id = ?",
                      (f"{PHOTO_PENDING} ({exc})", row["id"]))

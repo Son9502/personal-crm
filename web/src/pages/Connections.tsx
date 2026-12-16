@@ -4,6 +4,7 @@ import { ApiError, del, get, patch, post, put } from '../api.ts'
 import Avatar from '../components/Avatar.tsx'
 import { Suggestions } from '../components/ConnectionsSection.tsx'
 import PersonSelect from '../components/PersonSelect.tsx'
+import StartGroup from '../components/StartGroup.tsx'
 import { fillCircle, LINK_KINDS, personOptions, SPACINGS, type Spacing } from '../connectionsShared.ts'
 import { bounds, layout, separate, stretch, type LayoutEdge, type Pos, type Size } from '../graphLayout.ts'
 import { todayIso } from '../dates.ts'
@@ -105,6 +106,7 @@ export default function Connections() {
   const [adding, setAdding] = useState<number | null | false>(false)   // false: closed; a number: from them
   const [editing, setEditing] = useState<number | 'new' | null>(null)  // a named circle (its id), or a new one
   const [messaging, setMessaging] = useState<number | null>(null)       // writing to a named circle (its id)
+  const [grouping, setGrouping] = useState<number | null>(null)         // a group chat with a named circle (its id)
   const [moved, setMoved] = useState<Map<string, Pos>>(new Map())
   const [view, setView] = useState<View | null>(null)                // null: fit everything in
   const svg = useRef<SVGSVGElement | null>(null)
@@ -469,13 +471,17 @@ export default function Connections() {
                             onClick={() => { setCircle(circle === c.key ? null : c.key); setSelected(null) }}>
                             {c.name}</button>
                           <span className="muted small"> {c.members.length} {c.members.length === 1 ? 'person' : 'people'}</span>
-                          {c.circle_id !== undefined && editing === null && messaging === null && (
+                          {c.circle_id !== undefined && editing === null && messaging === null && grouping === null && (
                             <>
                               <button className="link small" onClick={() => setEditing(c.circle_id!)}
                                 aria-label={`Edit ${c.name}`}>Edit</button>
                               {c.members.length > 0 && (
                                 <button className="link small" onClick={() => setMessaging(c.circle_id!)}
                                   aria-label={`Message everyone in ${c.name}`}>Message</button>
+                              )}
+                              {c.members.length > 1 && (
+                                <button className="link small" onClick={() => setGrouping(c.circle_id!)}
+                                  aria-label={`A group chat with ${c.name}`}>Group chat</button>
                               )}
                             </>
                           )}
@@ -484,6 +490,9 @@ export default function Connections() {
                               example={byId.get(String(c.members[0]))?.name ?? ''}
                               onClose={() => setMessaging(null)}
                               onDone={(m) => { setMessaging(null); done(m) }} />
+                          )}
+                          {c.circle_id !== undefined && grouping === c.circle_id && (
+                            <StartGroup circleId={c.circle_id} onClose={() => setGrouping(null)} />
                           )}
                         </li>
                       ))}

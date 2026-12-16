@@ -526,6 +526,13 @@ def build_parser() -> argparse.ArgumentParser:
     cim.add_argument("--on", metavar="YYYY-MM-DD", help="send date (default today)")
     cim.add_argument("--label", help="what it's for, shown in the outbox (default: the circle's name)")
     cim.add_argument("--at", metavar="TIME", help="send time on the day, e.g. 5pm (default: the daily run time)")
+    cic = _command(cisub, "chat", "a group chat with everyone in a circle: the one you have, or a link to start it",
+                   "Lists the group chats you already have with exactly them (add one with crm contact add "
+                   "NAME --chat ...), and a link that opens Messages with them filled in. Carmen never makes "
+                   "the group: you send its first message in Messages.",
+                   examples=["crm circle chat 1", "open \"$(crm circle chat 1 --link)\""])
+    cic.add_argument("circle", type=int, help="circle id")
+    cic.add_argument("--link", action="store_true", help="print only the link")
 
     gf = top("gift", "gift ideas per person, shown in the digest before their birthday",
              "Two weeks before someone's birthday, and again one week before, the daily digest "
@@ -1473,7 +1480,7 @@ def _dispatch(args, conn, settings, today) -> int:
     elif args.cmd == "connect":
         return _connect(args, conn, today)
     elif args.cmd == "circle":
-        return _circle(args, conn)
+        return _circle(args, conn, settings)
     elif args.cmd == "message":
         return _message(args, conn, settings)
     elif args.cmd in ("redraft", "reroll"):
@@ -1993,7 +2000,7 @@ def _message(args, conn, settings) -> int:
 
 
 
-def _circle(args, conn) -> int:
+def _circle(args, conn, settings) -> int:
     a = args.action
     if a == "list":
         circles = connections.list_circles(conn)
@@ -2026,6 +2033,20 @@ def _circle(args, conn) -> int:
         name = connections.get_circle(conn, args.circle)["name"]
         print(f"Drafted {len(ids)} message(s) for {name}: "
               + ", ".join(f"#{i}" for i in ids) + ". Approve them in Drafts or with crm approve <id>.")
+    elif a == "chat":
+        info = chats.for_circle(conn, settings, args.circle)
+        if args.link:
+            print(info["link"])
+            return 0
+        print(f"{info['circle']['name']}: " + ", ".join(p["name"] for p in info["people"]))
+        for c in info["chats"]:
+            have = (f"added as #{c['contact']['id']}" if c["contact"]
+                    else f"add it: crm contact add NAME {c['id']} --group")
+            print(f"  You have {c['name']} ({have})")
+        print(("Or start a new one" if info["chats"] else "Start one") + " in Messages (you send the first message):")
+        print(f"  open '{info['link']}'")
+        for p in info["problems"]:
+            print(f"  note: {p}")
     return 0
 
 

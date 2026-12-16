@@ -17,13 +17,11 @@ interface Props {
   onDone: (message: string) => void
   /** One-tap WhatsApp contact: approving puts it in Drafts → WhatsApp; nothing sends from here. */
   whatsapp?: boolean
-  /** A group chat: no attachments yet. */
-  group?: boolean
 }
 
 /** Write a one-off message: save it as a draft, approve it for a later date, or send it
  *  now (after confirming the exact text). Nothing is sent without that confirmation. */
-export default function Composer({ contactId, name, callName, onDone, whatsapp = false, group = false }: Props) {
+export default function Composer({ contactId, name, callName, onDone, whatsapp = false }: Props) {
   const { paused, dry_run } = useSendStatus()
   const { run, busy, error } = useAction()
   const [body, setBody] = useState('')
@@ -32,7 +30,7 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
   const [sendAt, setSendAt] = useState('')     // "HH:MM", or '' for the daily run time
   const [file, setFile] = useState<File | null>(null)
   const [fileKey, setFileKey] = useState(0)  // clears the file input on reset
-  const canAttach = !whatsapp && !group
+  const canAttach = !whatsapp   // people and group chats; WhatsApp only takes the text
   const today = sendOn === todayIso()
   const empty = !body.trim() && !(file && canAttach)   // a file alone is a message too
   const at = sendAt && !whatsapp ? sendAt : ''

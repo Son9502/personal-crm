@@ -231,3 +231,32 @@ def test_a_link_is_edited_in_place_and_the_graph_glides(page, demo_server):
     page.wait_for_timeout(200)
     assert node.get_attribute("transform") == settled
     assert page.problems.items == []
+
+
+def test_a_group_chat_takes_an_attachment_and_a_circle_offers_one(page):
+    """Adds a group chat (by its id: the demo never looks in Messages) with a draft to the shared
+    demo; nothing else looks at either. Opens no link: Messages isn't touched."""
+    page.app("/contacts")
+    page.get_by_role("button", name="New contact").click()
+    page.get_by_label("Name", exact=True).fill("Smoke group")
+    page.get_by_label("Kind").select_option("group")
+    expect(page.get_by_text("the demo doesn't look in Messages")).to_be_visible()
+    page.get_by_label("Chat id (filled in when you pick a chat)").fill("iMessage;+;chatsmoke1")
+    page.get_by_role("button", name="Add", exact=True).click()
+    expect(page.get_by_role("heading", name="Smoke group")).to_be_visible()
+    page.get_by_label("Message to Smoke group").fill("The menu for Friday")
+    page.get_by_label("Attachment (optional)").set_input_files(
+        {"name": "menu.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.7\n" + b"\0" * 40})
+    page.get_by_role("button", name="Save as draft").click()
+    expect(page.get_by_text(re.compile(r"Saved as draft #\d+"))).to_be_visible()
+    expect(page.get_by_role("link", name="📄 menu.pdf")).to_be_visible()
+
+    page.app("/connections")
+    page.get_by_role("button", name="A group chat with Book club").click()
+    panel = page.get_by_role("region", name="Group chat")
+    expect(panel).to_contain_text("Start one with Maya, Priya, Tomi")
+    href = panel.get_by_role("link", name="Open in Messages").get_attribute("href")
+    assert href.startswith("sms://open?addresses=+1") and href.count(",") == 2
+    panel.get_by_role("button", name="Close").click()
+    expect(panel).to_have_count(0)
+    assert page.problems.items == []

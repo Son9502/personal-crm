@@ -14,6 +14,7 @@ from __future__ import annotations
 import sqlite3
 import subprocess
 from datetime import date
+from urllib.parse import quote
 
 from .chatdb import _open, apple_time_to_iso, normalize_handle
 from .config import Settings
@@ -51,6 +52,9 @@ def _key(chat_id: str) -> str:
 
 
 def _from_messages() -> tuple[list[tuple[str, str]], str | None]:
+    from . import demo
+    if demo.active():     # made-up people only: never your real chats
+        return [], "the demo doesn't look in Messages"
     try:
         result = subprocess.run(["osascript", "-e", _LIST_SCRIPT], capture_output=True,
                                 text=True, timeout=30)
@@ -111,8 +115,10 @@ def find(conn, settings: Settings, *, name: str | None = None,
     from_messages, messages_problem = _from_messages()
     details, db_problem = _from_chatdb(settings)
 
-    people = {normalize_handle(r["handle"]): r["name"]
-              for r in conn.execute("SELECT handle, name FROM contacts WHERE kind = 'person'")}
+    from . import manage
+    names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM contacts WHERE kind = 'person'")}
+    people = {normalize_handle(h): names[i] for i, hs in manage.all_handles(conn).items() if i in names
+              for h in reversed(hs)}     # by any of their numbers or emails (the main one wins a clash)
     groups = {_key(r["handle"]): (r["id"], r["name"])
               for r in conn.execute("SELECT id, handle, name FROM contacts WHERE kind = 'group'")}
 
@@ -158,10 +164,51 @@ def find(conn, settings: Settings, *, name: str | None = None,
     chats.sort(key=lambda c: c["last"] or "", reverse=True)
     problems = [p for p in (messages_problem if not from_messages else None, db_problem,
                             timeframe_problem) if p]
+    from . import demo
+    if demo.active():     # it has no Messages at all: one line says so
+        problems = [messages_problem] if messages_problem else []
     if not from_messages and details:
         problems.append("ids come from Messages' database; if sending to one fails, allow "
                         "Automation and run crm chats again")
     return {"chats": chats, "problems": problems}
+
+
+# ---------- a group chat for a circle ----------
+
+def start_link(addresses) -> str:
+    """A link that opens Messages with a new message to all of these people filled in. Nothing
+    is sent: you write the first message and press send, and that makes the group."""
+    return "sms://open?addresses=" + ",".join(quote(normalize_handle(a), safe="+@") for a in addresses)
+
+
+def for_circle(conn, settings: Settings, circle_id: int) -> dict:
+    """Starting a group chat with a circle: who'd be in it (not archived, not you), the link
+    that opens Messages with them filled in, and the group chats you already have with
+    exactly them (any of each person's numbers or emails), to add or use instead. Carmen
+    never makes the group itself: you send its first message in Messages."""
+    from . import connections, manage
+    circle = connections.get_circle(conn, circle_id)
+    people = conn.execute(
+        """SELECT c.id, c.name, c.handle FROM named_circle_members m JOIN contacts c ON c.id = m.contact_id
+           WHERE m.circle_id = ? AND c.archived_at IS NULL AND c.is_me IS NOT 1
+           ORDER BY c.name COLLATE NOCASE""", (circle_id,)).fetchall()
+    if len(people) < 2:
+        raise UserError(f"A group chat needs at least two people: {circle['name']} has {len(people)}")
+    handles = manage.all_handles(conn)
+    keys = [{normalize_handle(h) for h in handles.get(p["id"], [p["handle"]])} for p in people]
+
+    def exactly_them(chat) -> bool:
+        theirs = {normalize_handle(h) for h in chat["handles"]}
+        return len(theirs) == len(people) and all(k & theirs for k in keys)
+
+    found = find(conn, settings)
+    return {
+        "circle": {"id": circle["id"], "name": circle["name"]},
+        "people": [{"id": p["id"], "name": p["name"], "handle": p["handle"]} for p in people],
+        "link": start_link(p["handle"] for p in people),
+        "chats": [c for c in found["chats"] if c["group"] and exactly_them(c)],
+        "problems": found["problems"],
+    }
 
 
 # ---------- short ids ----------

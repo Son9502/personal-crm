@@ -387,6 +387,17 @@ circle's name. A preview shows how it reads for the first of them. Nothing goes 
 approve each draft in Drafts, as with any other message; archived people are left out.
 From the terminal: `crm circle message 1 "Ramen on Friday, {first}?" --on 2026-12-18 --at 6pm`.
 
+**Group chat** beside one of your circles (two or more people) is for talking to them all
+at once. If you already have a Messages group with exactly them (by any of their numbers
+or emails), it's listed: **Add it to Carmen** makes it a contact, or open the one you
+added. Otherwise **Open in Messages** opens a new message with them filled in: write the
+first message and send it there, which makes the group, then **Check again** to add it.
+Carmen never makes a group or sends anything itself. From the terminal: `crm circle chat 1`.
+
+A group chat takes an attachment like a person does (a photo, video, audio file or PDF,
+sent before the text); an SMS group has the SMS limits (no PDFs, audio and video under
+about 1 MB).
+
 To move around: drag the background, or use the arrow keys (click the graph first). To
 zoom: scroll, pinch, double-click, the **+ − Fit** buttons, or + and − (0 fits everything
 again). Drag people to arrange them (**Reset** puts them back). Search a name and press

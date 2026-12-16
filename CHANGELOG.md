@@ -64,6 +64,15 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 - **The connections graph glides** between Dense, Normal and Spread out (and when a new link
   moves people), zooming to fit as it goes; Reduce motion makes it jump as before.
   (199 web app tests, 68 smoke tests.)
+- **Attachments to group chats:** a photo, video, audio file or PDF goes to a group chat
+  like to a person (by the chat's id, the file first, then the text once Messages shows
+  it went). An SMS group gets the SMS limits.
+- **A group chat with a circle:** **Group chat** beside one of your circles lists the
+  Messages groups you have with exactly them (**Add it to Carmen**), or opens Messages
+  with them filled in so you can start one; you send its first message, then **Check
+  again** finds it. Carmen never makes a group itself. `crm circle chat`.
+- **Chats name members by any of their numbers or emails**, not only the main one; and
+  the demo never looks in your real Messages for chats.
 
 ## v5: Carmen, send times, photos, events, connections and a new look
 
