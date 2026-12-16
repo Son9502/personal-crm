@@ -252,6 +252,7 @@ class MetEventIn(BaseModel):
     """The event made from how you met: its name, and a description (optional)."""
     name: str
     description: str | None = None
+    people: list[int] = []         # who else was there (they and who introduced you are added anyway)
 
 
 class MetThroughIn(BaseModel):
@@ -1389,7 +1390,8 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     @app.post("/contacts/{contact_id}/how-met/event", dependencies=guarded, status_code=201)
     def contact_how_met_event(contact_id: int, payload: MetEventIn, conn=Depends(get_conn)):
         """Make an event of how you met (named by you, that day, there), linked to it."""
-        return {"id": connections.make_met_event(conn, contact_id, date.today(), payload.name, payload.description),
+        return {"id": connections.make_met_event(conn, contact_id, date.today(), payload.name, payload.description,
+                                                 payload.people),
                 "how_met": connections.how_met(conn, contact_id)}
 
     @app.post("/connections", dependencies=guarded, status_code=201)

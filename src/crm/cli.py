@@ -465,6 +465,7 @@ def build_parser() -> argparse.ArgumentParser:
     cm = _command(csub, "met", "how you met someone: where, when, through whom (--clear: forget it)",
                   examples=["crm connect met 7 --where \"UW\" --when 2019", "crm connect met 7 --through 4",
                             "crm connect met 7 --when 2019-06-14 --make-event \"Orientation\" --about \"Same floor\"",
+                            "crm connect met 7 --make-event \"Jo's party\" --with 4 9",
                             "crm connect met 7 --through 4 --event 3", "crm connect met 7 --clear"])
     cm.add_argument("id", type=int, help="the person you met")
     cm.add_argument("--where", metavar="PLACE", help="where you met (\"\" clears it)")
@@ -475,6 +476,8 @@ def build_parser() -> argparse.ArgumentParser:
     cm.add_argument("--make-event", metavar="NAME",
                     help="make an event of it, with this name (that day, there); needs the whole date")
     cm.add_argument("--about", metavar="TEXT", help="with --make-event: the event's description")
+    cm.add_argument("--with", dest="with_ids", type=int, nargs="+", default=[], metavar="ID",
+                    help="with --make-event: who else was there")
     cm.add_argument("--clear", action="store_true", help="forget how you met")
     ck = _command(csub, "link", "two people know each other (\"me\" for you)",
                   examples=["crm connect link 7 9 --as work", "crm connect link me 7 --note \"best friends\""])
@@ -2083,8 +2086,8 @@ def _connect(args, conn, today) -> int:
             connections.set_how_met(conn, args.id, today)
             print("Cleared")
             return 0
-        if args.about is not None and args.make_event is None:
-            raise manage.UserError("--about is the event's description: use it with --make-event NAME")
+        if (args.about is not None or args.with_ids) and args.make_event is None:
+            raise manage.UserError("--about and --with are for the event: use them with --make-event NAME")
         if all(v is None for v in given.values()) and args.make_event is None:
             raise manage.UserError("Give --where, --when, --through, --note or --event (or --clear)")
         c = manage.get_contact(conn, args.id)
@@ -2093,7 +2096,7 @@ def _connect(args, conn, today) -> int:
                                 through_id=pick("through", "met_through"), note=pick("note", "met_note"),
                                 event_id=pick("event", "met_event_id"))
         if args.make_event is not None:
-            eid = connections.make_met_event(conn, args.id, today, args.make_event, args.about)
+            eid = connections.make_met_event(conn, args.id, today, args.make_event, args.about, args.with_ids)
             print(f"Saved, and made event #{eid}: crm event show {eid}")
         else:
             print("Saved")

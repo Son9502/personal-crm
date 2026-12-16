@@ -3,9 +3,10 @@ import { Link } from 'react-router'
 import { get, post, put } from '../api.ts'
 import { personOptions } from '../connectionsShared.ts'
 import { fmtDay } from '../prefs.ts'
-import { sentenceOf } from '../howMet.ts'
+import { mentioned, sentenceOf } from '../howMet.ts'
 import type { Contact, ContactDetail, EventRow, HowMet } from '../types.ts'
 import { useAction } from '../useAction.ts'
+import PeopleChooser from './PeopleChooser.tsx'
 import PersonSelect from './PersonSelect.tsx'
 
 /** Where, when and through whom you met someone, with a way to make an event of it. */
@@ -59,12 +60,20 @@ function MakeEvent({ contactId, first, h, onMade, onCancel }: {
 }) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState(h.note ?? '')
+  const [contacts, setContacts] = useState<Contact[]>([])
+  const [picked, setPicked] = useState<number[]>([])
   const act = useAction()
+  useEffect(() => { get<Contact[]>('/contacts').then(setContacts).catch(() => {}) }, [])
+
+  const already = [contactId, ...(h.through ? [h.through.id] : [])]     // on the event anyway
+  const offered = mentioned(description, contacts, [...already, ...picked])
+  const pickable = contacts.filter((c) => c.kind === 'person' && !c.is_me && !c.archived_at && !already.includes(c.id))
+  const names = new Map(contacts.map((c) => [c.id, c.name]))
 
   async function make(e: FormEvent) {
     e.preventDefault()
     const r = await act.run(() => post<{ id: number }>(`/contacts/${contactId}/how-met/event`,
-      { name: name.trim(), description: description.trim() || null }))
+      { name: name.trim(), description: description.trim() || null, people: picked }))
     if (r) onMade(name.trim())
   }
 
@@ -83,6 +92,28 @@ function MakeEvent({ contactId, first, h, onMade, onCancel }: {
           placeholder="What it was, who else was there, what you talked about"
           onChange={(e) => setDescription(e.target.value)} />
       </div>
+      {offered.length > 0 && (
+        <div className="actions small" role="group" aria-label="Mentioned in the description">
+          <span className="muted">Mentioned: were they there?</span>
+          {offered.map((c) => (
+            <button key={c.id} type="button" onClick={() => setPicked([...picked, c.id])}>+ {c.name}</button>
+          ))}
+        </div>
+      )}
+      {picked.length > 0 && (
+        <p className="small">Also there:{' '}
+          {picked.map((id, i) => (
+            <span key={id}>{i ? ', ' : ''}{names.get(id) ?? `#${id}`}{' '}
+              <button type="button" className="link small" aria-label={`Remove ${names.get(id) ?? id}`}
+                onClick={() => setPicked(picked.filter((x) => x !== id))}>×</button></span>
+          ))}
+        </p>
+      )}
+      <details>
+        <summary className="small">Who else was there{picked.length ? ` (${picked.length})` : ' (optional)'}</summary>
+        <PeopleChooser contacts={pickable} picked={picked} onChange={setPicked} listKey="met-event"
+          caption="Tick anyone else who was there (they're added to the event, not marked as met)" />
+      </details>
       {act.error && <p className="error">{act.error}</p>}
       <div className="actions">
         <button className="primary" disabled={act.busy || !name.trim()}>Make the event</button>

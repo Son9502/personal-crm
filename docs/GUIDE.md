@@ -302,7 +302,9 @@ too) and when they were added. Click a type to hide it (remembered on that brows
 year, a month or the day, as much as you remember), who introduced you if anyone, and
 anything else. With the whole date, **Make it an event**: you give it a name ("Orientation
 week") and a description (the note is filled in to start), and it's added on that day, at
-that place, with them marked as met there (`--make-event "Orientation week" --about "…"`); it
+that place, with them marked as met there. Add **who else was there**: people the
+description names are offered to add with one click (nobody's added just for being
+mentioned), or pick from everyone (`--make-event "Orientation week" --about "…" --with 4 9`); it
 then shows on the timeline as that
 event. Who introduced you is the same as **Met through** on Connections.
 

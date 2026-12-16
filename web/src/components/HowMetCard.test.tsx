@@ -13,10 +13,10 @@ let changed: ReturnType<typeof vi.fn<(m: string) => void>>
 beforeEach(() => {
   localStorage.clear()
   applyPrefs(DEFAULT_PREFS)
-  server = fakeApi().on('GET /contacts', [
-    { id: 1, name: 'Jo Park', kind: 'person', is_me: false, archived_at: null, nickname: null },
-    { id: 5, name: 'Sam Lee', kind: 'person', is_me: false, archived_at: null, nickname: null },
-  ]).on('GET /events', [])
+  const c = (id: number, name: string) => ({ id, name, first: null, kind: 'person', is_me: false, archived_at: null,
+    nickname: null, handle: `+1206555010${id}`, other_handles: [], notes: null, tags: [], last_contact: null })
+  server = fakeApi().on('GET /contacts', [c(1, 'Jo Park'), c(5, 'Sam Lee'), c(6, 'Dana Wu'), c(7, 'Eli Stone')])
+    .on('GET /events', [])
   changed = vi.fn<(m: string) => void>()
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -67,7 +67,7 @@ test('Make it an event: an empty description is sent as none, the server\'s refu
   await user.type(screen.getByLabelText('Event name'), 'Party')
   await user.click(screen.getByRole('button', { name: 'Make the event' }))
   expect(await screen.findByText('How you met is already linked to an event')).toBeTruthy()
-  expect(server.calls.find((c: Call) => c.method === 'POST')?.body).toEqual({ name: 'Party', description: null })
+  expect(server.calls.find((c: Call) => c.method === 'POST')?.body).toEqual({ name: 'Party', description: null, people: [] })
   expect(changed).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(screen.getByRole('button', { name: 'Make it an event' })).toBeTruthy()
@@ -102,4 +102,22 @@ test('Save sends everything (blanks as null); the server says why it refused', a
   await user.clear(screen.getByLabelText('When'))
   await user.click(screen.getByRole('button', { name: 'Save' }))
   await vi.waitFor(() => expect(changed).toHaveBeenCalledWith('Saved.'))
+})
+
+test('Make it an event: people the description mentions are offered, and only the ones you add are sent', async () => {
+  const user = userEvent.setup()
+  server.on('POST /contacts/5/how-met/event', { id: 9, how_met: none })
+  show({ ...none, on: '2019-09-23', through: { id: 1, name: 'Jo Park' } })
+  await user.click(screen.getByRole('button', { name: 'Make it an event' }))
+  await user.type(screen.getByLabelText('Event name'), 'Party')
+  await user.type(screen.getByLabelText('Description (optional)'), 'Jo Park hosted; Dana and Eli came')
+  const offered = await screen.findByRole('group', { name: 'Mentioned in the description' })
+  expect([...offered.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['+ Dana Wu', '+ Eli Stone'])  // not Jo: on it anyway
+  await user.click(screen.getByRole('button', { name: '+ Dana Wu' }))
+  expect(screen.getByText(/Also there:/).textContent).toContain('Dana Wu')
+  expect(screen.queryByRole('button', { name: '+ Dana Wu' })).toBeNull()
+  expect(screen.getByText('Who else was there (1)')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Make the event' }))
+  expect(server.calls.find((x: Call) => x.method === 'POST')?.body).toEqual(
+    { name: 'Party', description: 'Jo Park hosted; Dana and Eli came', people: [6] })     // Eli was only mentioned
 })

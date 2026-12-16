@@ -133,6 +133,22 @@ def test_make_it_an_event_never_lists_you(env):
     assert connections.how_met(conn, maya)["through"] == {"id": me, "name": "You"}
 
 
+def test_make_it_an_event_with_who_else_was_there(env):
+    _, conn = env
+    jo, sam, maya, me = _people(conn)
+    dan = manage.add_contact(conn, "Dan Kim", "+12065550188")
+    group = manage.add_contact(conn, "Book club", "chat1", kind="group")
+    connections.set_how_met(conn, sam, TODAY, on="2019-09-23", through_id=jo)
+    with pytest.raises(UserError, match="not group chats"):
+        connections.make_met_event(conn, sam, TODAY, "Party", others=[group])
+    with pytest.raises(UserError, match="No contact #999"):
+        connections.make_met_event(conn, sam, TODAY, "Party", others=[999])
+    assert connections.how_met(conn, sam)["event"] is None                 # nothing half made
+    eid = connections.make_met_event(conn, sam, TODAY, "Party", others=[maya, dan, jo, sam, me, maya])
+    people = {p["name"]: bool(p["met"]) for p in events.get(conn, eid)["people"]}
+    assert people == {"Sam Lee": True, "Jo Park": False, "Maya Ortiz": False, "Dan Kim": False}   # once each, not you
+
+
 def test_on_the_timeline(env):
     _, conn = env
     jo, sam, maya, me = _people(conn)
@@ -195,6 +211,10 @@ def test_api(env):
     ev = client.get(f"/events/{r.json()['id']}", headers=H).json()
     assert (ev["place"], ev["notes"]) == ("UW", "Same dorm floor")
     assert client.post(f"/contacts/{sam}/how-met/event", headers=H, json={"name": "Again"}).status_code == 400
+    connections.set_how_met(conn, maya, TODAY, on="2020-01-02")
+    r = client.post(f"/contacts/{maya}/how-met/event", headers=H, json={"name": "Party", "people": [jo, sam]})
+    assert sorted(p["name"] for p in client.get(f"/events/{r.json()['id']}", headers=H).json()["people"]) == \
+        ["Jo Park", "Maya Ortiz", "Sam Lee"]
     bad = client.put(f"/contacts/{maya}/how-met", headers=H, json={"on": "next year"})
     assert bad.status_code == 400 and "a year (2019)" in bad.json()["detail"]
     group = manage.add_contact(conn, "Book club", "chat1", kind="group")
@@ -211,8 +231,11 @@ def test_cli(env, capsys):
     out = capsys.readouterr().out
     assert "Met through Jo Park (#1)" in out and "Met at UW in 2019" in out
     assert run("met", sam, "--make-event", "Orientation") == 1 and "Add the day you met" in capsys.readouterr().err
-    assert run("met", sam, "--about", "x") == 1 and "use it with --make-event" in capsys.readouterr().err
-    assert run("met", sam, "--when", "2019-09-23", "--make-event", "Orientation week", "--about", "Same floor") == 0
+    assert run("met", sam, "--about", "x") == 1 and "use them with --make-event" in capsys.readouterr().err
+    assert run("met", sam, "--with", maya) == 1 and "use them with --make-event" in capsys.readouterr().err
+    assert run("met", sam, "--when", "2019-09-23", "--make-event", "Orientation week", "--about", "Same floor",
+               "--with", maya) == 0
+    assert sorted(p["name"] for p in events.get(conn, 1)["people"]) == ["Jo Park", "Maya Ortiz", "Sam Lee"]
     assert "made event #1: crm event show 1" in capsys.readouterr().out
     assert events.get(conn, 1)["notes"] == "Same floor"
     assert run("list", sam) == 0 and "event: Orientation week (#1)" in capsys.readouterr().out

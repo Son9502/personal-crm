@@ -18,3 +18,30 @@ export function sentenceOf(h: HowMet, first: string): string {
   const through = h.through ? `through ${h.through.name}` : ''
   return `You met ${first}${where ? ` ${where}` : ''}${where && through ? ',' : ''}${through ? ` ${through}` : ''}.`
 }
+
+function escape(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** `word` on its own in `text` (not inside a longer word). caseless: any case; else as written. */
+function says(text: string, word: string, caseless: boolean): boolean {
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escape(word)}(?![\\p{L}\\p{N}])`, caseless ? 'iu' : 'u').test(text)
+}
+
+/** People a description mentions, to offer as "was there too" (never added by itself): a
+ *  whole name in any case ("jo park"), or a first name or nickname of 3+ letters written
+ *  with its capital ("Jo" is too short; "will" isn't Will). Not `skip`, you, archived people
+ *  or group chats. Whole names first, then by name; at most 6. */
+export function mentioned<C extends { id: number; name: string; first: string | null; nickname: string | null;
+  kind: string; is_me: boolean; archived_at: string | null }>(text: string, contacts: C[], skip: number[]): C[] {
+  if (!text.trim()) return []
+  const scored: [number, C][] = []
+  for (const c of contacts) {
+    if (c.kind !== 'person' || c.is_me || c.archived_at || skip.includes(c.id)) continue
+    const full = c.name.trim()
+    if (full.includes(' ') && says(text, full, true)) { scored.push([0, c]); continue }
+    const short = [c.first ?? full.split(' ')[0], c.nickname].filter((w): w is string => !!w && w.length >= 3)
+    if (short.some((w) => says(text, w, false))) scored.push([1, c])
+  }
+  return scored.sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name)).slice(0, 6).map(([, c]) => c)
+}
