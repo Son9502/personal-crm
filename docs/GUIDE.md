@@ -507,7 +507,8 @@ opens it logged in. It's for trying things out, showing the app, and screenshots
 
 - its own folder (`~/.personal-crm-demo`, or `CRM_DEMO_HOME`), with a plain database of
   made-up people, activity, reminders, family, gift ideas, connections, two events, two
-  circles and messages in every state (an existing demo keeps what it had: `crm demo
+  circles and messages in every state, plus someone suggested for WhatsApp (Noor) and
+  someone you only text around holidays (Kofi) (an existing demo keeps what it had: `crm demo
   --reset` gets the new ones)
 - its own API token, kept in that folder: never your Keychain token
 - always dry run, and the digest is never texted to anyone

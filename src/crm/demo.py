@@ -85,6 +85,7 @@ PEOPLE = [
     ("Tomi Adeyemi", "+2348035550119", 6, 1995, ["close-friends"], "Prefers WhatsApp."),
     ("Ellis Park", "+12065550120", None, None, [], "Met at a conference in 2022."),
     ("Rosa Martinez", "+12065550121", 300, 1985, ["coworkers"], None),
+    ("Kofi Mensah", "+12065550122", None, None, [], "Old neighbour. Texts every holiday, and only then."),
 ]
 
 
@@ -175,6 +176,7 @@ def _activity(conn, ids: dict[str, int], today: date) -> None:
         "Diego Alvarez": (12, 3, 40), "Noor Haddad": (18, 9, 26), "Tomi Adeyemi": (7, 10, 3),
         "Rosa Martinez": (40, 3, 95),
     }
+    yearly: dict[str, int] = {}
     for name, (every, size, last) in plan.items():
         cid = ids[name]
         day = today - timedelta(days=last)
@@ -194,9 +196,64 @@ def _activity(conn, ids: dict[str, int], today: date) -> None:
             m[1] += r
         conn.executemany("INSERT INTO contact_activity (contact_id, month, sent, received) VALUES (?, ?, ?, ?)",
                          [(cid, m, s, r) for m, (s, r) in months.items()])
+        yearly[name] = sum(s + r for _, _, s, r in rows)
         latest = rows[0][1] + " 18:30:00"
         conn.execute("""INSERT INTO contact_stats (contact_id, last_sent_at, last_received_at, service)
                         VALUES (?, ?, ?, 'imessage')""", (cid, latest, latest))
+    # this year's counts per service, for "auto: iMessage (x of y)": mostly iMessage, Mom some SMS
+    for name, total in yearly.items():
+        sms = 10 if name == "Grace Liu" else 0
+        conn.execute("UPDATE contact_stats SET imessage_year = ?, sms_year = ? WHERE contact_id = ?",
+                     (total - sms, sms, ids[name]))
+    _whatsapp(conn, ids["Noor Haddad"], today, rng)
+    _holidays_only(conn, ids["Kofi Mensah"], today)
     # someone you haven't talked to in years, for the tidy-up
     conn.execute("INSERT INTO contact_stats (contact_id, last_sent_at, service) "
                  "VALUES (?, '2023-03-02 10:00:00', 'sms')", (ids["Ellis Park"],))
+
+
+def _whatsapp(conn, cid: int, today: date, rng) -> None:
+    """Noor (in London) talks to you mostly on WhatsApp: more there than in Messages, so the
+    app suggests sending to her on WhatsApp."""
+    rows, day = [], today - timedelta(days=1)
+    while day >= today - timedelta(days=365):
+        rows.append((cid, day.isoformat(), rng.randint(3, 12), rng.randint(3, 12)))
+        day -= timedelta(days=rng.randint(2, 5))
+    conn.executemany("INSERT INTO whatsapp_activity_days (contact_id, day, sent, received) VALUES (?, ?, ?, ?)", rows)
+    months: dict[str, list[int]] = {}
+    for _, d, s, r in rows:
+        m = months.setdefault(d[:7], [0, 0])
+        m[0] += s
+        m[1] += r
+    conn.executemany("INSERT INTO whatsapp_activity (contact_id, month, sent, received) VALUES (?, ?, ?, ?)",
+                     [(cid, m, s, r) for m, (s, r) in months.items()])
+    last = rows[0][1] + " 21:10:00"
+    conn.execute("INSERT INTO whatsapp_stats (contact_id, last_sent_at, last_received_at) VALUES (?, ?, ?)",
+                 (cid, last, last))
+
+
+def _holidays_only(conn, cid: int, today: date) -> None:
+    """Kofi: a few messages on the last three holidays that are over 3 months back, and
+    nothing in between, so Reach out flags him as holiday-only (due, unless a holiday is
+    under 2 weeks away)."""
+    from . import holidays
+    days = sorted({d for h in holidays.load(conn) for y in (today.year - 1, today.year)
+                   if (d := h.on(y)) and today - timedelta(days=365) < d <= today - timedelta(days=90)},
+                  reverse=True)
+    picked: list[date] = []
+    for d in days:                       # a week apart, so it reads as three holidays
+        if all(abs((p - d).days) >= 7 for p in picked):
+            picked.append(d)
+        if len(picked) == 3:
+            break
+    conn.executemany("INSERT INTO contact_activity_days (contact_id, day, sent, received) VALUES (?, ?, 2, 3)",
+                     [(cid, d.isoformat()) for d in picked])
+    months: dict[str, int] = {}
+    for d in picked:
+        months[d.isoformat()[:7]] = months.get(d.isoformat()[:7], 0) + 1
+    conn.executemany("INSERT INTO contact_activity (contact_id, month, sent, received) VALUES (?, ?, ?, ?)",
+                     [(cid, m, 2 * n, 3 * n) for m, n in months.items()])
+    last = picked[0].isoformat() + " 10:00:00"
+    conn.execute("""INSERT INTO contact_stats (contact_id, last_sent_at, last_received_at, service,
+                    imessage_year, sms_year) VALUES (?, ?, ?, 'imessage', ?, 0)""",
+                 (cid, last, last, 5 * len(picked)))
