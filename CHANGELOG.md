@@ -37,6 +37,10 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   anniversary) are nudged in between, 90 days after you were last in touch, never in the 2
   weeks before one of those. Before, a few holiday texts made a nonsense rhythm ("usually
   every 6 days") that flagged them right after New Year.
+- **The demo shows both:** Noor is suggested for WhatsApp, Kofi only texts around holidays,
+  and contact pages say how many messages this year were iMessage or SMS (`crm demo --reset`
+  to see them). Smoke tests check all three; web app tests cover the holiday line on Reach
+  out and Keep in touch (169 web app tests, 59 smoke tests).
 
 ## v5: Carmen, send times, photos, events, connections and a new look
 

@@ -64,6 +64,9 @@ def demo_server(tmp_path_factory):
     one = lambda sql: conn.execute(sql).fetchone()[0]   # noqa: E731
     ids = {
         "maya": one("SELECT id FROM contacts WHERE name = 'Maya Chen'"),
+        "noor": one("SELECT id FROM contacts WHERE name = 'Noor Haddad'"),
+        "grace": one("SELECT id FROM contacts WHERE name = 'Grace Liu'"),
+        "kofi": one("SELECT id FROM contacts WHERE name = 'Kofi Mensah'"),
         "book_club": one("SELECT id FROM events WHERE name = 'Book club dinner'"),
         "christmas": one("SELECT id FROM holidays WHERE name = 'Christmas'"),
     }

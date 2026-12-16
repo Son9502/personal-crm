@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from crm import api, cli, config, db, demo, maccontacts, phone, sender
+from crm import api, cli, config, db, demo, maccontacts, onetap, phone, reminders, sender
 from crm.errors import UserError
 
 TODAY = date(2026, 12, 4)
@@ -59,6 +59,11 @@ def test_made_up_people(demo_env):
         assert conn.execute("SELECT COUNT(*) FROM named_circles").fetchone()[0] == 2
         handles = [r[0] for r in conn.execute("SELECT handle FROM contacts")]
         assert all("555" in h or "example.com" in h or "77009001" in h for h in handles)   # fake numbers only
+        # one example each for the Messages / WhatsApp choice and holiday-only (smoke tests use them)
+        ids = dict(conn.execute("SELECT name, id FROM contacts").fetchall())
+        assert [r["name"] for r in onetap.suggestions(conn, TODAY)] == ["Noor Haddad"]
+        assert list(reminders.holiday_only(conn, TODAY)) == [ids["Kofi Mensah"]]
+        assert conn.execute("SELECT COUNT(*) FROM contact_stats WHERE imessage_year > 0").fetchone()[0] >= 10
         demo.seed(conn, s, TODAY)                                   # only once
         assert conn.execute("SELECT COUNT(*) FROM contacts").fetchone()[0] == n
     finally:

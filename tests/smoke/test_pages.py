@@ -127,3 +127,35 @@ def test_approving_a_draft_moves_it_to_approved(page):
     page.get_by_role("button", name="Approve", exact=True).first.click()
     expect(approved.first).not_to_have_text(before)
     assert page.problems.items == []
+
+
+# The demo has one of each of these on purpose (demo.py); these only look, never switch.
+
+def test_whatsapp_is_suggested_for_someone_who_talks_there(page, demo_server):
+    page.app("/contacts")
+    box = page.get_by_role("region", name="Mostly on WhatsApp")
+    expect(box).to_contain_text("1 person you mostly talk to on WhatsApp")
+    box.get_by_role("button", name="Review").click()
+    expect(box.get_by_role("link", name="Noor Haddad")).to_be_visible()
+    expect(box.get_by_text(re.compile(r"WhatsApp \d+ · Messages \d+"))).to_be_visible()
+    page.app(f"/contacts/{demo_server.ids['noor']}")
+    expect(page.get_by_text(re.compile("Most of your messages with Noor this year were on WhatsApp"))).to_be_visible()
+    expect(page.get_by_role("button", name="Send on WhatsApp")).to_be_visible()
+    assert page.problems.items == []
+
+
+def test_send_with_shows_the_messages_history(page, demo_server):
+    page.app(f"/contacts/{demo_server.ids['grace']}")
+    expect(page.get_by_text(re.compile(r"auto: iMessage \(\d+ of \d+ messages this year\)")).first).to_be_visible()
+    assert page.problems.items == []
+
+
+def test_holiday_only_shows_on_reach_out_and_their_page(page, demo_server):
+    page.app("/reach-out")
+    page.get_by_label("Also who isn’t due yet").check()     # due or not, depending on the date
+    item = page.locator(".reach-item").filter(has_text="Kofi Mensah")
+    expect(item).to_contain_text(re.compile(r"Only in touch around .+: 3 of 3 days this year\. Worth a message"))
+    page.app(f"/contacts/{demo_server.ids['kofi']}")
+    expect(page.get_by_text(re.compile("only in touch around", re.I)).first).to_be_visible()
+    expect(page.get_by_text("No interval set.")).to_be_visible()
+    assert page.problems.items == []

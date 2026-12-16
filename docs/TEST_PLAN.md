@@ -100,6 +100,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M72 | Hook and component tests | None |
 | M73 | iMessage, SMS or WhatsApp, picked for you | None |
 | M74 | Only in touch around holidays | None |
+| M75 | The demo's examples | None |
 
 ### M1. Setup and encryption
 
@@ -1520,8 +1521,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 15 passed`, `Tests 161 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 161 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 18 passed`, `Tests 169 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 169 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1558,8 +1559,8 @@ About 5 minutes. Needs `uv pip install -e ".[smoke]"` and `.venv/bin/playwright 
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 71.1 | `pytest` | `… passed, 56 deselected`: the smoke tests are left out of the everyday run | |
-| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `56 passed` in under a minute; no browser window opens | |
+| 71.1 | `pytest` | `… passed, 59 deselected`: the smoke tests are left out of the everyday run | |
+| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `59 passed` in under a minute; no browser window opens | |
 | 71.3 | While `crm demo` (or `crm serve`) is running, `pytest -m smoke` again | Still passes: it uses its own port and folder; your demo's data is unchanged afterwards | |
 | 71.4 | In `web/src/pages/Tags.tsx`, add `throw new Error('test')` as the first line of `Tags()`; `cd web && npx vite build`, then `pytest -m smoke -k tags` | The two `/tags` tests fail with "page error: … test"; `smoke-failures/` has their screenshots. Undo the change, rebuild, delete `smoke-failures/` | |
 | 71.5 | Rename `web/dist` for a moment, `pytest -m smoke -rs` | All skipped: "build the web app first". Rename it back | |
@@ -1608,6 +1609,23 @@ are up to date.
 | 74.4 | One of them: their page → Keep in touch | Before they're due: the same line in grey, and "No interval set." (not the line about your usual rhythm) | |
 | 74.5 | Holidays → add a holiday on a day you texted someone (e.g. their name day), then `crm due --all` | If that day was the only one keeping them from the 80%, they now show as only around holidays. Remove the holiday after | |
 | 74.6 | Their page → Keep in touch → Off, then `crm due --all` | They're gone; turn it back on | |
+
+### M75. The demo's examples
+
+About 5 minutes. Sends nothing, and never touches your own data. The demo shows one person
+suggested for WhatsApp (Noor), one only in touch around holidays (Kofi), and this year's
+iMessage/SMS counts.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 75.1 | `crm demo --reset` | The demo opens logged in, at http://127.0.0.1:8767 | |
+| 75.2 | Contacts | "1 person you mostly talk to on WhatsApp is still sent messages through Messages." **Review** lists Noor Haddad with "WhatsApp X · Messages Y (last 12 months)", X bigger | |
+| 75.3 | Noor's page | "Most of your messages with Noor this year were on WhatsApp (…)", with **Send on WhatsApp** and Keep on Messages; "WhatsApp: sent … · heard from …" with recent days | |
+| 75.4 | Grace Liu's page | Under her name: "auto: iMessage (N of M messages this year)", 10 fewer than M | |
+| 75.5 | Reach out → tick **Also who isn't due yet** | Kofi Mensah: "Only in touch around (three holidays): 3 of 3 days this year. Worth a message in between." Due (with Called, Saw them…) unless a holiday is under 2 weeks away; then "Due in N days" | |
+| 75.6 | Kofi's page → Keep in touch | "No interval set.", then either "Due: only in touch around …" or the same line in grey with "nudged once it's been 3 months" | |
+| 75.7 | `crm --demo contact whatsapp` | Noor Haddad listed; answer **n** (nothing changes) | |
+| 75.8 | Noor's page → **Send on WhatsApp**, then `crm demo --reset` | She says "WhatsApp (one tap)"; after the reset she's suggested again | |
 
 ## 3. When to run what
 
