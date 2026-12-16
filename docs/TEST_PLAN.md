@@ -102,6 +102,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M74 | Only in touch around holidays | None |
 | M75 | The demo's examples | None |
 | M76 | How you met, and the Timeline tab | None |
+| M77 | A tag's page: members, holidays, report | None |
 
 ### M1. Setup and encryption
 
@@ -1522,8 +1523,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 20 passed`, `Tests 182 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 182 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 21 passed`, `Tests 189 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 189 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1560,8 +1561,8 @@ About 5 minutes. Needs `uv pip install -e ".[smoke]"` and `.venv/bin/playwright 
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 71.1 | `pytest` | `… passed, 62 deselected`: the smoke tests are left out of the everyday run | |
-| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `62 passed` in under a minute; no browser window opens | |
+| 71.1 | `pytest` | `… passed, 67 deselected`: the smoke tests are left out of the everyday run | |
+| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `67 passed` in under a minute; no browser window opens | |
 | 71.3 | While `crm demo` (or `crm serve`) is running, `pytest -m smoke` again | Still passes: it uses its own port and folder; your demo's data is unchanged afterwards | |
 | 71.4 | In `web/src/pages/Tags.tsx`, add `throw new Error('test')` as the first line of `Tags()`; `cd web && npx vite build`, then `pytest -m smoke -k tags` | The two `/tags` tests fail with "page error: … test"; `smoke-failures/` has their screenshots. Undo the change, rebuild, delete `smoke-failures/` | |
 | 71.5 | Rename `web/dist` for a moment, `pytest -m smoke -rs` | All skipped: "build the web app first". Rename it back | |
@@ -1650,6 +1651,26 @@ someone you know how you met; undo at the end if you don't want to keep it.
 | 76.11 | `crm connect met <id> --when 2019-06` then `crm connect list <id>` | "in 2019-06"; the rest kept | |
 | 76.12 | An old link: `/app/contacts/<id>?tab=history` | Opens the Timeline tab | |
 | 76.13 | Card → Change → **Forget it** (and delete the event from Events if you don't want it) | "Cleared."; "Where and when did you meet …?" again | |
+
+### M77. A tag's page: members, holidays, report
+
+About 10 minutes. Sends nothing. Use a tag with a few people (e.g. close friends); undo the
+holiday you give at the end.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 77.1 | Tags → a tag | Under its name: "N people · reach out every … · gives N holidays"; three tabs, **Members N**, **Holidays N**, **Report**; it opens on Members | |
+| 77.2 | Members | Keep in touch as before; **Due now** lists the members past their interval (or isn't there when nobody is), with **Open in Reach out** | |
+| 77.3 | **Open in Reach out** | Reach out with the Tag filter already on this tag | |
+| 77.4 | Back → **Holidays** tab | **Holidays it gives** with each one's next date and a ×; **Give a holiday** lists only the holidays it doesn't give, with how far off each is | |
+| 77.5 | Give one (e.g. Easter) | "… gives Easter now." with how many got it; it's in the list; the holiday's own page shows the tag too | |
+| 77.6 | **Write one** | The Holiday list has only the holidays this tag gives (Easter included), not all of them | |
+| 77.7 | × on the holiday you gave → OK | "… doesn't give Easter any more."; members who had it only from this tag lose it | |
+| 77.8 | A tag that gives no holidays → Holidays tab | "None yet: give one below…"; under messages, "… gives no holidays yet, so there's nothing to write for"; **Write one** is greyed out | |
+| 77.9 | **Report** tab | Tiles (In touch with "… in the last 30 days", Messages, Usual gap, Slipping), the month-by-month chart and the members, most in touch first, slipping marked; anyone not in touch named under it. Numbers match Report → By tag for the same months | |
+| 77.9a | A tag with more than 10 people → Report | Above the members table: "1–25 of N members", **Show** (10, 25, 50, 100, All) **per page**, Prev / Next; pick 10, open another tag's Report: still 10 per page | |
+| 77.10 | 3 / 12 months, then **Open in the Report** | The numbers change with the period; the Report opens with this tag picked | |
+| 77.11 | On a phone (or a narrow window) | The tabs fit, the tiles wrap, the members table scrolls sideways if it has to | |
 
 ## 3. When to run what
 

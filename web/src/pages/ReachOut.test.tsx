@@ -50,3 +50,12 @@ test('everyone else: no holiday line', async () => {
   expect(screen.queryByText(/Worth a message in between/)).toBeNull()
   expect(screen.getByRole('img').getAttribute('aria-label')).toBe('4 months ago, against usually every 2 weeks')
 })
+
+test('?tag= (from a tag\'s page): opens on that tag', async () => {
+  server.on('GET /due?all=false&tag=family', [row]).on('GET /due?all=true', [row])
+    .on('GET /tags', [{ id: 1, name: 'family', every_days: null }])
+  render(<MemoryRouter initialEntries={['/reach-out?tag=family']}><ReachOut /></MemoryRouter>)
+  await screen.findByRole('link', { name: 'Ade Bello' })
+  expect(server.calls.some((c) => c.path === '/due?all=false&tag=family')).toBe(true)
+  expect((screen.getByLabelText('Tag') as HTMLSelectElement).value).toBe('family')
+})

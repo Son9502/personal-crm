@@ -109,7 +109,7 @@ Keep this table in step with the tests: when a file gains or loses tests, update
 count and what it checks. `pytest --collect-only -q | grep :: | cut -d: -f1 | sort | uniq -c`
 prints the counts.
 
-## What the web app's tests cover (182 tests)
+## What the web app's tests cover (189 tests)
 
 [Vitest](https://vitest.dev) runs the TypeScript in `web/src` under Node, using the app's
 own Vite setup. Tests sit next to the code they test (`graphLayout.ts` and
@@ -138,7 +138,8 @@ what was sent.
 | A draft's card | `components/DraftCard.test.tsx` | 9 | Who, what for, when and the text; **Approve asks the server, then tells the page**; **a refusal shows the server's reason and changes nothing**; Edit: Save waits for a change and sends the new text, Cancel puts it back (nothing sent); Skip and Redraft; no Redraft for a written message, Reroll for a pool one; approved has no Approve, skipped has only Unskip; **WhatsApp: the one-tap link and Mark sent**. |
 | WhatsApp suggestions | `components/WhatsAppSwitch.test.tsx` | 3 | Nothing shown with no one to suggest; **Review lists them, all ticked; untick one, Send sends only the others, Keep the other one sends that one**, and the box goes once nobody's left; Cancel sends nothing. |
 | Sends as | `channels.test.ts` | 9 | A contact's "Send with" line: WhatsApp (one tap), set by you, **auto with this year's counts** ("120 of 130 messages", one message, none this year), **RCS shown as SMS**, an email on SMS shown as iMessage, nothing for a group chat. |
-| Reach out | `pages/ReachOut.test.tsx` | 3 | **Someone only in touch around holidays: the line, as a sentence, with "Worth a message in between"**; with no interval and no usual gap there's no bar to draw (and no crash); everyone else has no holiday line and their bar's label. |
+| Reach out | `pages/ReachOut.test.tsx` | 4 | **Someone only in touch around holidays: the line, as a sentence, with "Worth a message in between"**; with no interval and no usual gap there's no bar to draw (and no crash); everyone else has no holiday line and their bar's label. **`?tag=` (from a tag's page) opens on that tag.** |
+| A tag's page | `pages/Tag.test.tsx` | 6 | **Opens on Members**: counts on the tabs, the summary line, **who in it is due now** (with Open in Reach out for the tag). **Holidays**: the ones it gives (whatever the case of the tag), **Give a holiday lists only the others** and sends it, **× takes one back**; **Write one offers only the holidays it gives**; with none, Write one is off and it says why. **Report**: its own tiles (in touch, last 30 days, messages, the middle member's gap, slipping), member by member most first with slipping marked, who wasn't in touch, Open in the Report, and 12 months asks again; **the members table pages** (25 to start, per page, Next; the size remembered for every tag's report). |
 | Keep in touch | `components/KeepInTouch.test.tsx` | 3 | Holiday-only and not due yet: "No interval set." (not the usual-rhythm line) and why they'll be nudged; **due: the reason is in the status, not said twice**; anyone else with no interval: the usual-rhythm line. |
 | Sentences | `format.test.ts` | 2 | `sentence` capitalises the first letter only; already capitalised, empty and numbers left alone. |
 | How you met | `components/HowMetCard.test.tsx` | 7 | Nothing known: asks, and **Add it** opens the form; **the whole date: Make it an event asks for a name (empty to start: no "Met Sam") and a description (the note to start), and only then makes it**; an empty description is sent as none, a refusal is shown, Cancel goes back; only a year: no event button, says what it needs; already an event: links to it; **Save sends everything (blanks as null)**, the server's refusal is shown, and all blank is fine (cleared). **People the description mentions are offered** (not who's on it anyway); **only the ones you add are sent**, listed as Also there and counted on Who else was there. |
@@ -152,7 +153,7 @@ what was sent.
 
 `cd web && npx vitest run --reporter=verbose` lists every test by name.
 
-## Smoke tests: the web app in a real browser (62 tests)
+## Smoke tests: the web app in a real browser (67 tests)
 
 `tests/smoke` opens the **built** web app (`web/dist`) in headless Chromium through
 [Playwright](https://playwright.dev/python/), against a fresh demo: made-up people, its own
@@ -165,8 +166,8 @@ without a build they're skipped. A failing test leaves a screenshot in `smoke-fa
 
 | Area | File | Tests | What's checked |
 |---|---|---|---|
-| Every page | `smoke/test_pages.py` | 50 | Each page (Today, Drafts, Reach out, Contacts and a contact's five tabs, Duplicates, Connections, Tags and a tag, Calendar by month and week, Events and an event, Holidays and a holiday, Report and By tag, Suggestions, Settings, Help) **opens on a desktop and on a phone**: its heading shows, **no script errors, no console errors and no server errors (5xx)** from its API calls; the desktop has its menu; **nothing on the phone is wider than the screen**. |
-| Journeys | `smoke/test_pages.py` | 9 | An unknown page says Not found; **logged out, you get the login page**; the sidebar goes to Contacts, Calendar, Report, Drafts and Today; **⌘K / Ctrl K finds Maya and opens her page**; **a Calendar item opens its event**; the phone's tab bar opens Drafts; the Report switches between By tag, Compare and People; **approving a draft moves it to Approved** (dry run). **How you met**: Ben's card (met through Alex, from the demo) → Change → where and the day → Save says "You met Ben at UW on …, through Alex Kim."; **Make it an event** with a name and a description links it; the Timeline tab shows "Met at …", and the event's page shows the description. |
+| Every page | `smoke/test_pages.py` | 54 | Each page (Today, Drafts, Reach out, Contacts and a contact's five tabs, Duplicates, Connections, Tags and a tag's three tabs, Calendar by month and week, Events and an event, Holidays and a holiday, Report and By tag, Suggestions, Settings, Help) **opens on a desktop and on a phone**: its heading shows, **no script errors, no console errors and no server errors (5xx)** from its API calls; the desktop has its menu; **nothing on the phone is wider than the screen**. |
+| Journeys | `smoke/test_pages.py` | 10 | An unknown page says Not found; **logged out, you get the login page**; the sidebar goes to Contacts, Calendar, Report, Drafts and Today; **⌘K / Ctrl K finds Maya and opens her page**; **a Calendar item opens its event**; the phone's tab bar opens Drafts; the Report switches between By tag, Compare and People; **approving a draft moves it to Approved** (dry run). **How you met**: Ben's card (met through Alex, from the demo) → Change → where and the day → Save says "You met Ben at UW on …, through Alex Kim."; **Make it an event** with a name and a description links it; the Timeline tab shows "Met at …", and the event's page shows the description. **A tag gives a holiday from its own page** (close-friends → Easter, from a list without the ones it gives), and **Write one offers only its holidays**; its Report tab opens. |
 | The demo's examples | `smoke/test_pages.py` | 3 | The demo has one of each on purpose, and these only look: **Contacts suggests WhatsApp for Noor** (Review lists her with both counts) and her page offers Send on WhatsApp; **Grace's page says "auto: iMessage (x of y messages this year)"**; **Reach out (with Also who isn't due yet) says Kofi is only in touch around three holidays**, and his page says so too, with "No interval set." |
 
 ## What they can't cover
