@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ApiError, get, patch, post } from '../api.ts'
 import Avatar from '../components/Avatar.tsx'
 import RecentNotes from '../components/RecentNotes.tsx'
@@ -20,7 +20,8 @@ export default function ReachOut() {
   const [tagList, setTagList] = useState<Tag[]>([])
   const [noRhythm, setNoRhythm] = useState<number | null>(null)
   const [everyone, setEveryone] = useState(false)
-  const [tag, setTag] = useState('')
+  const [params] = useSearchParams()
+  const [tag, setTag] = useState(() => params.get('tag') ?? '')   // ?tag=: from a tag's page
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
   const act = useAction()

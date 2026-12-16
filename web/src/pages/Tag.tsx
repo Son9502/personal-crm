@@ -1,13 +1,23 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, del, get, patch, post } from '../api.ts'
 import PeopleChooser from '../components/PeopleChooser.tsx'
 import MessagesSection from '../components/MessagesSection.tsx'
-import { describeChanges, enc, INTERVALS } from '../format.ts'
-import type { Contact, Holiday, Tag as TagRow } from '../types.ts'
+import TagStats from '../components/TagStats.tsx'
+import { describeChanges, enc, INTERVALS, whenText } from '../format.ts'
+import type { Contact, DueRow, Holiday, Tag as TagRow } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import { usePaged } from '../usePaged.ts'
+import { fmtDay } from '../prefs.ts'
+import { daysFromToday } from '../dates.ts'
+
+const TABS = [
+  { key: 'members', label: 'Members' },
+  { key: 'holidays', label: 'Holidays' },
+  { key: 'report', label: 'Report' },
+] as const
+type TabKey = typeof TABS[number]['key']
 
 export default function Tag() {
   const name = useParams().name ?? ''
@@ -23,7 +33,25 @@ export default function Tag() {
   const [dropping, setDropping] = useState<number[]>([])   // members ticked to remove
   const [renaming, setRenaming] = useState(false)
   const [newName, setNewName] = useState(name)
+  const [due, setDue] = useState<DueRow[]>([])
+  const [params, setParams] = useSearchParams()
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const tab: TabKey = TABS.find((t) => t.key === params.get('tab'))?.key ?? 'members'
   const act = useAction()
+
+  function openTab(key: TabKey) {
+    setParams(key === 'members' ? {} : { tab: key }, { replace: true })
+  }
+
+  function tabKeys(e: KeyboardEvent, i: number) {   // arrow keys move between tabs
+    const next = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1
+      : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : null
+    if (next === null) return
+    e.preventDefault()
+    const j = (next + TABS.length) % TABS.length
+    openTab(TABS[j].key)
+    tabRefs.current[j]?.focus()
+  }
 
   const load = useCallback(async () => {
     try {
@@ -33,6 +61,8 @@ export default function Tag() {
       const row = all.find((t) => t.name.toLowerCase() === name.toLowerCase())
       if (!row) throw new ApiError(404, `No tag '${name}'`)
       setTag(row); setMembers(m); setContacts(cs); setHolidays(hs); setError(null)
+      // who in it is due now (not a reason to fail the page)
+      get<DueRow[]>(`/due?${new URLSearchParams({ all: 'false', tag: row.name })}`).then(setDue).catch(() => setDue([]))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load this tag')
     }
@@ -107,60 +137,156 @@ export default function Tag() {
       {act.error && <p className="error">{act.error}</p>}
       {flash && <p className="ok" role="status">{flash}</p>}
 
-      <div className="stack">
-        <TagInterval tag={tag} onSaved={changed} />
+      <p className="muted">
+        {members.length} {members.length === 1 ? 'person' : 'people'}
+        {tag.every_days ? ` · reach out every ${tag.every_days} days` : ''}
+        {' · '}{given.length ? `gives ${given.length} ${given.length === 1 ? 'holiday' : 'holidays'}` : 'no holidays'}
+      </p>
 
-        <section className="card stack">
-          <div className="section-head">
-            <h2>Members ({members.length})</h2>
-            <button onClick={() => setAdding((v) => !v)}>{adding ? 'Cancel' : 'Add people'}</button>
-          </div>
-          {adding && (
-            <form className="stack edit-box" onSubmit={addMembers}>
-              <PeopleChooser contacts={contacts.filter((c) => !memberIds.has(c.id) && !c.is_me)} picked={picked}
-                onChange={setPicked} listKey="tag-add" caption={`Everyone not in ${tag.name} yet`} />
-              <div className="actions"><button className="primary" disabled={act.busy || picked.length === 0}>
-                {picked.length ? `Add ${picked.length} to ${tag.name}` : 'Tick the people to add'}</button></div>
-            </form>
-          )}
-          {members.length === 0 && <p className="muted">Nobody.</p>}
-          {members.length > 0 && (
-            <div className="actions small">
-              <button className="link" disabled={dropping.length === members.length}
-                onClick={() => setDropping(members.map((m) => m.id))}>Tick everyone</button>
-              <button className="link" disabled={dropping.length === 0} onClick={() => setDropping([])}>Tick no one</button>
-              {dropping.length > 0 && (
-                <button className="danger-quiet" disabled={act.busy} onClick={removeTicked}>
-                  Remove {dropping.length} from {tag.name}</button>
+      <div className="tabs" role="tablist" aria-label={`About ${tag.name}`}>
+        {TABS.map((t, i) => {
+          const n = t.key === 'members' ? members.length : t.key === 'holidays' ? given.length : 0
+          return (
+            <button key={t.key} id={`tab-${t.key}`} role="tab" aria-selected={t.key === tab}
+              aria-controls={`panel-${t.key}`} tabIndex={t.key === tab ? 0 : -1}
+              ref={(el) => { tabRefs.current[i] = el }}
+              className={t.key === tab ? 'tab active' : 'tab'} onClick={() => openTab(t.key)}
+              onKeyDown={(e) => tabKeys(e, i)}>
+              {t.label}{n ? <span className="count">{n}</span> : null}
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="stack" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        {tab === 'members' && (
+          <>
+            <TagInterval tag={tag} onSaved={changed} />
+            {due.length > 0 && (
+              <section className="card stack" aria-label="Due now">
+                <div className="section-head">
+                  <h2>Due now ({due.length})</h2>
+                  <Link to={`/reach-out?tag=${enc(tag.name)}`} className="small">Open in Reach out</Link>
+                </div>
+                <ul className="plain chips">
+                  {due.map((r) => (
+                    <li key={r.id} className="chip"><Link to={`/contacts/${r.id}`}>{r.name}</Link>
+                      {r.overdue_by ? <span className="muted small"> {r.overdue_by}d over</span> : null}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <section className="card stack">
+              <div className="section-head">
+                <h2>Members ({members.length})</h2>
+                <button onClick={() => setAdding((v) => !v)}>{adding ? 'Cancel' : 'Add people'}</button>
+              </div>
+              {adding && (
+                <form className="stack edit-box" onSubmit={addMembers}>
+                  <PeopleChooser contacts={contacts.filter((c) => !memberIds.has(c.id) && !c.is_me)} picked={picked}
+                    onChange={setPicked} listKey="tag-add" caption={`Everyone not in ${tag.name} yet`} />
+                  <div className="actions"><button className="primary" disabled={act.busy || picked.length === 0}>
+                    {picked.length ? `Add ${picked.length} to ${tag.name}` : 'Tick the people to add'}</button></div>
+                </form>
               )}
-            </div>
-          )}
-          <ul className="plain chips">
-            {pagedMembers.rows.map((c) => (
-              <li key={c.id} className="chip">
-                <input type="checkbox" aria-label={`Tick ${c.name} to remove`} checked={dropping.includes(c.id)}
-                  onChange={(e) => setDropping(e.target.checked ? [...dropping, c.id] : dropping.filter((i) => i !== c.id))} />
-                <Link to={`/contacts/${c.id}`}>{c.name}</Link>
-                <button className="link" disabled={act.busy} aria-label={`Remove ${c.name}`}
-                  onClick={() => removeMember(c)}>×</button>
-              </li>
-            ))}
-          </ul>
-          <Pager paged={pagedMembers} noun="members" />
-        </section>
+              {members.length === 0 && <p className="muted">Nobody.</p>}
+              {members.length > 0 && (
+                <div className="actions small">
+                  <button className="link" disabled={dropping.length === members.length}
+                    onClick={() => setDropping(members.map((m) => m.id))}>Tick everyone</button>
+                  <button className="link" disabled={dropping.length === 0} onClick={() => setDropping([])}>Tick no one</button>
+                  {dropping.length > 0 && (
+                    <button className="danger-quiet" disabled={act.busy} onClick={removeTicked}>
+                      Remove {dropping.length} from {tag.name}</button>
+                  )}
+                </div>
+              )}
+              <ul className="plain chips">
+                {pagedMembers.rows.map((c) => (
+                  <li key={c.id} className="chip">
+                    <input type="checkbox" aria-label={`Tick ${c.name} to remove`} checked={dropping.includes(c.id)}
+                      onChange={(e) => setDropping(e.target.checked ? [...dropping, c.id] : dropping.filter((i) => i !== c.id))} />
+                    <Link to={`/contacts/${c.id}`}>{c.name}</Link>
+                    <button className="link" disabled={act.busy} aria-label={`Remove ${c.name}`}
+                      onClick={() => removeMember(c)}>×</button>
+                  </li>
+                ))}
+              </ul>
+              <Pager paged={pagedMembers} noun="members" />
+            </section>
+          </>
+        )}
 
-        <section className="card stack">
-          <h2>Holidays it gives</h2>
-          {given.length === 0 ? <p className="muted">None. Give one from a holiday's page.</p> : (
-            <ul className="plain chips">
-              {given.map((h) => <li key={h.id} className="chip"><Link to={`/holidays/${h.id}`}>{h.name}</Link></li>)}
-            </ul>
-          )}
-        </section>
+        {tab === 'holidays' && (
+          <>
+            <TagHolidays tag={tag.name} given={given} others={holidays.filter((h) => !given.includes(h))}
+              members={members.length} onChanged={changed} />
+            <MessagesSection tag={tag.name} holidayChoices={given}
+              noHolidays={`${tag.name} gives no holidays yet, so there's nothing to write for: give it one above.`} />
+          </>
+        )}
 
-        <MessagesSection tag={tag.name} />
+        {tab === 'report' && <TagStats tag={tag.name} />}
       </div>
     </main>
+  )
+}
+
+/** The holidays a tag gives its members: give another, or take one back. */
+function TagHolidays({ tag, given, others, members, onChanged }: {
+  tag: string; given: Holiday[]; others: Holiday[]; members: number; onChanged: (m: string) => void
+}) {
+  const [pick, setPick] = useState('')
+  const act = useAction()
+
+  async function give(e: FormEvent) {
+    e.preventDefault()
+    const h = others.find((x) => String(x.id) === pick)
+    if (!h) return
+    const r = await act.run(() => post<{ added: number; removed: number; retired: number }>(
+      `/holidays/${h.id}/tags`, { tags: [tag] }))
+    if (r) { setPick(''); onChanged(`${tag} gives ${h.name} now. ${describeChanges(r)}`) }
+  }
+
+  async function takeBack(h: Holiday) {
+    if (!window.confirm(`Stop giving ${h.name} to ${tag}?\n\nIts ${members} member(s) lose it, unless they have it another way. `
+      + `Messages written for ${tag} on ${h.name} are kept, but not used.`)) return
+    const r = await act.run(() => del<{ added: number; removed: number; retired: number }>(
+      `/holidays/${h.id}/tags/${enc(tag)}`))
+    if (r) onChanged(`${tag} doesn't give ${h.name} any more. ${describeChanges(r)}`)
+  }
+
+  return (
+    <section className="card stack" aria-label="Holidays it gives">
+      <h2>Holidays it gives ({given.length})</h2>
+      {given.length === 0 ? <p className="muted">None yet: give one below, and everyone in {tag} gets it.</p> : (
+        <ul className="plain chips">
+          {given.map((h) => (
+            <li key={h.id} className="chip">
+              <Link to={`/holidays/${h.id}`}>{h.name}</Link>
+              {h.next && <span className="muted small"> {fmtDay(h.next)}</span>}
+              <button className="link" disabled={act.busy} aria-label={`Stop giving ${h.name}`}
+                onClick={() => takeBack(h)}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {others.length > 0 && (
+        <form className="filters" onSubmit={give}>
+          <div className="field">
+            <label htmlFor="tag-give">Give a holiday</label>
+            <select id="tag-give" value={pick} onChange={(e) => setPick(e.target.value)}>
+              <option value="">Choose…</option>
+              {others.map((h) => <option key={h.id} value={h.id}>{h.name}{h.next ? ` (${whenText(daysFromToday(h.next))})` : ''}</option>)}
+            </select>
+          </div>
+          <button className="primary" disabled={act.busy || !pick}>Give</button>
+        </form>
+      )}
+      <p className="muted small">Everyone in {tag} gets the holidays it gives: drafts on the day, with its messages
+        below (or the default). Exclude one person from a holiday on the holiday's page.</p>
+      {act.error && <p className="error">{act.error}</p>}
+    </section>
   )
 }
 

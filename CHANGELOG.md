@@ -52,6 +52,11 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   and contact pages say how many messages this year were iMessage or SMS (`crm demo --reset`
   to see them). Smoke tests check all three; web app tests cover the holiday line on Reach
   out and Keep in touch (169 web app tests, 59 smoke tests).
+- **A tag's page in three tabs:** Members (keep in touch, who in it is due now, its
+  people), Holidays (give it a holiday or take one back right there, and its messages: the
+  holiday list now has only the holidays it gives) and **Report**, the tag's own numbers
+  (in touch, messages month by month, the usual gap, who's slipping, each member). Reach out
+  and the Report open on a tag from a link (`?tag=`).
 
 ## v5: Carmen, send times, photos, events, connections and a new look
 

@@ -214,9 +214,13 @@ in for 30 days, through restarts. So far it has:
   rule, add or remove listed dates, give it to tags, exclude or include people, see who
   gets it, and write its messages (personal, tag, pool) or import a pool.
 - **Tags:** a card for each tag: a few of its people, how often to reach out (or Off),
-  who's slipping, messages in the last 30 days and the holidays it gives. On its page:
-  add and remove people, rename, delete, and write its holiday messages. Create one with
-  its first members.
+  who's slipping, messages in the last 30 days and the holidays it gives. Its page has
+  three tabs: **Members** (how often to reach out, who in it is due now, and adding and
+  removing people), **Holidays** (the holidays it gives: **Give a holiday** or × to take
+  one back, and its holiday messages, written only for those holidays) and **Report** (its
+  own numbers over 3, 6 or 12 months: who you're in touch with, messages month by month,
+  the usual gap, who's slipping, and each member). Rename or delete it at the top. Create
+  one with its first members.
 - **Reach out:** who's past how often you want to talk, most overdue first. Each person
   has a bar: the line is their interval (or their usual gap, when that's what they're
   past), the bar how long it's been. **Write** opens their page at the message box;

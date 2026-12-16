@@ -24,6 +24,8 @@ PAGES = [
     ("/connections", "Connections"),
     ("/tags", "Tags"),
     ("/tags/family", "family"),
+    ("/tags/family?tab=holidays", "family"),
+    ("/tags/family?tab=report", "family"),
     ("/calendar", r"\w+ \d{4}"),
     ("/calendar?view=week", r"\w+"),
     ("/events", "Events"),
@@ -181,4 +183,22 @@ def test_how_you_met_becomes_an_event_on_the_timeline(page, demo_server):
     expect(page.get_by_role("link", name="Met at Orientation week")).to_be_visible()
     page.get_by_role("link", name="Met at Orientation week").click()
     expect(page.get_by_role("region", name="Description")).to_contain_text("Same dorm floor; Alex introduced us.")
+    assert page.problems.items == []
+
+
+def test_a_tag_gives_a_holiday_and_writes_for_it(page):
+    """Adds to the shared demo (close-friends gets Easter): nothing else looks at it."""
+    page.app("/tags/close-friends?tab=holidays")
+    card = page.get_by_role("region", name="Holidays it gives")
+    expect(card).to_contain_text("Christmas")
+    give = card.get_by_label("Give a holiday")
+    give.select_option(give.locator("option", has_text="Easter").get_attribute("value"))   # "Easter (in … days)"
+    card.get_by_role("button", name="Give").click()
+    expect(page.get_by_text(re.compile("close-friends gives Easter now"))).to_be_visible()
+    expect(card.get_by_role("link", name="Easter")).to_be_visible()
+    page.get_by_role("button", name="Write one").click()
+    options = page.get_by_label("Holiday", exact=True).locator("option").all_inner_texts()
+    assert "Easter" in options and "Halloween" not in options       # only the ones it gives
+    page.get_by_role("tab", name="Report").click()
+    expect(page.get_by_text("In touch", exact=True)).to_be_visible()
     assert page.problems.items == []

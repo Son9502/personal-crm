@@ -54,7 +54,7 @@ export default function Report() {
   // ?compare=4,9: open on the graph with these people side by side (from a contact's page)
   const [compareIds] = useState(() => (params.get('compare') ?? '').split(',').map(Number).filter((n) => n > 0).slice(0, 3))
   const [months, setMonths] = useState(compareIds.length ? 12 : 6)
-  const [tag, setTag] = useState('')
+  const [tag, setTag] = useState(() => params.get('tag') ?? '')   // ?tag=: from a tag's page
   const [view, setView] = useState<View>(compareIds.length ? 'compare' : 'people')
   const [col, setCol] = useState<Col>('last')
   const [dir, setDir] = useState<1 | -1>(-1)

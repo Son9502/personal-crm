@@ -171,8 +171,9 @@ export default function Help() {
             people, exclusions), and its messages (personal, tag, pool).</dd>
           <dt><Link to="/tags">Tags</Link></dt>
           <dd>Groups of people, as cards with who's in each, its reach-out rhythm, who's slipping and messages in
-            the last 30 days. A tag can give holidays, have its own holiday messages, and set how often to reach
-            out to its members.</dd>
+            the last 30 days. A tag's page has three tabs: Members (how often to reach out, who's due, its people),
+            Holidays (give it a holiday or take one back, and its holiday messages for those holidays) and Report
+            (its own numbers: in touch, messages month by month, the usual gap, who's slipping, each member).</dd>
           <dt><Link to="/report">Report</Link></dt>
           <dd>People, By tag or Compare at the top, with the period (and a tag). People: tiles for who you're in
             touch with, who's slipping, how often you start and messages a month; the month-by-month chart and

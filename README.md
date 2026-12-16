@@ -66,7 +66,7 @@ Keychain item keep the name personal-crm.</sub>
 Python 3.12 · FastAPI · SQLCipher (SQLite, encrypted; key in the macOS Keychain) ·
 React + TypeScript (Vite) · AppleScript for Messages · launchd · rumps (menu bar) ·
 Tailscale (phone access) · Ollama (optional, local). About 1,230 automated tests for the
-Python (pytest), 182 for the web app (Vitest) and 62 browser smoke tests (Playwright), plus
+Python (pytest), 188 for the web app (Vitest) and 67 browser smoke tests (Playwright), plus
 a written manual test plan; 39 schema migrations, each with an automatic backup.
 
 ## Privacy at a glance

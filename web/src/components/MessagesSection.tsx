@@ -12,6 +12,10 @@ interface Props {
   tag?: string
   /** Pool import box (holiday page only). */
   allowImport?: boolean
+  /** Only these holidays to write for (a tag's page: the ones it gives). Empty: none to
+   *  write for yet, and `noHolidays` says why. */
+  holidayChoices?: { id: number; name: string }[]
+  noHolidays?: string
 }
 
 const PLACEHOLDERS = '{first} {last} {name} {label} {greeting} {years}'
@@ -19,7 +23,7 @@ const SCOPE_TEXT: Record<Scope, string> = {
   personal: 'for one person', tag: 'for everyone with a tag', pool: 'pool: one picked per person',
 }
 
-export default function MessagesSection({ holiday, contactId, tag, allowImport }: Props) {
+export default function MessagesSection({ holiday, contactId, tag, allowImport, holidayChoices, noHolidays }: Props) {
   const [rows, setRows] = useState<WrittenMessage[] | null>(null)
   const [stale, setStale] = useState<number[]>([])
   const [flash, setFlash] = useState<string | null>(null)
@@ -69,7 +73,7 @@ export default function MessagesSection({ holiday, contactId, tag, allowImport }
               {importing ? 'Cancel' : 'Import pool'}
             </button>
           )}
-          <button onClick={() => { setAdding((v) => !v); setImporting(false) }}>
+          <button disabled={holidayChoices?.length === 0} onClick={() => { setAdding((v) => !v); setImporting(false) }}>
             {adding ? 'Cancel' : 'Write one'}
           </button>
         </div>
@@ -78,6 +82,7 @@ export default function MessagesSection({ holiday, contactId, tag, allowImport }
         Written ahead of time and used when the holiday's drafts are made. Personal beats tag,
         tag beats pool, pool beats the default; one for a specific year beats an every-year one.
       </p>
+      {holidayChoices?.length === 0 && noHolidays && <p className="note small">{noHolidays}</p>}
       {flash && <p className="ok" role="status">{flash}</p>}
       {stale.length > 0 && (
         <div className="note actions">
@@ -86,7 +91,7 @@ export default function MessagesSection({ holiday, contactId, tag, allowImport }
           {redraft.error && <span className="error">{redraft.error}</span>}
         </div>
       )}
-      {adding && <AddMessage holiday={holiday} contactId={contactId} tag={tag}
+      {adding && <AddMessage holiday={holiday} contactId={contactId} tag={tag} choices={holidayChoices}
         onDone={(id, s) => changed(`Added message #${id}.`, s)} />}
       {importing && holiday && <ImportPool holiday={holiday} onDone={changed} />}
 
@@ -159,14 +164,15 @@ function MessageRow({ m, showHoliday, onChanged }: {
   )
 }
 
-function AddMessage({ holiday, contactId, tag, onDone }: {
+function AddMessage({ holiday, contactId, tag, choices, onDone }: {
   holiday?: { id: number; name: string }; contactId?: number; tag?: string
+  choices?: { id: number; name: string }[]
   onDone: (id: number, stale: number[]) => void
 }) {
   const { run, busy, error } = useAction()
   const fixedScope: Scope | null = contactId !== undefined ? 'personal' : tag ? 'tag' : null
   const [scope, setScope] = useState<Scope>(fixedScope ?? 'pool')
-  const [holidayName, setHolidayName] = useState(holiday?.name ?? '')
+  const [holidayName, setHolidayName] = useState(holiday?.name ?? (choices?.length === 1 ? choices[0].name : ''))
   const [who, setWho] = useState('')
   const [year, setYear] = useState('')
   const [body, setBody] = useState('')
@@ -175,12 +181,12 @@ function AddMessage({ holiday, contactId, tag, onDone }: {
   const [tags, setTags] = useState<Tag[]>([])
 
   useEffect(() => {
-    if (!holiday) get<Holiday[]>('/holidays').then(setHolidays).catch(() => {})
+    if (!holiday && !choices) get<Holiday[]>('/holidays').then(setHolidays).catch(() => {})
     if (!fixedScope) {
       get<Contact[]>('/contacts').then(setContacts).catch(() => {})
       get<Tag[]>('/tags').then(setTags).catch(() => {})
     }
-  }, [holiday, fixedScope])
+  }, [holiday, fixedScope, choices])
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -201,7 +207,7 @@ function AddMessage({ holiday, contactId, tag, onDone }: {
             <label htmlFor="msg-holiday">Holiday</label>
             <select id="msg-holiday" required value={holidayName} onChange={(e) => setHolidayName(e.target.value)}>
               <option value="">Choose…</option>
-              {holidays.map((h) => <option key={h.id} value={h.name}>{h.name}</option>)}
+              {(choices ?? holidays).map((h) => <option key={h.id} value={h.name}>{h.name}</option>)}
             </select>
           </div>
         )}
