@@ -268,7 +268,8 @@ runs the web app's tests (Vitest; `npx vitest` re-runs them on every save).
 ### Events and the timeline
 
 **Events** (the menu, or `crm event`) are the parties, dinners and weddings you go to: the
-day, where, your notes, and who was there. On an event's page tick **Met here** for people
+day, where, a description (what it was, who else came, what you talked about; shown on
+its page and its card in the list), and who was there. On an event's page tick **Met here** for people
 you met there, and add a line about anyone ("talked about her new job"). A future event is
 fine too: its page says **Who's going** (and "Meeting them there") until the day has
 passed, then **Who was there**. Give it a start and end time if you like; the calendar
@@ -299,8 +300,10 @@ too) and when they were added. Click a type to hide it (remembered on that brows
 
 **How you met** (on Overview, `crm connect met 7 --where UW --when 2019`): where, when (a
 year, a month or the day, as much as you remember), who introduced you if anyone, and
-anything else. With the whole date, **Make it an event** adds "Met Sam" that day, at that
-place, with them marked as met there (`--make-event`); it then shows on the timeline as that
+anything else. With the whole date, **Make it an event**: you give it a name ("Orientation
+week") and a description (the note is filled in to start), and it's added on that day, at
+that place, with them marked as met there (`--make-event "Orientation week" --about "…"`); it
+then shows on the timeline as that
 event. Who introduced you is the same as **Met through** on Connections.
 
 ### Photos

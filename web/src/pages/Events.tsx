@@ -100,6 +100,7 @@ export default function Events() {
               <span className="event-card-main">
                 <strong>{e.name}</strong>
                 <span className="small muted">{eventWhen(e)}{e.place ? ` · ${e.place}` : ''}</span>
+                {e.notes && <span className="small event-card-desc">{e.notes}</span>}
                 <span className="event-card-who">
                   {/* faces is new: a server still running older code doesn't send it */}
                   {(e.faces ?? []).length > 0 && (
@@ -174,8 +175,9 @@ function NewEvent() {
         <input id="ne-place" value={place} onChange={(e) => setPlace(e.target.value)} />
       </div>
       <div className="field">
-        <label htmlFor="ne-notes">Notes (optional)</label>
-        <textarea id="ne-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <label htmlFor="ne-notes">Description (optional)</label>
+        <textarea id="ne-notes" rows={2} value={notes} placeholder="What it was, who else was there, what you talked about"
+          onChange={(e) => setNotes(e.target.value)} />
       </div>
       <PeopleChooser contacts={contacts.filter((c) => !c.is_me && c.kind === 'person')} picked={picked}
         onChange={setPicked} listKey="event-new"

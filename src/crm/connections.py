@@ -154,10 +154,11 @@ def set_how_met(conn, contact_id: int, today: date, *, place: str | None = None,
     conn.commit()
 
 
-def make_met_event(conn, contact_id: int, today: date) -> int:
-    """Turn how you met into an event: "Met <first name>" on that day, at that place, with
-    them marked "met there" (and whoever introduced you there too), linked as where you met.
-    Needs the whole date, and no event linked yet. Returns the event's id."""
+def make_met_event(conn, contact_id: int, today: date, name: str, description: str | None = None) -> int:
+    """Turn how you met into an event you name ("Georgia Tech orientation"), with a
+    description if you like: on that day, at that place, with them marked "met there" (and
+    whoever introduced you there too), linked as where you met. Needs the whole date, and
+    no event linked yet. Returns the event's id."""
     from . import events
     c = _person(conn, contact_id)
     if c["met_event_id"]:
@@ -165,13 +166,14 @@ def make_met_event(conn, contact_id: int, today: date) -> int:
     on = c["met_on"] or ""
     if len(on) != 10:
         raise UserError("Add the day you met (e.g. 2019-06-14) to make it an event")
-    first = c["first_name"] or c["name"].split()[0]
+    if not (name or "").strip():
+        raise UserError("Give the event a name")
     people = [contact_id]
     if c["met_through"]:
         t = conn.execute("SELECT kind, is_me FROM contacts WHERE id = ?", (c["met_through"],)).fetchone()
         if t and t["kind"] == "person" and not t["is_me"]:
             people.append(c["met_through"])
-    eid = events.add(conn, f"Met {first}", on, today, place=c["met_place"], notes_text=c["met_note"],
+    eid = events.add(conn, name, on, today, place=c["met_place"], notes_text=description,
                      people=people, met=[contact_id])
     conn.execute("UPDATE contacts SET met_event_id = ? WHERE id = ?", (eid, contact_id))
     conn.commit()

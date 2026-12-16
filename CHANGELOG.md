@@ -39,9 +39,12 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   every 6 days") that flagged them right after New Year.
 - **How you met, and a Timeline tab:** each person's Overview has a **How you met** card:
   where, when (a year, a month or the day), who introduced you if anyone, and a note. With
-  the whole date, **Make it an event** adds "Met Sam" that day, at that place. It's on their
+  the whole date, **Make it an event** asks you for its name and a description, then adds it
+  that day, at that place, with them marked as met there. It's on their
   timeline, which is now its own tab (Overview was getting long). `crm connect met` takes
-  `--where`, `--when` and `--make-event`. Migration 0039.
+  `--where`, `--when` and `--make-event NAME --about TEXT`. Migration 0039.
+- **Events have a description:** what was called Notes is now **Description**, shown under its
+  own heading on the event's page and in two lines on the Events list.
 - **"Not Found" after an update now says what to do:** when the page is newer than the
   running server (rebuilt, not restarted), saving says to restart it (`make restart`).
 - **The demo shows both:** Noor is suggested for WhatsApp, Kofi only texts around holidays,

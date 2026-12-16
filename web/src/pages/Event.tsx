@@ -84,7 +84,12 @@ export default function EventPage() {
 
       <div className="stack">
         {editing && <EditEvent ev={ev} onSaved={() => { setEditing(false); changed('Saved.') }} />}
-        {!editing && ev.notes && <section className="card"><p className="pre-wrap">{ev.notes}</p></section>}
+        {!editing && ev.notes && (
+          <section className="card stack" aria-label="Description">
+            <h2>Description</h2>
+            <p className="pre-wrap">{ev.notes}</p>
+          </section>
+        )}
 
         <section className="card stack">
           <div className="section-head">
@@ -289,8 +294,9 @@ function EditEvent({ ev, onSaved }: { ev: EventDetail; onSaved: () => void }) {
         <input id="ee-place" value={place} onChange={(e) => setPlace(e.target.value)} />
       </div>
       <div className="field">
-        <label htmlFor="ee-notes">Notes</label>
-        <textarea id="ee-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <label htmlFor="ee-notes">Description</label>
+        <textarea id="ee-notes" rows={3} value={notes} placeholder="What it was, who else was there, what you talked about"
+          onChange={(e) => setNotes(e.target.value)} />
       </div>
       {act.error && <p className="error">{act.error}</p>}
       <div className="actions"><button className="primary" disabled={act.busy}>Save</button></div>

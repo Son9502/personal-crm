@@ -13,13 +13,8 @@ export default function HowMetCard({ contact, onChanged }: { contact: ContactDet
   const h = contact.how_met
   const first = contact.first ?? contact.name.split(' ')[0]
   const [editing, setEditing] = useState(false)
-  const act = useAction()
+  const [naming, setNaming] = useState(false)
   const known = h && (h.place || h.on || h.through || h.note || h.event)
-
-  async function makeEvent() {
-    const r = await act.run(() => post<{ id: number }>(`/contacts/${contact.id}/how-met/event`))
-    if (r) onChanged(`Made an event of it: Met ${first}.`)
-  }
 
   return (
     <section className="card stack" aria-label="How you met">
@@ -38,10 +33,15 @@ export default function HowMetCard({ contact, onChanged }: { contact: ContactDet
           {h.event ? (
             <div className="small section-gap">Event: <Link to={`/events/${h.event.id}`}>{h.event.name}</Link>, {fmtDay(h.event.day)}</div>
           ) : h.on && h.on.length === 10 ? (
-            <div className="actions small section-gap">
-              <button disabled={act.busy} onClick={makeEvent}>Make it an event</button>
-              <span className="muted">“Met {first}” on that day{h.place ? `, at ${h.place}` : ''}, with {first} marked as met there.</span>
-            </div>
+            naming ? (
+              <MakeEvent contactId={contact.id} first={first} h={h} onCancel={() => setNaming(false)}
+                onMade={(name) => { setNaming(false); onChanged(`Made an event of it: ${name}.`) }} />
+            ) : (
+              <div className="actions small section-gap">
+                <button onClick={() => setNaming(true)}>Make it an event</button>
+                <span className="muted">You name it and describe it; {first} is marked as met there.</span>
+              </div>
+            )
           ) : (h.place || h.on) ? (
             <div className="small muted section-gap">Add the day you met to make it an event.</div>
           ) : null}
@@ -49,8 +49,46 @@ export default function HowMetCard({ contact, onChanged }: { contact: ContactDet
       ) : (
         <p className="muted">Where and when did you meet {first}? <button className="link" onClick={() => setEditing(true)}>Add it</button></p>
       )}
-      {act.error && <p className="error">{act.error}</p>}
     </section>
+  )
+}
+
+/** Name and describe the event made from how you met (that day, at that place). */
+function MakeEvent({ contactId, first, h, onMade, onCancel }: {
+  contactId: number; first: string; h: HowMet; onMade: (name: string) => void; onCancel: () => void
+}) {
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState(h.note ?? '')
+  const act = useAction()
+
+  async function make(e: FormEvent) {
+    e.preventDefault()
+    const r = await act.run(() => post<{ id: number }>(`/contacts/${contactId}/how-met/event`,
+      { name: name.trim(), description: description.trim() || null }))
+    if (r) onMade(name.trim())
+  }
+
+  return (
+    <form className="stack edit-box section-gap" onSubmit={make} aria-label="Make it an event">
+      <p className="small muted">On {h.on ? fmtDay(h.on) : ''}{h.place ? `, at ${h.place}` : ''}, with {first} marked as
+        met there{h.through ? ` and ${h.through.name} there too` : ''}.</p>
+      <div className="field">
+        <label htmlFor="met-ev-name">Event name</label>
+        <input id="met-ev-name" value={name} required maxLength={200} autoFocus
+          placeholder="Orientation week, Jo’s birthday party…" onChange={(e) => setName(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor="met-ev-desc">Description (optional)</label>
+        <textarea id="met-ev-desc" rows={3} value={description} maxLength={4000}
+          placeholder="What it was, who else was there, what you talked about"
+          onChange={(e) => setDescription(e.target.value)} />
+      </div>
+      {act.error && <p className="error">{act.error}</p>}
+      <div className="actions">
+        <button className="primary" disabled={act.busy || !name.trim()}>Make the event</button>
+        <button type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
   )
 }
 

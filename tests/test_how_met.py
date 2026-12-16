@@ -102,16 +102,23 @@ def test_make_it_an_event(env):
     jo, sam, maya, me = _people(conn)
     connections.set_how_met(conn, sam, TODAY, place="UW", on="2019", through_id=jo, note="Bio lab")
     with pytest.raises(UserError, match="Add the day you met"):
-        connections.make_met_event(conn, sam, TODAY)
+        connections.make_met_event(conn, sam, TODAY, "Orientation")
     connections.set_how_met(conn, sam, TODAY, place="UW", on="2019-09-23", through_id=jo, note="Bio lab")
-    eid = connections.make_met_event(conn, sam, TODAY)
+    for blank in ("", "   "):
+        with pytest.raises(UserError, match="Give the event a name"):
+            connections.make_met_event(conn, sam, TODAY, blank)
+    with pytest.raises(UserError, match="200"):
+        connections.make_met_event(conn, sam, TODAY, "x" * 201)
+    eid = connections.make_met_event(conn, sam, TODAY, " Orientation week ", "Same dorm floor.\nJo knew him.")
     e = events.get(conn, eid)
-    assert (e["name"], e["day"], e["place"], e["notes"]) == ("Met Sam", "2019-09-23", "UW", "Bio lab")
+    assert (e["name"], e["day"], e["place"], e["notes"]) == \
+        ("Orientation week", "2019-09-23", "UW", "Same dorm floor.\nJo knew him.")      # your name, your description
     assert sorted((p["name"], bool(p["met"])) for p in e["people"]) == [("Jo Park", False), ("Sam Lee", True)]
-    assert connections.how_met(conn, sam)["event"] == {"id": eid, "name": "Met Sam", "day": "2019-09-23",
+    assert connections.how_met(conn, sam)["event"] == {"id": eid, "name": "Orientation week", "day": "2019-09-23",
                                                        "place": "UW"}
+    assert connections.how_met(conn, sam)["note"] == "Bio lab"                       # the card's note stays its own
     with pytest.raises(UserError, match="already linked"):
-        connections.make_met_event(conn, sam, TODAY)
+        connections.make_met_event(conn, sam, TODAY, "Again")
     events.remove(conn, eid)                                              # the event goes: the link goes
     assert connections.how_met(conn, sam)["event"] is None
 
@@ -120,8 +127,9 @@ def test_make_it_an_event_never_lists_you(env):
     _, conn = env
     jo, sam, maya, me = _people(conn)
     conn.execute("UPDATE contacts SET met_on = '2020-01-02', met_through = ? WHERE id = ?", (me, maya))
-    eid = connections.make_met_event(conn, maya, TODAY)
-    assert [p["name"] for p in events.get(conn, eid)["people"]] == ["Maya Ortiz"]
+    eid = connections.make_met_event(conn, maya, TODAY, "New Year's party")
+    e = events.get(conn, eid)
+    assert [p["name"] for p in e["people"]] == ["Maya Ortiz"] and e["notes"] is None     # no description: none
     assert connections.how_met(conn, maya)["through"] == {"id": me, "name": "You"}
 
 
@@ -137,10 +145,14 @@ def test_on_the_timeline(env):
     assert [(x["day"], x["precision"], x["title"], x["body"]) for x in met(sam)] == \
         [("2019-09-01", "month", "Met through Jo Park", None)]
     connections.set_how_met(conn, sam, TODAY, place="UW", on="2019-09-23")
-    connections.make_met_event(conn, sam, TODAY)
+    connections.make_met_event(conn, sam, TODAY, "Orientation week", "Same dorm floor")
     items = timeline.build(conn, sam, TODAY)["items"]
     assert met(sam) == []                                                 # the event says it instead
-    assert [x["title"] for x in items if x["type"] == "event"] == ["Met Sam"]   # not "Met at Met Sam"
+    assert [(x["title"], x["body"]) for x in items if x["type"] == "event"] == \
+        [("Met at Orientation week", "UW")]
+    connections.set_how_met(conn, maya, TODAY, on="2020-01-02")
+    connections.make_met_event(conn, maya, TODAY, "Met Maya")             # named that way anyway
+    assert [x["title"] for x in timeline.build(conn, maya, TODAY)["items"] if x["type"] == "event"] == ["Met Maya"]
     connections.set_how_met(conn, maya, TODAY, place="UW")                # no date: nowhere to put it
     assert met(maya) == []
 
@@ -175,10 +187,14 @@ def test_api(env):
                    json={"place": "UW", "on": "2019-9-23", "through_id": jo, "note": None})
     assert r.status_code == 200 and r.json()["on"] == "2019-09-23" and r.json()["through"]["name"] == "Jo Park"
     assert client.get(f"/contacts/{sam}", headers=H).json()["how_met"]["place"] == "UW"
-    r = client.post(f"/contacts/{sam}/how-met/event", headers=H)
-    assert r.status_code == 201 and r.json()["how_met"]["event"]["name"] == "Met Sam"
-    assert client.get(f"/events/{r.json()['id']}", headers=H).json()["place"] == "UW"
-    assert client.post(f"/contacts/{sam}/how-met/event", headers=H).status_code == 400
+    assert client.post(f"/contacts/{sam}/how-met/event", headers=H, json={}).status_code == 422     # needs a name
+    assert client.post(f"/contacts/{sam}/how-met/event", headers=H, json={"name": " "}).status_code == 400
+    r = client.post(f"/contacts/{sam}/how-met/event", headers=H,
+                    json={"name": "Orientation week", "description": "Same dorm floor"})
+    assert r.status_code == 201 and r.json()["how_met"]["event"]["name"] == "Orientation week"
+    ev = client.get(f"/events/{r.json()['id']}", headers=H).json()
+    assert (ev["place"], ev["notes"]) == ("UW", "Same dorm floor")
+    assert client.post(f"/contacts/{sam}/how-met/event", headers=H, json={"name": "Again"}).status_code == 400
     bad = client.put(f"/contacts/{maya}/how-met", headers=H, json={"on": "next year"})
     assert bad.status_code == 400 and "a year (2019)" in bad.json()["detail"]
     group = manage.add_contact(conn, "Book club", "chat1", kind="group")
@@ -194,10 +210,12 @@ def test_cli(env, capsys):
     assert run("list", sam) == 0
     out = capsys.readouterr().out
     assert "Met through Jo Park (#1)" in out and "Met at UW in 2019" in out
-    assert run("met", sam, "--make-event") == 1 and "Add the day you met" in capsys.readouterr().err
-    assert run("met", sam, "--when", "2019-09-23", "--make-event") == 0
+    assert run("met", sam, "--make-event", "Orientation") == 1 and "Add the day you met" in capsys.readouterr().err
+    assert run("met", sam, "--about", "x") == 1 and "use it with --make-event" in capsys.readouterr().err
+    assert run("met", sam, "--when", "2019-09-23", "--make-event", "Orientation week", "--about", "Same floor") == 0
     assert "made event #1: crm event show 1" in capsys.readouterr().out
-    assert run("list", sam) == 0 and "event: Met Sam (#1)" in capsys.readouterr().out
+    assert events.get(conn, 1)["notes"] == "Same floor"
+    assert run("list", sam) == 0 and "event: Orientation week (#1)" in capsys.readouterr().out
     assert run("met", sam, "--where", "") == 0                         # "" clears one part
     assert connections.how_met(conn, sam)["place"] is None
     assert run("met", sam) == 1 and "--where, --when" in capsys.readouterr().err

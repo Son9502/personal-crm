@@ -36,14 +36,41 @@ test('nothing known yet: asks, and Add it opens the form', async () => {
   expect(screen.queryByRole('button', { name: 'Forget it' })).toBeNull()
 })
 
-test('the whole date: Make it an event asks the server, then tells the page', async () => {
+test('the whole date: Make it an event asks for a name and a description, then makes it', async () => {
+  const user = userEvent.setup()
   server.on('POST /contacts/5/how-met/event', { id: 9, how_met: none })
-  show({ ...none, place: 'UW', on: '2019-09-23', note: 'Bio lab' })
-  expect(screen.getByText(/^You met Sam at UW on .*2019\.$/)).toBeTruthy()
+  show({ ...none, place: 'UW', on: '2019-09-23', note: 'Bio lab', through: { id: 1, name: 'Jo Park' } })
+  expect(screen.getByText(/^You met Sam at UW on .*2019, through Jo Park\.$/)).toBeTruthy()
   expect(screen.getByText('Bio lab')).toBeTruthy()
-  await userEvent.setup().click(screen.getByRole('button', { name: 'Make it an event' }))
-  expect(server.calls.some((c: Call) => c.method === 'POST' && c.path === '/contacts/5/how-met/event')).toBe(true)
-  expect(changed).toHaveBeenCalledWith('Made an event of it: Met Sam.')
+  await user.click(screen.getByRole('button', { name: 'Make it an event' }))
+  expect(server.calls.some((c: Call) => c.method === 'POST')).toBe(false)          // nothing made yet
+  expect(screen.getByText(/at UW, with Sam marked as met there and Jo Park there too/)).toBeTruthy()
+  const name = screen.getByLabelText('Event name') as HTMLInputElement
+  expect(name.value).toBe('')                                                      // no "Met Sam" for you
+  expect((screen.getByLabelText('Description (optional)') as HTMLTextAreaElement).value).toBe('Bio lab')
+  const make = screen.getByRole('button', { name: 'Make the event' }) as HTMLButtonElement
+  expect(make.disabled).toBe(true)                                                 // needs a name
+  await user.type(name, '  Orientation week ')
+  await user.clear(screen.getByLabelText('Description (optional)'))
+  await user.type(screen.getByLabelText('Description (optional)'), 'Same dorm floor')
+  await user.click(make)
+  expect(server.calls.find((c: Call) => c.method === 'POST')).toMatchObject(
+    { path: '/contacts/5/how-met/event', body: { name: 'Orientation week', description: 'Same dorm floor' } })
+  expect(changed).toHaveBeenCalledWith('Made an event of it: Orientation week.')
+})
+
+test('Make it an event: an empty description is sent as none, the server\'s refusal is shown, Cancel goes back', async () => {
+  const user = userEvent.setup()
+  server.on('POST /contacts/5/how-met/event', { status: 400, body: { detail: 'How you met is already linked to an event' } })
+  show({ ...none, on: '2019-09-23' })
+  await user.click(screen.getByRole('button', { name: 'Make it an event' }))
+  await user.type(screen.getByLabelText('Event name'), 'Party')
+  await user.click(screen.getByRole('button', { name: 'Make the event' }))
+  expect(await screen.findByText('How you met is already linked to an event')).toBeTruthy()
+  expect(server.calls.find((c: Call) => c.method === 'POST')?.body).toEqual({ name: 'Party', description: null })
+  expect(changed).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.getByRole('button', { name: 'Make it an event' })).toBeTruthy()
 })
 
 test('only a year: no event button, and says what it needs', () => {
@@ -54,8 +81,8 @@ test('only a year: no event button, and says what it needs', () => {
 })
 
 test('already an event: links to it instead', () => {
-  show({ ...none, on: '2019-09-23', event: { id: 9, name: 'Met Sam', day: '2019-09-23', place: 'UW' } })
-  expect(screen.getByRole('link', { name: 'Met Sam' }).getAttribute('href')).toBe('/events/9')
+  show({ ...none, on: '2019-09-23', event: { id: 9, name: 'Orientation week', day: '2019-09-23', place: 'UW' } })
+  expect(screen.getByRole('link', { name: 'Orientation week' }).getAttribute('href')).toBe('/events/9')
   expect(screen.queryByRole('button', { name: 'Make it an event' })).toBeNull()
 })
 

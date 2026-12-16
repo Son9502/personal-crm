@@ -1522,8 +1522,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 20 passed`, `Tests 177 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 177 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 20 passed`, `Tests 179 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 179 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1640,11 +1640,12 @@ someone you know how you met; undo at the end if you don't want to keep it.
 | 76.3 | Change → When "2019-13", Save; then "2030" | "isn't a real date", then "can't be in the future"; nothing changes | |
 | 76.4 | Change → When a whole date, Through someone, Anything else "lab partners" → Save | "You met X at UW on …, through Y." with "lab partners" under it, and a **Make it an event** button | |
 | 76.5 | **Timeline** tab | A fifth tab after Activity; Overview has no timeline now. "⭐ Met through Y" on that day, with "UW, lab partners" | |
-| 76.6 | Overview → **Make it an event** | "Made an event of it: Met X."; the card links **Met X** and its day | |
-| 76.7 | Open **Met X** | That day, at UW, with "lab partners"; X marked met there, Y there too | |
-| 76.8 | Timeline tab again | "🎉 Met X" (not "Met at Met X"), and the ⭐ line is gone | |
+| 76.6 | Overview → **Make it an event** | A small form: **Event name** empty (nothing like "Met X" filled in), **Description** starting with "lab partners"; Make the event is greyed out until there's a name | |
+| 76.7 | Name it (e.g. "Orientation week"), add a line to the description → **Make the event** | "Made an event of it: Orientation week."; the card links it and its day | |
+| 76.8 | Open it | That day, at UW; a **Description** heading with your text; X marked met there, Y there too. Events list: its card shows the description in up to two lines | |
+| 76.8a | Timeline tab again | "🎉 Met at Orientation week", and the ⭐ line is gone | |
 | 76.9 | People & gifts → Connections | "You met X through Y" as before; **Clear** there leaves where and when on the card | |
-| 76.10 | `crm connect list <id>` | "Met at UW on …; event: Met X (#…)" | |
+| 76.10 | `crm connect list <id>` | "Met at UW on …; event: Orientation week (#…)" | |
 | 76.11 | `crm connect met <id> --when 2019-06` then `crm connect list <id>` | "in 2019-06"; the rest kept | |
 | 76.12 | An old link: `/app/contacts/<id>?tab=history` | Opens the Timeline tab | |
 | 76.13 | Card → Change → **Forget it** (and delete the event from Events if you don't want it) | "Cleared."; "Where and when did you meet …?" again | |

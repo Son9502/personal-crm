@@ -91,7 +91,7 @@ def _notes_and_touches(conn, cid: int) -> list[dict]:
 def _event_title(r, today: date) -> str:
     if r["day"] > today.isoformat():
         return f"Going to {r['name']}" + (" (meeting them there)" if r["met"] else "")
-    if r["met"] and r["name"].startswith("Met "):     # made from how you met: "Met Jo", not "Met at Met Jo"
+    if r["met"] and r["name"].startswith("Met "):     # named "Met Jo": not "Met at Met Jo"
         return r["name"]
     return f"{'Met at' if r['met'] else 'At'} {r['name']}"
 
