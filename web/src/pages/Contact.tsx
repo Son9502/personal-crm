@@ -15,6 +15,7 @@ import Occasions from '../components/Occasions.tsx'
 import PatternsSection from '../components/PatternsSection.tsx'
 import RemindersSection from '../components/RemindersSection.tsx'
 import TimelineSection from '../components/TimelineSection.tsx'
+import HowMetCard from '../components/HowMetCard.tsx'
 import { enc, splitTags } from '../format.ts'
 import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm, TimezoneChoices } from '../types.ts'
 import { useAction } from '../useAction.ts'
@@ -34,11 +35,12 @@ const TIME_ZONES: string[] = (() => {
 const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'activity', label: 'Activity' },
+  { key: 'timeline', label: 'Timeline' },
   { key: 'occasions', label: 'Messages & dates' },
   { key: 'people', label: 'People & gifts' },
 ] as const
 /** Tabs that were merged into others (old links still land in the right place). */
-const OLD_TABS: Record<string, string> = { notes: 'overview', timeline: 'overview', history: 'overview',
+const OLD_TABS: Record<string, string> = { notes: 'overview', history: 'timeline',
   family: 'people', connections: 'people' }
 type TabKey = typeof TABS[number]['key']
 
@@ -61,8 +63,8 @@ export default function Contact() {
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const askedRaw = params.get('tab') ?? ''
   const asked = OLD_TABS[askedRaw] ?? askedRaw
-  // An old link to Notes or Timeline opens Overview at that part.
-  const oldPart = askedRaw === 'notes' ? 'notes' : askedRaw === 'timeline' || askedRaw === 'history' ? 'timeline' : null
+  // An old link to Notes opens Overview at that part.
+  const oldPart = askedRaw === 'notes' ? 'notes' : null
   const tab: TabKey = TABS.find((t) => t.key === asked)?.key ?? 'overview'
 
   function openTab(key: TabKey) {
@@ -308,9 +310,13 @@ export default function Contact() {
                   <div id="notes" className="anchor"><NotesSection contactId={id} onChanged={() => changed()} /></div>
                   <div id="reminders" className="anchor"><RemindersSection contactId={id} /></div>
                 </div>
-                <div id="timeline" className="anchor"><TimelineSection contactId={id} /></div>
+                {contact.kind === 'person' && !contact.is_me && (
+                  <div id="how-met" className="anchor"><HowMetCard contact={contact} onChanged={changed} /></div>
+                )}
               </>
             )}
+
+            {tab === 'timeline' && <TimelineSection contactId={id} />}
 
             {tab === 'activity' && (
               <>

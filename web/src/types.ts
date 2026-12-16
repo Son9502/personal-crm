@@ -205,6 +205,8 @@ export interface ContactDetail extends Omit<Contact, 'occasions' | 'recent_messa
   service_counts: { imessage: number; sms: number } | null
   /** Most of your messages with them this year were on WhatsApp: offer to switch. */
   whatsapp_suggestion: WhatsAppSuggestion | null
+  /** Where, when and through whom you met (null if nothing's known, or a group chat). */
+  how_met: HowMet | null
   /** The latest of Messages and WhatsApp. */
   last_sent_at: string | null
   last_received_at: string | null
@@ -261,6 +263,16 @@ export type TimelineType = 'event' | 'message' | 'note' | 'touch' | 'call' | 'te
   | 'milestone' | 'contact'
 
 /** One thing on a contact's timeline (GET /contacts/{id}/timeline). */
+export interface HowMet {
+  place: string | null
+  /** "2019", "2019-06" or "2019-06-14": as precise as you remember. */
+  on: string | null
+  note: string | null
+  /** Who introduced you ("You" can't be). */
+  through: { id: number; name: string } | null
+  event: { id: number; name: string; day: string; place: string | null } | null
+}
+
 export interface TimelineEntry {
   type: TimelineType
   id: number | null
@@ -278,6 +290,8 @@ export interface TimelineEntry {
   met?: boolean
   upcoming?: boolean
   time?: string | null
+  /** When you met (kind "met"): only the year or month may be known; day is its first day. */
+  precision?: 'year' | 'month' | 'day'
 }
 
 export interface TimelineData {

@@ -135,10 +135,11 @@ export default function Help() {
             photos also show on drafts and Today; <Link to="/contacts/import">Import</Link> → Photos from the
             Contacts app brings in the pictures you have there (never over one you chose). Photos are kept small
             and encrypted, and never leave this Mac. A contact's page has who they are down the left (photo, about,
-            tags, Message / Note / Remind, their rhythm, details, keep in touch, Edit and the rest), and four tabs:
-            Overview (waiting to send, write a message, notes, reminders, and the Timeline: everything about them by
+            tags, Message / Note / Remind, their rhythm, details, keep in touch, Edit and the rest), and five tabs:
+            Overview (waiting to send, write a message, notes, reminders, and how you met: where, when, through whom,
+            and Make it an event, named and described by you), Activity (chart and conversation patterns), Timeline (everything about them by
             date: messages, notes, catch-ups, events, calls, texting per month, gifts, milestones; filter by type and
-            search), Activity (chart and conversation patterns), Messages &amp; dates (occasions and their messages),
+            search), Messages &amp; dates (occasions and their messages),
             and People &amp; gifts (family, gift ideas, connections). <strong>Family:</strong> link a partner, children,
             parents or anyone else (another contact, or just a name and birthday for a child without a phone);
             partners can share an anniversary so both get a message; gift ideas show in the digest before their

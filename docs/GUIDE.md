@@ -194,9 +194,9 @@ in for 30 days, through restarts. So far it has:
   group chat lists your Messages group chats (searchable by name, member or number);
   pick one and its id and name are filled in.
 - **A contact's page:** who they are stays down the left (photo, about, tags, **Message /
-  Note / Remind**, their rhythm, details, keep in touch, Edit, Merge, Archive), beside four
-  tabs: **Overview** (waiting to send, write a message, notes, reminders and the timeline),
-  **Activity**, **Messages & dates** (occasions and their messages) and **People & gifts**
+  Note / Remind**, their rhythm, details, keep in touch, Edit, Merge, Archive), beside five
+  tabs: **Overview** (waiting to send, write a message, notes, reminders and how you met),
+  **Activity**, **Timeline**, **Messages & dates** (occasions and their messages) and **People & gifts**
   (family, gift ideas, connections). Edit their details and tags, add, edit and remove
   occasions, see what's waiting to send and their history, and **Write a message**: save it as a draft,
   approve it for a later date, or send it now. Every send shows the exact text and asks
@@ -268,7 +268,8 @@ runs the web app's tests (Vitest; `npx vitest` re-runs them on every save).
 ### Events and the timeline
 
 **Events** (the menu, or `crm event`) are the parties, dinners and weddings you go to: the
-day, where, your notes, and who was there. On an event's page tick **Met here** for people
+day, where, a description (what it was, who else came, what you talked about; shown on
+its page and its card in the list), and who was there. On an event's page tick **Met here** for people
 you met there, and add a line about anyone ("talked about her new job"). A future event is
 fine too: its page says **Who's going** (and "Meeting them there") until the day has
 passed, then **Who was there**. Give it a start and end time if you like; the calendar
@@ -294,8 +295,18 @@ message or deleting the event drops drafts that haven't gone out. You aren't sen
 
 Each person's **Timeline** tab (`crm timeline 4`) puts everything about them in one list,
 newest first: events, messages Carmen sent or skipped, notes, catch-ups, calls, how much
-you texted each month (counts only), gifts given, reminders done, milestones and when they
-were added. Click a type to hide it (remembered on that browser), or search.
+you texted each month (counts only), gifts given, reminders done, milestones (when you met
+too) and when they were added. Click a type to hide it (remembered on that browser), or search.
+
+**How you met** (on Overview, `crm connect met 7 --where UW --when 2019`): where, when (a
+year, a month or the day, as much as you remember), who introduced you if anyone, and
+anything else. With the whole date, **Make it an event**: you give it a name ("Orientation
+week") and a description (the note is filled in to start), and it's added on that day, at
+that place, with them marked as met there. Add **who else was there**: people the
+description names are offered to add with one click (nobody's added just for being
+mentioned), or pick from everyone (`--make-event "Orientation week" --about "…" --with 4 9`); it
+then shows on the timeline as that
+event. Who introduced you is the same as **Met through** on Connections.
 
 ### Photos
 
@@ -329,7 +340,8 @@ The **Connections** page draws who you met through whom and who knows whom, with
 the middle. Add to it from anyone's page (**Connections** tab) or **Add a connection**:
 
 - **Met through**: "You met Sam through Jo", with where or when ("2021, Jo's birthday")
-  or one of your events. One per person; it can't go round in a circle.
+  or one of your events. One per person; it can't go round in a circle. Where and when you
+  met (with or without someone introducing you) go on the **How you met** card on Overview.
 - **Links**: two people who know each other: **family**, **friends**, **close friends**,
   **work together**, **acquaintances** or **other**, with a note. One of them can be
   **you**: pick **You** under Who ("You and Sam: close friends"). Someone can have both: you met Sam through Jo, *and* you and Sam are friends.

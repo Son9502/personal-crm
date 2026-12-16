@@ -57,7 +57,7 @@ Keychain item keep the name personal-crm.</sub>
 | ![A contact: notes, messages waiting, writing a one-off message](docs/images/contact.png) | ![The calendar: birthdays, holidays, events, messages, reminders](docs/images/calendar.png) |
 | **A contact:** what's waiting, rhythm, notes, family, gift ideas, history | **Calendar:** dates, holidays, events, messages going out, reminders, who's due |
 | ![Connections: who knows whom, as a graph, with circles](docs/images/connections.png) | ![The report: how often you're in touch with each person](docs/images/report.png) |
-| **Connections:** who introduced you, who knows whom, circles and suggestions | **Report:** messages each way, usual rhythm, who's slipping (counts only) |
+| **Connections:** how you met (where, when, through whom), who knows whom, circles and suggestions | **Report:** messages each way, usual rhythm, who's slipping (counts only) |
 | ![Monthly suggestions: archive or add](docs/images/suggestions.png) | <img src="docs/images/phone.png" alt="The web app on a phone" width="260"> |
 | **Tidy-up:** who to archive, who to add, once a month | **On your phone**, over Tailscale (your devices only) |
 
@@ -65,9 +65,9 @@ Keychain item keep the name personal-crm.</sub>
 
 Python 3.12 · FastAPI · SQLCipher (SQLite, encrypted; key in the macOS Keychain) ·
 React + TypeScript (Vite) · AppleScript for Messages · launchd · rumps (menu bar) ·
-Tailscale (phone access) · Ollama (optional, local). About 1,200 automated tests for the
-Python (pytest), 169 for the web app (Vitest) and 59 browser smoke tests (Playwright), plus
-a written manual test plan; 38 schema migrations, each with an automatic backup.
+Tailscale (phone access) · Ollama (optional, local). About 1,230 automated tests for the
+Python (pytest), 182 for the web app (Vitest) and 62 browser smoke tests (Playwright), plus
+a written manual test plan; 39 schema migrations, each with an automatic backup.
 
 ## Privacy at a glance
 

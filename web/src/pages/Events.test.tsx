@@ -41,3 +41,10 @@ test("the server's error is shown instead of the list", async () => {
   open()
   expect(await screen.findByText('Database is locked')).toBeTruthy()
 })
+
+test('an event\'s description shows on its card', async () => {
+  server.on('GET /events', [{ ...row, notes: 'Bring a book you finished this month', faces: [] }, { ...row, id: 4, name: 'Picnic', notes: null, faces: [] }])
+  open()
+  expect(await screen.findByText('Bring a book you finished this month')).toBeTruthy()
+  expect(document.querySelectorAll('.event-card-desc')).toHaveLength(1)           // none for one with no description
+})

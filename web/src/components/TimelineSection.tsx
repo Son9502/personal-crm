@@ -36,6 +36,8 @@ function monthName(month: string): string {
 
 function when(x: TimelineEntry): string {
   if (x.type === 'texts' && x.month) return monthName(x.month)
+  if (x.precision === 'year') return x.day.slice(0, 4)
+  if (x.precision === 'month') return monthName(x.day.slice(0, 7))
   return x.time ? `${fmtDay(x.day)}, ${fmtClock(x.time)}` : fmtDay(x.day)
 }
 

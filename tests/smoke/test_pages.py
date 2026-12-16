@@ -17,6 +17,7 @@ PAGES = [
     ("/contacts", "Contacts"),
     ("/contacts/{maya}", "Maya Chen"),
     ("/contacts/{maya}?tab=activity", "Maya Chen"),
+    ("/contacts/{maya}?tab=timeline", "Maya Chen"),
     ("/contacts/{maya}?tab=messages", "Maya Chen"),
     ("/contacts/{maya}?tab=people", "Maya Chen"),
     ("/contacts/duplicates", "Duplicates"),
@@ -158,4 +159,26 @@ def test_holiday_only_shows_on_reach_out_and_their_page(page, demo_server):
     page.app(f"/contacts/{demo_server.ids['kofi']}")
     expect(page.get_by_text(re.compile("only in touch around", re.I)).first).to_be_visible()
     expect(page.get_by_text("No interval set.")).to_be_visible()
+    assert page.problems.items == []
+
+
+def test_how_you_met_becomes_an_event_on_the_timeline(page, demo_server):
+    """Adds to the shared demo (Ben, and an event in 2019): nothing else looks at either."""
+    page.app(f"/contacts/{demo_server.ids['ben']}")
+    card = page.get_by_role("region", name="How you met")
+    expect(card).to_contain_text("You met Ben through Alex Kim.")      # from the demo
+    card.get_by_role("button", name="Change").click()
+    card.get_by_label("Where").fill("UW")
+    card.get_by_label("When").fill("2019-09-23")
+    card.get_by_role("button", name="Save").click()
+    expect(card).to_contain_text(re.compile(r"You met Ben at UW on .*2019, through Alex Kim\."))
+    card.get_by_role("button", name="Make it an event").click()
+    card.get_by_label("Event name").fill("Orientation week")
+    card.get_by_label("Description (optional)").fill("Same dorm floor; Alex introduced us.")
+    card.get_by_role("button", name="Make the event").click()
+    expect(card.get_by_role("link", name="Orientation week")).to_be_visible()
+    page.get_by_role("tab", name="Timeline").click()
+    expect(page.get_by_role("link", name="Met at Orientation week")).to_be_visible()
+    page.get_by_role("link", name="Met at Orientation week").click()
+    expect(page.get_by_role("region", name="Description")).to_contain_text("Same dorm floor; Alex introduced us.")
     assert page.problems.items == []

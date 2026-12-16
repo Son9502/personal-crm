@@ -462,14 +462,23 @@ def build_parser() -> argparse.ArgumentParser:
     cl = _command(csub, "list", "someone's connections (or, with no id, the whole picture)",
                   examples=["crm connect list 7", "crm connect list"])
     cl.add_argument("id", type=int, nargs="?", help="contact id")
-    cm = _command(csub, "met", "who introduced you to someone (--clear: nobody)",
-                  examples=["crm connect met 7 --through 4", "crm connect met 7 --through 4 --event 3",
-                            "crm connect met 7 --clear"])
+    cm = _command(csub, "met", "how you met someone: where, when, through whom (--clear: forget it)",
+                  examples=["crm connect met 7 --where \"UW\" --when 2019", "crm connect met 7 --through 4",
+                            "crm connect met 7 --when 2019-06-14 --make-event \"Orientation\" --about \"Same floor\"",
+                            "crm connect met 7 --make-event \"Jo's party\" --with 4 9",
+                            "crm connect met 7 --through 4 --event 3", "crm connect met 7 --clear"])
     cm.add_argument("id", type=int, help="the person you met")
+    cm.add_argument("--where", metavar="PLACE", help="where you met (\"\" clears it)")
+    cm.add_argument("--when", metavar="DATE", help="2019, 2019-06 or 2019-06-14 (\"\" clears it)")
     cm.add_argument("--through", type=int, metavar="ID", help="who introduced you")
-    cm.add_argument("--note", help="where or when")
+    cm.add_argument("--note", help="anything else about it")
     cm.add_argument("--event", type=int, metavar="ID", help="the event it was at")
-    cm.add_argument("--clear", action="store_true")
+    cm.add_argument("--make-event", metavar="NAME",
+                    help="make an event of it, with this name (that day, there); needs the whole date")
+    cm.add_argument("--about", metavar="TEXT", help="with --make-event: the event's description")
+    cm.add_argument("--with", dest="with_ids", type=int, nargs="+", default=[], metavar="ID",
+                    help="with --make-event: who else was there")
+    cm.add_argument("--clear", action="store_true", help="forget how you met")
     ck = _command(csub, "link", "two people know each other (\"me\" for you)",
                   examples=["crm connect link 7 9 --as work", "crm connect link me 7 --note \"best friends\""])
     ck.add_argument("a", help="contact id, or me")
@@ -1462,7 +1471,7 @@ def _dispatch(args, conn, settings, today) -> int:
     elif args.cmd == "event":
         return _event(args, conn, today)
     elif args.cmd == "connect":
-        return _connect(args, conn)
+        return _connect(args, conn, today)
     elif args.cmd == "circle":
         return _circle(args, conn)
     elif args.cmd == "message":
@@ -2020,7 +2029,20 @@ def _circle(args, conn) -> int:
     return 0
 
 
-def _connect(args, conn) -> int:
+def _how_met_line(h: dict | None) -> str | None:
+    """ "at UW, in 2019 (sat next to each other); event: Met Jo (#3)", or None."""
+    if not h or not (h["place"] or h["on"] or h["event"]):
+        return None
+    when = h["on"] and f"{'on' if len(h['on']) == 10 else 'in'} {h['on']}"
+    words = " ".join(x for x in (h["place"] and f"at {h['place']}", when) if x)
+    if h["note"] and not h["through"]:
+        words += f" ({h['note']})"
+    if h["event"]:
+        words += ("; " if words else "") + f"event: {h['event']['name']} (#{h['event']['id']})"
+    return words
+
+
+def _connect(args, conn, today) -> int:
     a = args.action
     if a == "list" and args.id is not None:
         c = manage.get_contact(conn, args.id)
@@ -2030,6 +2052,8 @@ def _connect(args, conn) -> int:
         if m:
             where = ", ".join(x for x in (m["note"], m["event"] and m["event"]["name"]) if x)
             print(f"  Met through {m['name']} (#{m['id']})" + (f": {where}" if where else ""))
+        if line := _how_met_line(connections.how_met(conn, args.id)):
+            print(f"  Met {line}")
         if info["introduced"]:
             print("  Introduced you to " + ", ".join(f"{p['name']} (#{p['id']})" for p in info["introduced"]))
         if info["circles"]:
@@ -2055,11 +2079,27 @@ def _connect(args, conn) -> int:
         if g["suggestions"]:
             print(f"{len(connections.suggestions(conn, limit=100_000))} suggestion(s): crm connect suggest")
     elif a == "met":
-        if args.clear == (args.through is not None):
-            raise manage.UserError("Give --through <id>, or --clear")
-        connections.set_met_through(conn, args.id, None if args.clear else args.through,
-                                    note=args.note, event_id=args.event)
-        print("Cleared" if args.clear else "Saved")
+        given = {k: getattr(args, k) for k in ("where", "when", "through", "note", "event")}
+        if args.clear:
+            if any(v is not None for v in given.values()) or args.make_event is not None:
+                raise manage.UserError("--clear forgets it all: give it alone")
+            connections.set_how_met(conn, args.id, today)
+            print("Cleared")
+            return 0
+        if (args.about is not None or args.with_ids) and args.make_event is None:
+            raise manage.UserError("--about and --with are for the event: use them with --make-event NAME")
+        if all(v is None for v in given.values()) and args.make_event is None:
+            raise manage.UserError("Give --where, --when, --through, --note or --event (or --clear)")
+        c = manage.get_contact(conn, args.id)
+        pick = lambda key, col: c[col] if given[key] is None else given[key]   # noqa: E731
+        connections.set_how_met(conn, args.id, today, place=pick("where", "met_place"), on=pick("when", "met_on"),
+                                through_id=pick("through", "met_through"), note=pick("note", "met_note"),
+                                event_id=pick("event", "met_event_id"))
+        if args.make_event is not None:
+            eid = connections.make_met_event(conn, args.id, today, args.make_event, args.about, args.with_ids)
+            print(f"Saved, and made event #{eid}: crm event show {eid}")
+        else:
+            print("Saved")
     elif a == "link":
         ends = []
         for x in (args.a, args.b):

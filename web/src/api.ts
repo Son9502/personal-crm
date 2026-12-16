@@ -14,8 +14,13 @@ export function setUnauthorizedHandler(handler: () => void) {
   onUnauthorized = handler
 }
 
+/** What the server says when it has no such route at all (its own errors are worded,
+ *  like "No contact #5"): the page is newer than the running server. */
+export const OLD_SERVER = 'The server is running older code than this page: restart it (make restart), then try again.'
+
 function detail(body: unknown, status: number): string {
   const d = (body as { detail?: unknown } | null)?.detail
+  if ((status === 404 && d === 'Not Found') || (status === 405 && d === 'Method Not Allowed')) return OLD_SERVER
   if (typeof d === 'string') return d
   if (Array.isArray(d)) {
     return d.map((e) => `${(e.loc ?? []).slice(1).join('.')}: ${e.msg}`).join('; ')

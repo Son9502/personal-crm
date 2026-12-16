@@ -159,6 +159,7 @@ crm note add 4 "Started a new job at the library"     # a dated note (--on YYYY-
 crm note list 4                                       # notes, calls and catch-ups, newest first
 crm timeline 4                                        # everything about them by date (--only note, --limit 0)
 crm connect met 7 --through 4 --note "2021, Jo's birthday"   # who introduced you (--event 3, --clear)
+crm connect met 7 --where UW --when 2019-09-23 --make-event "Orientation" --about "Same floor" --with 4   # where and when you met (2019 or 2019-09 too); the event's name, description and who else was there
 crm connect link 7 9 --as work                        # they know each other: family, friends, close, work, acquaintances, other
 crm connect link me 7 --note "best friends"           # how you know someone (me: you)
 crm connect list 7                                    # someone's connections; no id: the whole picture

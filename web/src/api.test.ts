@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { ApiError, del, get, patch, post, setUnauthorizedHandler } from './api.ts'
+import { ApiError, del, get, OLD_SERVER, patch, post, put, setUnauthorizedHandler } from './api.ts'
 import { fakeApi } from './testing/fakeApi.ts'
 
 afterEach(() => { vi.unstubAllGlobals(); setUnauthorizedHandler(() => {}) })
@@ -21,6 +21,16 @@ describe('api', () => {
       ['PATCH', '/outbox/4', { body: 'Hi' }],
       ['DELETE', '/tags/x', undefined],
     ])
+  })
+
+  test('a route the server has never heard of: it\'s older than the page, so say restart', async () => {
+    fakeApi().on('PUT /contacts/5/how-met', { status: 404, body: { detail: 'Not Found' } })
+      .on('POST /contacts/5/how-met', { status: 405, body: { detail: 'Method Not Allowed' } })
+      .on('GET /contacts/99', { status: 404, body: { detail: 'No contact #99' } })
+    expect(await put('/contacts/5/how-met', {}).catch((e: unknown) => e)).toMatchObject({ status: 404, message: OLD_SERVER })
+    expect(await post('/contacts/5/how-met').catch((e: unknown) => e)).toMatchObject({ status: 405, message: OLD_SERVER })
+    expect(OLD_SERVER).toMatch(/make restart/)
+    expect(await get('/contacts/99').catch((e: unknown) => e)).toMatchObject({ message: 'No contact #99' })   // its own 404s as they are
   })
 
   test("the server's message becomes the error", async () => {

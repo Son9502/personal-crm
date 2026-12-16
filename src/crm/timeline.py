@@ -1,7 +1,7 @@
 """A contact's whole story in one dated list, newest first: messages Carmen sent (or
 skipped), your notes, logged calls and catch-ups, calls from this Mac's call history,
 how much you texted each month, events you were at together, gifts given, reminders done, dated milestones (a
-birthday or anniversary with a year) and when they were added or archived.
+birthday or anniversary with a year, and when you met) and when they were added or archived.
 
 Read-only: it gathers what other tables already hold. Message text from Messages and
 WhatsApp is never read; texting shows as monthly counts only.
@@ -91,6 +91,8 @@ def _notes_and_touches(conn, cid: int) -> list[dict]:
 def _event_title(r, today: date) -> str:
     if r["day"] > today.isoformat():
         return f"Going to {r['name']}" + (" (meeting them there)" if r["met"] else "")
+    if r["met"] and r["name"].startswith("Met "):     # named "Met Jo": not "Met at Met Jo"
+        return r["name"]
     return f"{'Met at' if r['met'] else 'At'} {r['name']}"
 
 
@@ -153,6 +155,23 @@ def _milestones(conn, cid: int, today: date) -> list[dict]:
     return out
 
 
+def _met(conn, row) -> list[dict]:
+    """When you met (a milestone), if you know when. Not when it's linked to an event: the
+    event already says "Met at …". A year or a month alone sits on its first day, with
+    precision saying how much is known."""
+    on = row["met_on"]
+    if not on or row["met_event_id"]:
+        return []
+    through = None
+    if row["met_through"]:
+        t = conn.execute("SELECT name, is_me FROM contacts WHERE id = ?", (row["met_through"],)).fetchone()
+        through = ("you" if t["is_me"] else t["name"]) if t else None
+    body = ", ".join(x for x in (row["met_place"], row["met_note"]) if x) or None
+    return [{"type": "milestone", "id": None, "day": (on + "-01-01")[:10], "kind": "met",
+             "precision": {4: "year", 7: "month"}.get(len(on), "day"),
+             "title": "Met" + (f" through {through}" if through else ""), "body": body, "order": ""}]
+
+
 def _contact(row) -> list[dict]:
     out = [{"type": "contact", "id": None, "day": local_day(row["created_at"]),
             "title": "Added to Carmen", "body": None, "order": row["created_at"]}]
@@ -169,7 +188,7 @@ def build(conn, contact_id: int, today: date, types: list[str] | None = None) ->
     found = (_events(conn, contact_id, today) + _messages(conn, contact_id) + _notes_and_touches(conn, contact_id)
              + _calls(conn, contact_id) + _texts(conn, contact_id, today)
              + _gifts(conn, contact_id) + _reminders(conn, contact_id)
-             + _milestones(conn, contact_id, today) + _contact(row))
+             + _milestones(conn, contact_id, today) + _met(conn, row) + _contact(row))
     found = [x for x in found if x["day"]]
     counts = {t: 0 for t in TYPES}
     for x in found:
