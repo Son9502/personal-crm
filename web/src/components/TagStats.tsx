@@ -4,6 +4,8 @@ import { ApiError, get } from '../api.ts'
 import { enc, gapText } from '../format.ts'
 import type { Report, TagReport } from '../types.ts'
 import { MessagesChart } from './MonthlyChart.tsx'
+import Pager from './Pager.tsx'
+import { usePaged } from '../usePaged.ts'
 
 const SPANS = [3, 6, 12] as const
 
@@ -28,6 +30,9 @@ export default function TagStats({ tag }: { tag: string }) {
     }).catch((err) => { if (live) setError(err instanceof ApiError ? err.message : 'Could not load the report') })
     return () => { live = false }
   }, [tag, months])
+
+  // every tag's report remembers one page size ("per page"); a new tag or period goes back to page 1
+  const paged = usePaged(data?.people ?? [], 'tag-report', `${tag}|${months}`)
 
   if (error) return <section className="card"><p className="error">{error}</p></section>
   if (!data) return <section className="card"><p className="muted">Loading…</p></section>
@@ -80,11 +85,12 @@ export default function TagStats({ tag }: { tag: string }) {
 
           <div className="card stack">
             <h2>Members, most in touch first</h2>
+            <Pager paged={paged} noun="members" />
             <div className="table-scroll">
               <table className="data-table">
                 <thead><tr><th>Name</th><th>Messages</th><th>Last in touch</th><th>Usually</th><th /></tr></thead>
                 <tbody>
-                  {data.people.map((p) => (
+                  {paged.rows.map((p) => (
                     <tr key={p.id}>
                       <td><Link to={`/contacts/${p.id}?tab=activity`}>{p.name}</Link></td>
                       <td>{p.total}{p.calls ? <span className="muted small"> · {p.calls} call{p.calls === 1 ? '' : 's'}</span> : null}</td>

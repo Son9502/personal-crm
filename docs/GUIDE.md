@@ -219,7 +219,7 @@ in for 30 days, through restarts. So far it has:
   removing people), **Holidays** (the holidays it gives: **Give a holiday** or × to take
   one back, and its holiday messages, written only for those holidays) and **Report** (its
   own numbers over 3, 6 or 12 months: who you're in touch with, messages month by month,
-  the usual gap, who's slipping, and each member). Rename or delete it at the top. Create
+  the usual gap, who's slipping, and each member, with a page size like any list). Rename or delete it at the top. Create
   one with its first members.
 - **Reach out:** who's past how often you want to talk, most overdue first. Each person
   has a bar: the line is their interval (or their usual gap, when that's what they're

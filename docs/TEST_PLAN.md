@@ -1523,8 +1523,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 21 passed`, `Tests 188 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 188 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 21 passed`, `Tests 189 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 189 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1668,6 +1668,7 @@ holiday you give at the end.
 | 77.7 | × on the holiday you gave → OK | "… doesn't give Easter any more."; members who had it only from this tag lose it | |
 | 77.8 | A tag that gives no holidays → Holidays tab | "None yet: give one below…"; under messages, "… gives no holidays yet, so there's nothing to write for"; **Write one** is greyed out | |
 | 77.9 | **Report** tab | Tiles (In touch with "… in the last 30 days", Messages, Usual gap, Slipping), the month-by-month chart and the members, most in touch first, slipping marked; anyone not in touch named under it. Numbers match Report → By tag for the same months | |
+| 77.9a | A tag with more than 10 people → Report | Above the members table: "1–25 of N members", **Show** (10, 25, 50, 100, All) **per page**, Prev / Next; pick 10, open another tag's Report: still 10 per page | |
 | 77.10 | 3 / 12 months, then **Open in the Report** | The numbers change with the period; the Report opens with this tag picked | |
 | 77.11 | On a phone (or a narrow window) | The tabs fit, the tiles wrap, the members table scrolls sideways if it has to | |
 

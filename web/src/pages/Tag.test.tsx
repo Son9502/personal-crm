@@ -73,8 +73,7 @@ test('no holidays yet: nothing to write for, and it says why', async () => {
   expect((screen.getByRole('button', { name: 'Write one' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
-test('Report: its own numbers, month by month and member by member', async () => {
-  const user = userEvent.setup()
+function reportFixtures() {
   const person = (id: number, name: string, total: number, extra = {}) => ({ id, name, kind: 'person', tags: [], sent: total / 2,
     received: total / 2, total, whatsapp: 0, calls: 0, active_months: 1, trend: [], last_contact: null, days_since: 3,
     usual_gap: 5, slipping: false, overdue_by: null, rhythm: '', you_start: null, latest_note: null, ...extra })
@@ -85,6 +84,12 @@ test('Report: its own numbers, month by month and member by member', async () =>
     averages: { you_start: null, sent_per_month: null, received_per_month: null, calls_per_month: null } })
   const tags = { months: [], last_synced: null, tags: [{ name: 'close-friends', members: 2, in_touch: 1, reached_30d: 1, quiet: [],
     median_gap: 9, slipping: ['Priya Raman'], sent: 200, received: 200 }] }
+  return { person, report, tags }
+}
+
+test('Report: its own numbers, month by month and member by member', async () => {
+  const user = userEvent.setup()
+  const { report, tags } = reportFixtures()
   server.on('GET /report?tag=close-friends&months=6&sort=most', report(6)).on('GET /report/tags?months=6', tags)
     .on('GET /report?tag=close-friends&months=12&sort=most', report(12)).on('GET /report/tags?months=12', tags)
   open('?tab=report')
@@ -96,4 +101,20 @@ test('Report: its own numbers, month by month and member by member', async () =>
   expect(screen.getByRole('link', { name: 'Open in the Report' }).getAttribute('href')).toBe('/report?tag=close-friends')
   await user.click(screen.getByRole('button', { name: '12 months' }))
   expect(await screen.findByText(/in 12 months/)).toBeTruthy()
+})
+
+test('Report: the members table pages, with per page like every list', async () => {
+  const user = userEvent.setup()
+  const { person, report, tags } = reportFixtures()
+  const many = { ...report(6), people: Array.from({ length: 30 }, (_, i) => person(i + 1, `Member ${i + 1}`, 100 - i)) }
+  server.on('GET /report?tag=close-friends&months=6&sort=most', many).on('GET /report/tags?months=6', tags)
+  open('?tab=report')
+  expect(await screen.findByText('1–25 of 30 members')).toBeTruthy()
+  expect(screen.getAllByRole('row')).toHaveLength(26)                      // the header and 25
+  await user.selectOptions(screen.getByLabelText(/Show/), '10')
+  expect(screen.getAllByRole('row')).toHaveLength(11)
+  await user.click(screen.getByRole('button', { name: 'Next page' }))
+  expect(screen.getByText('11–20 of 30 members')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Member 11' })).toBeTruthy()
+  expect(localStorage.getItem('pageSize:tag-report')).toBe('10')            // remembered for every tag's report
 })
