@@ -238,6 +238,16 @@ class EventIn(BaseModel):
     follow_up: str | None = None      # the message after it ({first} {last} {name} {event})
 
 
+class HowMetIn(BaseModel):
+    """Everything about how you met someone; null or blank clears that part. on: "2019",
+    "2019-06" or "2019-06-14"."""
+    place: str | None = None
+    on: str | None = None
+    through_id: int | None = None
+    note: str | None = None
+    event_id: int | None = None
+
+
 class MetThroughIn(BaseModel):
     """through_id: who introduced you (null clears it); note: where or when."""
     through_id: int | None = None
@@ -524,6 +534,8 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
             # Most of your messages with them this year were on WhatsApp: offer to switch.
             "whatsapp_suggestion": next((s for s in onetap.suggestions(conn, today) if s["id"] == contact_id), None),
             "first": names.first(row), "last": names.last(row),
+            # Where, when and through whom you met (None if nothing's known, or a group chat).
+            "how_met": connections.how_met(conn, contact_id) if row["kind"] == "person" else None,
             "keep_in_touch": {
                 "own_every_days": keep["every_days"],
                 "every_days": every[0] if every else None,
@@ -1361,6 +1373,18 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         connections.set_met_through(conn, contact_id, payload.through_id, note=payload.note,
                                     event_id=payload.event_id)
         return connections.for_contact(conn, contact_id)
+
+    @app.put("/contacts/{contact_id}/how-met", dependencies=guarded)
+    def contact_how_met(contact_id: int, payload: HowMetIn, conn=Depends(get_conn)):
+        connections.set_how_met(conn, contact_id, date.today(), place=payload.place, on=payload.on,
+                                through_id=payload.through_id, note=payload.note, event_id=payload.event_id)
+        return connections.how_met(conn, contact_id)
+
+    @app.post("/contacts/{contact_id}/how-met/event", dependencies=guarded, status_code=201)
+    def contact_how_met_event(contact_id: int, conn=Depends(get_conn)):
+        """Make an event of how you met ("Met Jo" that day, there), linked to it."""
+        return {"id": connections.make_met_event(conn, contact_id, date.today()),
+                "how_met": connections.how_met(conn, contact_id)}
 
     @app.post("/connections", dependencies=guarded, status_code=201)
     def connection_add(payload: LinkIn, conn=Depends(get_conn)):

@@ -131,6 +131,8 @@ def seed(conn, settings, today: date) -> None:
         connections.link(conn, ids[a], ids[b], kind)
     connections.set_met_through(conn, ids["Priya Raman"], ids["Maya Chen"], note="her birthday, 2019")
     connections.set_met_through(conn, ids["Ben Carter"], ids["Alex Kim"])
+    connections.set_how_met(conn, ids["Alex Kim"], today, place="UW", on="2014-09",
+                            note="next-door rooms in the dorms, then roommates")
     offsite = events.add(conn, "Team offsite", (today - timedelta(days=40)).isoformat(), today,
                          place="Cabin on the lake",
                          people=[ids["Jordan Okafor"], ids["Diego Alvarez"], ids["Rosa Martinez"]])

@@ -95,7 +95,8 @@ What the app reads, what it stores, and how it's locked down.
   (Photos from the Contacts app, `crm contact photo --from-contacts`), go to a private
   temporary folder (0700) and are deleted straight after. Never in texts, the digest, the
   menu bar or exports.
-- **Connections stay in the database**: who introduced you to whom and who knows whom
+- **Connections stay in the database**: who introduced you to whom, where and when you met,
+  and who knows whom
   are never in the texted digest, the menu bar, `crm export` or anything sent. Suggestions
   use only who's in a group chat (already counted for patterns), who was at an event and
   your own tags, never message text.

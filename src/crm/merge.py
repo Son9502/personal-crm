@@ -347,6 +347,11 @@ def _merge(conn, keep, other) -> None:
                     FROM (SELECT met_through, met_note, met_event_id FROM contacts WHERE id = ?) AS theirs
                     WHERE contacts.id = ? AND contacts.met_through IS NULL
                       AND theirs.met_through IS NOT NULL AND theirs.met_through != ?""", (o, k, k))
+    # where and when you met: each comes over if the one kept doesn't know it
+    conn.execute("""UPDATE contacts SET met_place = COALESCE(contacts.met_place, theirs.met_place),
+                           met_on = COALESCE(contacts.met_on, theirs.met_on)
+                    FROM (SELECT met_place, met_on FROM contacts WHERE id = ?) AS theirs
+                    WHERE contacts.id = ?""", (o, k))
     for m in conn.execute("SELECT * FROM messages WHERE scope = 'personal' AND contact_id = ?", (o,)).fetchall():
         if _message_clash(conn, k, m):
             conn.execute("DELETE FROM messages WHERE id = ?", (m["id"],))

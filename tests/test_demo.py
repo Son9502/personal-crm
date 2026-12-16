@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from crm import api, cli, config, db, demo, maccontacts, onetap, phone, reminders, sender
+from crm import api, cli, config, connections, db, demo, maccontacts, onetap, phone, reminders, sender
 from crm.errors import UserError
 
 TODAY = date(2026, 12, 4)
@@ -63,6 +63,7 @@ def test_made_up_people(demo_env):
         ids = dict(conn.execute("SELECT name, id FROM contacts").fetchall())
         assert [r["name"] for r in onetap.suggestions(conn, TODAY)] == ["Noor Haddad"]
         assert list(reminders.holiday_only(conn, TODAY)) == [ids["Kofi Mensah"]]
+        assert connections.how_met(conn, ids["Alex Kim"])["place"] == "UW"           # and how you met
         assert conn.execute("SELECT COUNT(*) FROM contact_stats WHERE imessage_year > 0").fetchone()[0] >= 10
         demo.seed(conn, s, TODAY)                                   # only once
         assert conn.execute("SELECT COUNT(*) FROM contacts").fetchone()[0] == n

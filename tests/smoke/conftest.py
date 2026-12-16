@@ -67,6 +67,7 @@ def demo_server(tmp_path_factory):
         "noor": one("SELECT id FROM contacts WHERE name = 'Noor Haddad'"),
         "grace": one("SELECT id FROM contacts WHERE name = 'Grace Liu'"),
         "kofi": one("SELECT id FROM contacts WHERE name = 'Kofi Mensah'"),
+        "ben": one("SELECT id FROM contacts WHERE name = 'Ben Carter'"),
         "book_club": one("SELECT id FROM events WHERE name = 'Book club dinner'"),
         "christmas": one("SELECT id FROM holidays WHERE name = 'Christmas'"),
     }

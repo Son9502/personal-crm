@@ -20,6 +20,9 @@ this database: never in texts, the digest, the menu bar or exports.
 
 from __future__ import annotations
 
+import re
+from datetime import date
+
 from . import family, manage, patterns, tags
 from .errors import UserError
 
@@ -67,6 +70,14 @@ def set_met_through(conn, contact_id: int, through_id: int | None, *, note: str 
                      (contact_id,))
         conn.commit()
         return
+    _check_through(conn, contact_id, through_id)
+    _check_event(conn, event_id)
+    conn.execute("UPDATE contacts SET met_through = ?, met_note = ?, met_event_id = ? WHERE id = ?",
+                 (through_id, _note(note), event_id, contact_id))
+    conn.commit()
+
+
+def _check_through(conn, contact_id: int, through_id: int) -> None:
     _person(conn, through_id)
     if through_id == contact_id:
         raise UserError("Someone can't introduce you to themselves")
@@ -77,11 +88,94 @@ def set_met_through(conn, contact_id: int, through_id: int | None, *, note: str 
         seen.add(at)
         row = conn.execute("SELECT met_through FROM contacts WHERE id = ?", (at,)).fetchone()
         at = row[0] if row else None
+
+
+def _check_event(conn, event_id: int | None) -> None:
     if event_id is not None and not conn.execute("SELECT 1 FROM events WHERE id = ?", (event_id,)).fetchone():
         raise UserError(f"No event #{event_id}")
-    conn.execute("UPDATE contacts SET met_through = ?, met_note = ?, met_event_id = ? WHERE id = ?",
-                 (through_id, _note(note), event_id, contact_id))
+
+
+# ---------- how you met ----------
+
+_WHEN = re.compile(r"^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$")
+
+
+def parse_met_on(text: str | None, today: date) -> str | None:
+    """When you met, as precise as you remember: "2019", "2019-06" or "2019-06-14" (also
+    "2019-6-4"). Not in the future, not before 1900."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    m = _WHEN.match(text)
+    if not m:
+        raise UserError("When you met: a year (2019), a month (2019-06) or a day (2019-06-14)")
+    y, mo, d = int(m[1]), m[2] and int(m[2]), m[3] and int(m[3])
+    try:
+        first = date(y, mo or 1, d or 1)
+    except ValueError:
+        raise UserError(f"{text} isn't a real date") from None
+    if y < 1900 or first > today:
+        raise UserError("When you met can't be in the future" if first > today else "That's too long ago")
+    return f"{y:04d}" + (f"-{mo:02d}" if mo else "") + (f"-{d:02d}" if d else "")
+
+
+def how_met(conn, contact_id: int) -> dict | None:
+    """Where, when and through whom you met them: {place, on ("2019", "2019-06" or a day),
+    note, through: {id, name} | None, event: {id, name, day, place} | None}; None if nothing's
+    known."""
+    c = manage.get_contact(conn, contact_id)
+    if not any(c[k] for k in ("met_place", "met_on", "met_through", "met_note", "met_event_id")):
+        return None
+    through = None
+    if c["met_through"]:
+        r = conn.execute("SELECT id, name, is_me FROM contacts WHERE id = ?", (c["met_through"],)).fetchone()
+        through = {"id": r["id"], "name": "You" if r["is_me"] else r["name"]} if r else None
+    event = None
+    if c["met_event_id"]:
+        e = conn.execute("SELECT id, name, day, place FROM events WHERE id = ?", (c["met_event_id"],)).fetchone()
+        event = dict(e) if e else None
+    return {"place": c["met_place"], "on": c["met_on"], "note": c["met_note"], "through": through, "event": event}
+
+
+def set_how_met(conn, contact_id: int, today: date, *, place: str | None = None, on: str | None = None,
+                through_id: int | None = None, note: str | None = None, event_id: int | None = None) -> None:
+    """Everything about how you met them at once (None or blank clears that part; all of them
+    clears it all). Who introduced you follows the same rules as set_met_through."""
+    _person(conn, contact_id)
+    if through_id is not None:
+        _check_through(conn, contact_id, through_id)
+    _check_event(conn, event_id)
+    where = _note(place)
+    if where and len(where) > 120:
+        raise UserError("Keep where you met under 120 characters")
+    conn.execute("""UPDATE contacts SET met_place = ?, met_on = ?, met_through = ?, met_note = ?, met_event_id = ?
+                    WHERE id = ?""",
+                 (where, parse_met_on(on, today), through_id, _note(note), event_id, contact_id))
     conn.commit()
+
+
+def make_met_event(conn, contact_id: int, today: date) -> int:
+    """Turn how you met into an event: "Met <first name>" on that day, at that place, with
+    them marked "met there" (and whoever introduced you there too), linked as where you met.
+    Needs the whole date, and no event linked yet. Returns the event's id."""
+    from . import events
+    c = _person(conn, contact_id)
+    if c["met_event_id"]:
+        raise UserError("How you met is already linked to an event")
+    on = c["met_on"] or ""
+    if len(on) != 10:
+        raise UserError("Add the day you met (e.g. 2019-06-14) to make it an event")
+    first = c["first_name"] or c["name"].split()[0]
+    people = [contact_id]
+    if c["met_through"]:
+        t = conn.execute("SELECT kind, is_me FROM contacts WHERE id = ?", (c["met_through"],)).fetchone()
+        if t and t["kind"] == "person" and not t["is_me"]:
+            people.append(c["met_through"])
+    eid = events.add(conn, f"Met {first}", on, today, place=c["met_place"], notes_text=c["met_note"],
+                     people=people, met=[contact_id])
+    conn.execute("UPDATE contacts SET met_event_id = ? WHERE id = ?", (eid, contact_id))
+    conn.commit()
+    return eid
 
 
 # ---------- links ----------
