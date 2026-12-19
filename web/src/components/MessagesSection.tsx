@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { del, get, patch, post } from '../api.ts'
-import { enc } from '../format.ts'
+import { enc, PLACEHOLDERS } from '../format.ts'
 import type { Contact, Holiday, Scope, Tag, WrittenMessage } from '../types.ts'
 import { useAction } from '../useAction.ts'
 
@@ -18,7 +18,6 @@ interface Props {
   noHolidays?: string
 }
 
-const PLACEHOLDERS = '{first} {last} {name} {label} {greeting} {years}'
 const SCOPE_TEXT: Record<Scope, string> = {
   personal: 'for one person', tag: 'for everyone with a tag', pool: 'pool: one picked per person',
 }

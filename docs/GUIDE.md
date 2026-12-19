@@ -314,6 +314,29 @@ mentioned), or pick from everyone (`--make-event "Orientation week" --about "…
 then shows on the timeline as that
 event. Who introduced you is the same as **Met through** on Connections.
 
+### Placeholders in messages
+
+A holiday message (personal, tag or pool) and an occasion's template can use:
+
+| Placeholder | Becomes | From |
+|---|---|---|
+| `{first}` `{last}` `{name}` | Maya · Chen · Maya Chen | their name (a nickname wins for `{first}`) |
+| `{label}` `{greeting}` | Christmas · Merry Christmas | the occasion or holiday |
+| `{years}` `{nth}` | 30 · 30th | the birth or wedding year, on a birthday or anniversary |
+| `{partner}` | Sam | Family: their partner's first name (two: "Sam and Lee") |
+| `{kids}` | Ava, Leo and Mia | Family: their children's first names |
+| `{age}` | 29 | their age that day, from their birthday's year |
+| `{years_known}` | 7 | whole years since you met (How you met: when) |
+| `{met_at}` | UW | where you met (How you met: where, or the event's place) |
+
+"Merry Christmas, {first}, {partner} and {kids}!" becomes "Merry Christmas, Maya, Sam and
+Ava, Leo and Mia!". **Nobody gets a blank:** a message that needs something they don't have
+isn't used for them. A pool picks one of its other messages; a personal or tag message, or
+a pool where nothing fits, falls back to the default greeting, and the draft says what's
+missing ("…needs {partner}, which isn't known for them"). Add it (Family, the birthday's
+year, How you met) and **Redraft**. All of it comes from what you've put in Carmen, never
+from your messages.
+
 ### Photos
 
 Click the circle at the top of someone's page to give them a photo (a JPEG, PNG, HEIC, GIF

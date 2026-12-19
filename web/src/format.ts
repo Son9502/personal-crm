@@ -63,3 +63,8 @@ export function gapText(days: number): string {
 export function sentence(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
+
+/** What a holiday message or an occasion's template can say. The second row comes from what
+ *  Carmen knows (family, birthday year, how you met); someone without one gets another message
+ *  or the default, never a blank. */
+export const PLACEHOLDERS = '{first} {last} {name} {label} {greeting} {years} · from what Carmen knows: {partner} {kids} {age} {nth} {years_known} {met_at}'

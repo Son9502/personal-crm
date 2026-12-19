@@ -29,7 +29,8 @@ Keychain item keep the name personal-crm.</sub>
 ## What it does
 
 - **Drafts messages ahead of time** for birthdays, anniversaries, holidays and one-offs,
-  from your own written messages, a pool, or a local LLM (optional). Nothing sends until
+  from your own written messages, a pool, or a local LLM (optional), with their partner's
+  and kids' names, their age or how long you've known them filled in where you ask for it. Nothing sends until
   you approve it, in the web app, the CLI, or by replying to the daily digest.
 - **Sends through Messages** each morning at your daily run time, at a time you set, at
   each person's local time if they live abroad, or spread over a window. iMessage or SMS
@@ -65,8 +66,8 @@ Keychain item keep the name personal-crm.</sub>
 
 Python 3.12 · FastAPI · SQLCipher (SQLite, encrypted; key in the macOS Keychain) ·
 React + TypeScript (Vite) · AppleScript for Messages · launchd · rumps (menu bar) ·
-Tailscale (phone access) · Ollama (optional, local). About 1,240 automated tests for the
-Python (pytest), 203 for the web app (Vitest) and 69 browser smoke tests (Playwright), plus
+Tailscale (phone access) · Ollama (optional, local). About 1,270 automated tests for the
+Python (pytest), 204 for the web app (Vitest) and 69 browser smoke tests (Playwright), plus
 a written manual test plan; 39 schema migrations, each with an automatic backup.
 
 ## Privacy at a glance

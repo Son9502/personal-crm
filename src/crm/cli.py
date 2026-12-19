@@ -792,7 +792,9 @@ def build_parser() -> argparse.ArgumentParser:
         "A birth or wedding year enables {years} in templates. A holiday takes its date "
         "from the holiday itself: see crm holiday list, or add your own with crm holiday "
         "add.\n\n"
-        "Template placeholders: {first} {last} {name} {label} {greeting} {years}",
+        "Template placeholders: {first} {last} {name} {label} {greeting} {years}, and from what "
+        "Carmen knows about them: {partner} {kids} {age} {nth} (\"30th\") {years_known} {met_at}. "
+        "If they have no value for one, the default is used and the draft says why.",
         ["crm occasion add 4 birthday 1995-03-14",
          "crm occasion add 4 anniversary 09-18 --lead-days 7",
          "crm occasion add 4 holiday Christmas",
@@ -981,7 +983,10 @@ def build_parser() -> argparse.ArgumentParser:
               "person has gone longest without, and people sharing a tag get different ones "
               "where the pool is big enough. A message is reused every "
               "year unless given --year. Placeholders: {first} {last} {name} {label} {greeting} "
-              "{years}",
+              "{years}, and from what Carmen knows about them: {partner} {kids} (\"Ava, Leo and Mia\") "
+              "{age} {nth} (\"30th\") {years_known} (since you met) {met_at} (where). A message is only "
+              "used for people with a value for each one it uses: a pool picks another, and otherwise "
+              "the default is used, with a note on the draft.",
               ['crm message add Christmas "Merry Christmas Mom, love you!" --contact 4',
                'crm message add Christmas "Happy holidays, {first}!" --tag coworkers',
                'crm message add Christmas "Merry Christmas, {first}! 🎄" --pool',
