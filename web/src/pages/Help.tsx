@@ -11,6 +11,7 @@ const SECTIONS = [
   ['pages', 'The pages'],
   ['reply', 'Approving by reply'],
   ['whatsapp', 'Sending on WhatsApp'],
+  ['improve', 'Improve (suggestions)'],
   ['tidy', 'Tidying up'],
   ['phone', 'On your phone'],
   ['menubar', 'The menu bar icon'],
@@ -71,7 +72,9 @@ export default function Help() {
             through a <Link to="/tags">tag</Link>) and custom dates.</li>
           <li><strong>Drafts</strong>: a few days before each one (3 by default; each occasion and holiday
             can change it) a draft is written: your personal message, else a tag's, else one from the
-            holiday's pool, else the default template.</li>
+            holiday's pool, else the default template. Besides {'{first}'} and {'{greeting}'}, messages can say
+            {' {partner}'}, {'{kids}'}, {'{age}'}, {'{nth}'}, {'{years_known}'} and {'{met_at}'}, filled in from their
+            family, birthday and how you met; someone without one gets another message, never a blank.</li>
           <li><strong>You approve</strong>: in <Link to="/drafts">Drafts</Link>, by replying to the digest
             text, or with <Cmd>crm approve</Cmd>. Nothing is ever sent without it, and editing an approved
             message sends it back to draft.</li>
@@ -235,6 +238,27 @@ export default function Help() {
         <p className="muted small">Needs a phone number with its country code, or one from your country. Best from
           your phone (the app over Tailscale). Group chats can't: WhatsApp has no link for them. Marked sent by
           mistake? Sent → <strong>Not sent after all</strong>, or <Cmd>crm whatsapp undo 7</Cmd>.</p>
+      </section>
+      )}
+
+      {section === 'improve' && (
+      <section id="improve" className="card stack">
+        <h2>Improve: suggestions from the model on this Mac</h2>
+        <p><strong>Improve</strong> on a draft (or <strong>Improve…</strong> under Write a message) asks a model running
+          on this Mac for: <strong>Fix typos</strong> (spelling and grammar only, your style kept, the changes
+          highlighted), <strong>3 versions</strong>, <strong>Shorter</strong>, <strong>Warmer</strong>, or
+          <strong> Personalize</strong>: your message plus one thing Carmen knows about them (their partner’s or kids’
+          names, how you met, their age on a birthday, their about line, a reminder, a recent call or event), with
+          <strong> Used: …</strong> saying which. Nothing changes until you press <strong>Use this</strong>; on an
+          approved draft that sends it back to draft.</p>
+        <p><strong>Set it up once:</strong> install Ollama from ollama.com, run <Cmd>ollama pull llama3.2:3b</Cmd>, add
+          {' '}<Cmd>CRM_OLLAMA_MODEL=llama3.2:3b</Cmd> to <code>.env</code>, then <Cmd>make restart</Cmd>. A bigger model
+          (8B, if your Mac has the memory) writes better versions; small ones get things wrong, so read before you use.</p>
+        <p className="muted small">It only goes to Ollama on this Mac (never a cloud model unless
+          CRM_OLLAMA_ALLOW_REMOTE=1), and never with your messages, gift ideas or dated notes. Settings →
+          Suggestions chooses what Personalize may use and whether new default drafts are reworded automatically
+          (off unless you turn it on). Editing someone, “Keep … out of Improve suggestions” leaves out their about line,
+          reminders and catch-ups. In Terminal: <Cmd>crm improve 12 --mode personal</Cmd>.</p>
       </section>
       )}
 

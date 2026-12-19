@@ -26,6 +26,7 @@ from . import (
     family,
     gifts,
     holidays,
+    improve,
     lookup,
     maccalendar,
     maccontacts,
@@ -62,7 +63,8 @@ _GROUPS = [
     ("People and dates", ["contact", "connect", "circle", "family", "gift", "tag", "occasion", "holiday", "report",
                           "patterns", "stale", "sync-stats"]),
     ("Keeping in touch", ["due", "calendar", "note", "event", "timeline", "remind", "touched", "snooze", "tidy"]),
-    ("Messages", ["message", "plan", "write", "outbox", "edit", "send-at", "attach", "redraft", "reroll", "approve",
+    ("Messages", ["message", "plan", "write", "outbox", "edit", "improve", "send-at", "attach", "redraft", "reroll",
+                  "approve",
                   "skip", "unskip", "send-due", "send-now", "whatsapp"]),
     ("When sending goes wrong", ["verify", "resolve", "retry", "send-test"]),
     ("Automation and API", ["demo", "run-daily", "replies", "serve", "open", "api-token", "menubar", "phone",
@@ -336,6 +338,9 @@ def build_parser() -> argparse.ArgumentParser:
                          "with a link that opens WhatsApp, instead of going through Messages")
     ce.add_argument("--wants-personal", action=argparse.BooleanOptionalAction, default=None,
                     help="flag their holiday drafts when no personal message is written")
+    ce.add_argument("--private", action=argparse.BooleanOptionalAction, default=None, dest="llm_private",
+                    help="keep their about line, reminders and recent catch-ups out of what the local model "
+                         "is told (crm improve --mode personal)")
     ce.add_argument("--first", metavar="NAME",
                     help='their first name, when the full name doesn\'t start with it; "" = the first word again')
     ce.add_argument("--last", metavar="NAME",
@@ -792,7 +797,9 @@ def build_parser() -> argparse.ArgumentParser:
         "A birth or wedding year enables {years} in templates. A holiday takes its date "
         "from the holiday itself: see crm holiday list, or add your own with crm holiday "
         "add.\n\n"
-        "Template placeholders: {first} {last} {name} {label} {greeting} {years}",
+        "Template placeholders: {first} {last} {name} {label} {greeting} {years}, and from what "
+        "Carmen knows about them: {partner} {kids} {age} {nth} (\"30th\") {years_known} {met_at}. "
+        "If they have no value for one, the default is used and the draft says why.",
         ["crm occasion add 4 birthday 1995-03-14",
          "crm occasion add 4 anniversary 09-18 --lead-days 7",
          "crm occasion add 4 holiday Christmas",
@@ -981,7 +988,10 @@ def build_parser() -> argparse.ArgumentParser:
               "person has gone longest without, and people sharing a tag get different ones "
               "where the pool is big enough. A message is reused every "
               "year unless given --year. Placeholders: {first} {last} {name} {label} {greeting} "
-              "{years}",
+              "{years}, and from what Carmen knows about them: {partner} {kids} (\"Ava, Leo and Mia\") "
+              "{age} {nth} (\"30th\") {years_known} (since you met) {met_at} (where). A message is only "
+              "used for people with a value for each one it uses: a pool picks another, and otherwise "
+              "the default is used, with a note on the draft.",
               ['crm message add Christmas "Merry Christmas Mom, love you!" --contact 4',
                'crm message add Christmas "Happy holidays, {first}!" --tag coworkers',
                'crm message add Christmas "Merry Christmas, {first}! 🎄" --pool',
@@ -1057,6 +1067,15 @@ def build_parser() -> argparse.ArgumentParser:
              ["crm redraft 12", "crm redraft 12 13 14"])
     rd.add_argument("id", type=int, help="message id (from crm outbox)")
     rd.add_argument("more_ids", type=int, nargs="*", metavar="id", help="more ids")
+    im = top("improve", "suggestions from the local model (Ollama) for an unsent message",
+             "fix: typos and grammar only, keeping your style. versions: 3 ways to say it. shorter, warmer. "
+             "personal: 2 versions using one or two things Carmen knows about them (family, how you met, "
+             "their about line, a reminder, a recent catch-up), with what each used. Only to Ollama on this "
+             "Mac (CRM_OLLAMA_MODEL), never your messages. Nothing changes: use one with crm edit.",
+             ["crm improve 12", "crm improve 12 --mode versions", "crm improve 12 --mode personal"])
+    im.add_argument("id", type=int, help="message id (from crm outbox)")
+    im.add_argument("--mode", choices=["fix", "versions", "shorter", "warmer", "personal"], default="fix",
+                    help="what to do (default: fix)")
     rr = top("reroll", "swap a pool draft for a different pool message",
              "Picks the next-best pool message (one they've gone longest without, then one "
              "their tagmates aren't getting). Only for drafts from the pool.",
@@ -1483,6 +1502,17 @@ def _dispatch(args, conn, settings, today) -> int:
         return _circle(args, conn, settings)
     elif args.cmd == "message":
         return _message(args, conn, settings)
+    elif args.cmd == "improve":
+        r = improve.for_message(conn, settings, args.id, args.mode, today)
+        if r["unchanged"]:
+            print(f"#{args.id}: nothing to fix ({r['model']})")
+        elif not r["suggestions"]:
+            print(f"#{args.id}: no usable suggestion from {r['model']} this time: try again")
+        for n, s in enumerate(r["suggestions"], 1):
+            used = f"  (used: {', '.join(u['label'] for u in s['used'])})" if s["used"] else ""
+            print(f"{n}. {s['text']}{used}")
+        if r["suggestions"]:
+            print(f"Use one: crm edit {args.id} \"...\"")
     elif args.cmd in ("redraft", "reroll"):
         for i in (args.id, *args.more_ids):
             text = messages.redraft(conn, i, settings, reroll=args.cmd == "reroll")
@@ -1661,7 +1691,8 @@ def _contact(args, conn, settings, today) -> int:
         fields = dict(name=args.name, handle=args.handle, notes=args.notes,
                       service=args.service, timezone=args.timezone,
                       wants_personal=args.wants_personal, nickname=args.nickname,
-                      first_name=args.first, last_name=args.last, send_via=args.send_via)
+                      first_name=args.first, last_name=args.last, send_via=args.send_via,
+                      llm_private=args.llm_private)
         if any(v is not None for v in fields.values()) or others is not None or (every is None and not args.send_to):
             manage.edit_contact(conn, args.id, **fields, other_handles=others)
         if every is not None:

@@ -48,6 +48,13 @@ CHOICES: dict[str, tuple[str, list[tuple[str, str]]]] = {
                             ("50", "50 messages")]),
     # The daily run erases skipped messages this many days after their day ("0": never).
     # Only past ones: a skipped message still to come remembers you skipped it.
+    # Suggestions from the local model (improve.py). What Personalize may tell it: "all" (family,
+    # how you met, their about line, a reminder, a recent call or event), "basic" (family and how
+    # you met only) or "off". reword_drafts: also reword default drafts as they're made (before,
+    # always on with CRM_OLLAMA_MODEL set).
+    "personalize": ("all", [("all", "Everything it may use"), ("basic", "Only family and how you met"),
+                            ("off", "Off")]),
+    "reword_drafts": ("off", [("off", "Off: ask with Improve"), ("on", "On: reword default drafts as they're made")]),
     "erase_skipped_days": ("30", [("0", "Never"), ("7", "1 week"), ("30", "30 days"), ("90", "90 days"),
                                   ("365", "1 year")]),
 }

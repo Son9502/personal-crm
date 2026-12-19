@@ -314,6 +314,53 @@ mentioned), or pick from everyone (`--make-event "Orientation week" --about "…
 then shows on the timeline as that
 event. Who introduced you is the same as **Met through** on Connections.
 
+### Placeholders in messages
+
+A holiday message (personal, tag or pool) and an occasion's template can use:
+
+| Placeholder | Becomes | From |
+|---|---|---|
+| `{first}` `{last}` `{name}` | Maya · Chen · Maya Chen | their name (a nickname wins for `{first}`) |
+| `{label}` `{greeting}` | Christmas · Merry Christmas | the occasion or holiday |
+| `{years}` `{nth}` | 30 · 30th | the birth or wedding year, on a birthday or anniversary |
+| `{partner}` | Sam | Family: their partner's first name (two: "Sam and Lee") |
+| `{kids}` | Ava, Leo and Mia | Family: their children's first names |
+| `{age}` | 29 | their age that day, from their birthday's year |
+| `{years_known}` | 7 | whole years since you met (How you met: when) |
+| `{met_at}` | UW | where you met (How you met: where, or the event's place) |
+
+"Merry Christmas, {first}, {partner} and {kids}!" becomes "Merry Christmas, Maya, Sam and
+Ava, Leo and Mia!". **Nobody gets a blank:** a message that needs something they don't have
+isn't used for them. A pool picks one of its other messages; a personal or tag message, or
+a pool where nothing fits, falls back to the default greeting, and the draft says what's
+missing ("…needs {partner}, which isn't known for them"). Add it (Family, the birthday's
+year, How you met) and **Redraft**. All of it comes from what you've put in Carmen, never
+from your messages.
+
+### Improve: suggestions from Ollama
+
+**Improve** on a draft (or **Improve…** under the box when writing one) asks the model on
+your Mac for suggestions. Nothing changes until you press **Use this** on one.
+
+- **Fix typos:** spelling and grammar only; what changed is struck out and highlighted.
+  Casual writing ("u", "lol", lowercase) is left alone. **Keep mine** closes it.
+- **3 versions**, **Shorter**, **Warmer:** rewordings that keep their name and your tone.
+- **Personalize:** two versions, each adding one sentence from something Carmen knows,
+  with **Used:** saying what (their partner, kids, how you met, their age on a birthday,
+  and if allowed their about line, a reminder due soon, a recent catch-up or event together).
+  Read them first: a small model like llama3.2:3b sometimes gets a fact wrong; an 8B model
+  (`ollama pull llama3.1:8b`) writes better but is slower.
+
+It sends the draft and those facts, never your messages, gift ideas or notes about them.
+**Settings → Suggestions** sets what Personalize may use (everything, only family and how
+you met, or off) and whether **default drafts are reworded** as they're made (off unless you
+turn it on). On someone's page, **Edit → Keep their about line, reminders and catch-ups out
+of Improve suggestions** limits them to family and how you met.
+
+Setup: install [Ollama](https://ollama.com), `ollama pull llama3.2:3b`, put
+`CRM_OLLAMA_MODEL=llama3.2:3b` in `.env`, then `make restart`. The demo has no Ollama, so
+Improve says so there. From the terminal: `crm improve 12 --mode personal`.
+
 ### Photos
 
 Click the circle at the top of someone's page to give them a photo (a JPEG, PNG, HEIC, GIF

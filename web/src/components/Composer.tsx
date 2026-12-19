@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError, post, putFile } from '../api.ts'
 import { ATTACHMENT_TYPES, attachmentProblem } from '../attachments.ts'
+import Improve from './Improve.tsx'
 import { todayIso } from '../dates.ts'
 import { useSendStatus } from '../status.ts'
 import type { OutboxItem, SendResult } from '../types.ts'
@@ -29,6 +30,7 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
   const [label, setLabel] = useState('')
   const [sendAt, setSendAt] = useState('')     // "HH:MM", or '' for the daily run time
   const [file, setFile] = useState<File | null>(null)
+  const [improving, setImproving] = useState(false)
   const [fileKey, setFileKey] = useState(0)  // clears the file input on reset
   const canAttach = !whatsapp   // people and group chats; WhatsApp only takes the text
   const today = sendOn === todayIso()
@@ -104,6 +106,12 @@ export default function Composer({ contactId, name, callName, onDone, whatsapp =
       <h2>Write a message</h2>
       <textarea aria-label={`Message to ${name}`} rows={3} value={body} disabled={busy}
         onChange={(e) => setBody(e.target.value)} placeholder={`Hey ${callName}…`} />
+      {improving ? (
+        <Improve text={body} contactId={contactId} onUse={(t) => { setBody(t) }} onClose={() => setImproving(false)} />
+      ) : body.trim() && (
+        <div><button type="button" className="link small" disabled={busy} onClick={() => setImproving(true)}
+          title="Fix typos, other versions, shorter, warmer or personal: from the model on this Mac">Improve…</button></div>
+      )}
       <div className="filters">
         <div className="field">
           <label htmlFor="write-on">Send on</label>

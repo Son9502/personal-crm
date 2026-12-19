@@ -21,7 +21,7 @@ import random
 from dataclasses import dataclass
 from datetime import date
 
-from . import drafts, manage, tags
+from . import drafts, manage, prefs, tags
 from .config import Settings
 from .errors import UserError
 
@@ -48,15 +48,28 @@ def _join(*notes) -> str | None:
     return "; ".join(n for n in notes if n) or None
 
 
+def _cant(what: str, needs: list[str]) -> str:
+    return (f"{what} needs " + " and ".join(f"{{{n}}}" for n in needs)
+            + ", which isn't known for them: used the default. Add it (family, birthday year or how you met), "
+            f"then crm redraft {ID_HINT}")
+
+
 def resolve(conn, occasion, year: int, rng=random, *, outbox_id: int | None = None,
-            avoid=()) -> Choice:
+            avoid=(), needs=lambda template: []) -> Choice:
     """Which text a holiday occasion gets in `year`. `occasion` needs contact_id,
     holiday_id and template. When re-picking for an existing message, pass its
-    `outbox_id` (so it doesn't count as history) and pool message ids to `avoid`."""
+    `outbox_id` (so it doesn't count as history) and pool message ids to `avoid`.
+    `needs(template)`: the placeholders it uses that this person has no value for. A pool
+    message that needs any isn't picked for them; a personal or tag one falls back to the
+    default, with a note saying why."""
     if occasion["holiday_id"] is None:  # birthdays etc.: own template, else default
+        default = Choice("default", drafts.DEFAULT_TEMPLATES[occasion["kind"]])
         if occasion["template"]:
+            if missing := needs(occasion["template"]):
+                default.note = _cant(f"The {occasion['label']} template", missing)
+                return default
             return Choice("personal", occasion["template"])
-        return Choice("default", drafts.DEFAULT_TEMPLATES[occasion["kind"]])
+        return default
 
     cid, hid = occasion["contact_id"], occasion["holiday_id"]
     rows = conn.execute(
@@ -70,10 +83,17 @@ def resolve(conn, occasion, year: int, rng=random, *, outbox_id: int | None = No
         (hid, year, cid, cid),
     ).fetchall()
 
+    fallback = Choice("default", drafts.DEFAULT_TEMPLATES["holiday"])
     personal = _best([r for r in rows if r["scope"] == "personal"], year)
     if personal:
+        if missing := needs(personal["body"]):
+            fallback.note = _cant(f"Their message #{personal['id']}", missing)
+            return fallback
         return Choice("personal", personal["body"], personal["id"])
     if occasion["template"]:
+        if missing := needs(occasion["template"]):
+            fallback.note = _cant(f"The {occasion['label']} template", missing)
+            return fallback
         return Choice("personal", occasion["template"])
 
     wants = conn.execute("SELECT wants_personal FROM contacts WHERE id = ?", (cid,)).fetchone()[0]
@@ -101,13 +121,22 @@ def resolve(conn, occasion, year: int, rng=random, *, outbox_id: int | None = No
                 tie = (f"several tags have a message ({', '.join(names)}); used {pick}. "
                        f"To switch: crm message choose {ID_HINT} <tag>")
         m = _best(by_tag[pick], year)
+        if lacking := needs(m["body"]):
+            fallback.note = _join(missing, _cant(f"The {pick} message #{m['id']}", lacking), tie)
+            return fallback
         return Choice("tag", m["body"], m["id"], _join(missing, tie))
 
     pool = [r for r in rows if r["scope"] == "pool" and r["id"] not in avoid]
-    if pool:
-        m = pick_from_pool(conn, pool, cid, hid, year, rng, outbox_id)
+    fits = [r for r in pool if not needs(r["body"])]
+    if fits:
+        m = pick_from_pool(conn, fits, cid, hid, year, rng, outbox_id)
         return Choice("pool", m["body"], m["id"], missing)
-    return Choice("default", drafts.DEFAULT_TEMPLATES["holiday"], None, missing)
+    if pool:      # every pool message needs something they don't have
+        lacking = list(dict.fromkeys(n for r in pool for n in needs(r["body"])))
+        fallback.note = _join(missing, _cant(f"Every {occasion['label']} pool message", lacking))
+        return fallback
+    fallback.note = missing
+    return fallback
 
 
 _COUNTS = "x.status NOT IN ('skipped', 'failed')"  # messages that went (or will go) out
@@ -145,16 +174,23 @@ def pick_from_pool(conn, pool, contact_id: int, holiday_id: int, year: int, rng=
 def compose(conn, occasion, when, settings: Settings, rng=random, *,
             outbox_id: int | None = None, avoid=()) -> tuple[Choice, str]:
     """The Choice and the finished text for an occasion on date `when`."""
-    choice = resolve(conn, occasion, when.year, rng, outbox_id=outbox_id, avoid=avoid)
     contact = {"name": occasion["name"], "kind": occasion["contact_kind"],
-               "notes": occasion["notes"], "nickname": occasion["nickname"]}
-    body = drafts.fill(choice.template, contact, occasion, when)
-    if choice.source == "default":
+               "notes": occasion["notes"], "nickname": occasion["nickname"],
+               "first_name": occasion["first_name"], "last_name": occasion["last_name"]}
+    known = drafts.facts(conn, occasion["contact_id"], when)
+    vals = drafts.values(contact, occasion, when, known)
+    choice = resolve(conn, occasion, when.year, rng, outbox_id=outbox_id, avoid=avoid,
+                     needs=lambda template: drafts.needs(template, vals))
+    body = drafts.fill(choice.template, contact, occasion, when, known)
+    if choice.source == "default" and settings.ollama_model and prefs.load(conn)["reword_drafts"] == "on":
+        private = conn.execute("SELECT llm_private FROM contacts WHERE id = ?", (occasion["contact_id"],)).fetchone()
+        if private and private[0]:
+            contact = {**contact, "notes": None}      # their about line stays out
         body = drafts.polish_with_llm(body, contact, occasion, settings)
     return choice, body
 
 
-OCCASION_SQL = """SELECT o.*, c.name, c.nickname, c.kind AS contact_kind, c.notes, h.greeting
+OCCASION_SQL = """SELECT o.*, c.name, c.nickname, c.first_name, c.last_name, c.kind AS contact_kind, c.notes, h.greeting
                   FROM occasions o JOIN contacts c ON c.id = o.contact_id
                   LEFT JOIN holidays h ON h.id = o.holiday_id"""
 
