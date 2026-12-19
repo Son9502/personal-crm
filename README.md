@@ -30,8 +30,9 @@ Keychain item keep the name personal-crm.</sub>
 
 - **Drafts messages ahead of time** for birthdays, anniversaries, holidays and one-offs,
   from your own written messages, a pool, or a local LLM (optional), with their partner's
-  and kids' names, their age or how long you've known them filled in where you ask for it. Nothing sends until
-  you approve it, in the web app, the CLI, or by replying to the daily digest.
+  and kids' names, their age or how long you've known them filled in where you ask for it.
+  **Improve** asks Ollama on your Mac to fix typos, shorten, warm up or personalize a draft;
+  nothing changes until you pick a suggestion. Nothing sends until you approve it, in the web app, the CLI, or by replying to the daily digest.
 - **Sends through Messages** each morning at your daily run time, at a time you set, at
   each person's local time if they live abroad, or spread over a window. iMessage or SMS
   is picked from your history with each person; photos, videos and PDFs can go with the
@@ -66,9 +67,9 @@ Keychain item keep the name personal-crm.</sub>
 
 Python 3.12 · FastAPI · SQLCipher (SQLite, encrypted; key in the macOS Keychain) ·
 React + TypeScript (Vite) · AppleScript for Messages · launchd · rumps (menu bar) ·
-Tailscale (phone access) · Ollama (optional, local). About 1,270 automated tests for the
-Python (pytest), 204 for the web app (Vitest) and 69 browser smoke tests (Playwright), plus
-a written manual test plan; 39 schema migrations, each with an automatic backup.
+Tailscale (phone access) · Ollama (optional, local). About 1,300 automated tests for the
+Python (pytest), 213 for the web app (Vitest) and 70 browser smoke tests (Playwright), plus
+a written manual test plan; 40 schema migrations, each with an automatic backup.
 
 ## Privacy at a glance
 
@@ -77,6 +78,9 @@ a written manual test plan; 39 schema migrations, each with an automatic backup.
 - It never reads message text from Messages or WhatsApp, or names from call history:
   counts and dates only. (The one exception: your own replies to the digest, to approve
   drafts.)
+- Improve sends the model only the draft and, for Personalize, a few facts you allow in
+  Settings; never your messages, gift ideas or notes about the person. A contact can be
+  marked private.
 - The web app only answers on this Mac, or your own devices over Tailscale.
 
 Details: [docs/SECURITY.md](docs/SECURITY.md).

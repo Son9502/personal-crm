@@ -21,7 +21,7 @@ import random
 from dataclasses import dataclass
 from datetime import date
 
-from . import drafts, manage, tags
+from . import drafts, manage, prefs, tags
 from .config import Settings
 from .errors import UserError
 
@@ -182,7 +182,10 @@ def compose(conn, occasion, when, settings: Settings, rng=random, *,
     choice = resolve(conn, occasion, when.year, rng, outbox_id=outbox_id, avoid=avoid,
                      needs=lambda template: drafts.needs(template, vals))
     body = drafts.fill(choice.template, contact, occasion, when, known)
-    if choice.source == "default":
+    if choice.source == "default" and settings.ollama_model and prefs.load(conn)["reword_drafts"] == "on":
+        private = conn.execute("SELECT llm_private FROM contacts WHERE id = ?", (occasion["contact_id"],)).fetchone()
+        if private and private[0]:
+            contact = {**contact, "notes": None}      # their about line stays out
         body = drafts.polish_with_llm(body, contact, occasion, settings)
     return choice, body
 

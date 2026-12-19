@@ -138,7 +138,7 @@ export interface SendStatus {
   dry_run: boolean
   /** crm demo: made-up people; nothing is ever sent or read. */
   demo?: boolean
-  /** A local Ollama model is set up (for plain-words summaries). */
+  /** A local Ollama model is set up (plain-words summaries, Improve). */
   llm?: boolean
 }
 
@@ -157,6 +157,8 @@ export interface Contact {
   archived_at: string | null
   timezone: string | null
   wants_personal: number
+  /** 1: their about line, reminders and catch-ups stay out of Improve → Personalize. */
+  llm_private?: number
   occasions: number
   last_contact: string | null
   tags: string[]
