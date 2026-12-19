@@ -304,7 +304,7 @@ export default function Contact() {
 
                 <div id="compose" className="anchor">
                   <Composer contactId={id} name={contact.name} whatsapp={contact.send_via === 'whatsapp'}
-                    group={contact.kind === 'group'} callName={first} onDone={changed} />
+                    callName={first} onDone={changed} />
                 </div>
                 <div className="overview-pair">
                   <div id="notes" className="anchor"><NotesSection contactId={id} onChanged={() => changed()} /></div>

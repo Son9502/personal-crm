@@ -90,7 +90,7 @@ crm write 4 "Congrats on the new job!"            # draft for today; prints its 
 crm write 4 "Good luck tomorrow" --on 2026-12-03 --label Interview
 crm write 4 "Break a leg tonight!" --at 5pm          # at 5 PM, not with the daily run
 crm write 4 "Merry Christmas!" --attach ~/Desktop/card.jpg   # the attachment goes first, then the text
-crm attach 12 ~/Desktop/card.jpg   # a photo, video, audio file or PDF on any unsent message (back to draft)
+crm attach 12 ~/Desktop/card.jpg   # a photo, video, audio file or PDF on any unsent message, group chats too (back to draft)
 crm attach 12 ~/Desktop/invite.pdf
 crm attach 12 ~/Desktop/voice.m4a
 crm attach 12 --remove
@@ -166,6 +166,8 @@ crm connect list 7                                    # someone's connections; n
 crm connect suggest                                   # pairs in the same group chat or event; crm connect not 7 9
 crm circle new "Book club" 4 7 9                      # a circle you name (add, remove, rename, delete, list)
 crm circle message 1 "Ramen on Friday, {first}?"      # a draft each for everyone in it (--on, --at, --label)
+crm circle chat 1                                     # your group chat with exactly them, or a link to start one
+open "$(crm circle chat 1 --link)"                    # Messages opens with them filled in; you send the first one
 crm event add "Jo's party" --on 2026-12-05 --time 7pm --until 11pm --with 4 5 --met 9   # (--at, --notes)
 crm event edit 3 --message "So good to see you at {event}, {first}!"   # drafted for everyone there the day after
 crm event follow-up 3                                 # draft that message now, once it's over

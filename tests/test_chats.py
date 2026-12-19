@@ -281,3 +281,96 @@ def test_cli_add_a_group_by_name_or_short_id(env, capsys):
     assert cli.main(["contact", "add", "X", "chat222", "--chat", "book"]) == 1
     assert "not both" in capsys.readouterr().err
     assert cli.main(["contact", "add", "Nobody"]) == 1
+
+
+# ---------- a group chat for a circle ----------
+
+def _circle_env(conn):
+    from crm import connections
+    cy = manage.add_contact(conn, "Cy", "+12065550103")
+    di = manage.add_contact(conn, "Di", "di@example.com", other_handles=["(206) 555-0104"])
+    ada, bo = (conn.execute("SELECT id FROM contacts WHERE name = ?", (n,)).fetchone()[0]
+               for n in ("Ada Lovelace", "Bo"))
+    return connections, cy, di, ada, bo
+
+
+def test_a_circle_finds_its_group_chat_by_any_of_their_numbers(env):
+    settings, conn, _ = env
+    connections, cy, di, *_ = _circle_env(conn)
+    circle = connections.new_circle(conn, "Gym", [cy, di])
+    r = chats.for_circle(conn, settings, circle)
+    assert r["circle"] == {"id": circle, "name": "Gym"}
+    assert [p["name"] for p in r["people"]] == ["Cy", "Di"]
+    assert r["link"] == "sms://open?addresses=+12065550103,di@example.com"   # their main handles
+    assert [c["id"] for c in r["chats"]] == ["any;+;chat222"]                # Di is in it by her other number
+    assert r["chats"][0]["contact"] is None and r["problems"] == []
+
+
+def test_a_circle_only_matches_a_chat_with_exactly_them(env):
+    settings, conn, _ = env
+    connections, cy, di, ada, bo = _circle_env(conn)
+    two = connections.new_circle(conn, "Ada and Bo", [ada, bo])
+    r = chats.for_circle(conn, settings, two)
+    assert r["chats"] == []                                       # Family has mom too
+    assert r["link"] == "sms://open?addresses=+12065550101,+12065550102"   # tidied: no spaces
+    three = connections.new_circle(conn, "Three", [ada, bo, cy])
+    assert chats.for_circle(conn, settings, three)["chats"] == []  # nobody has that chat
+
+
+def test_a_circle_needs_two_people_not_archived(env):
+    settings, conn, _ = env
+    connections, cy, di, *_ = _circle_env(conn)
+    circle = connections.new_circle(conn, "Gym", [cy, di])
+    from crm import tidy
+    tidy.archive(conn, di)
+    with pytest.raises(chats.UserError, match="at least two people: Gym has 1"):
+        chats.for_circle(conn, settings, circle)
+    with pytest.raises(chats.UserError, match="No circle #999"):
+        chats.for_circle(conn, settings, 999)
+
+
+def test_the_start_link_tidies_and_escapes():
+    assert chats.start_link(["(206) 555-0101", "Jo+Work@Example.com", "a&b@x.com"]) == \
+        "sms://open?addresses=+12065550101,jo+work@example.com,a%26b@x.com"
+
+
+def test_api_group_chat_for_a_circle(env):
+    settings, conn, _ = env
+    connections, cy, di, *_ = _circle_env(conn)
+    circle = connections.new_circle(conn, "Gym", [cy, di])
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    assert client.get(f"/circles/{circle}/group-chat").status_code == 401
+    r = client.get(f"/circles/{circle}/group-chat", headers=H).json()
+    assert r["link"].startswith("sms://open?addresses=") and [c["id"] for c in r["chats"]] == ["any;+;chat222"]
+    assert client.get("/circles/999/group-chat", headers=H).status_code == 400
+
+
+def test_the_demo_never_asks_messages(monkeypatch):
+    monkeypatch.setenv("CRM_DEMO", "1")
+    monkeypatch.setattr(chats.subprocess, "run", lambda *a, **k: pytest.fail("asked Messages"))
+    assert chats._from_messages() == ([], "the demo doesn't look in Messages")
+
+
+def test_the_demo_says_so_in_one_line(env, tmp_path):
+    settings, conn, monkeypatch = env
+    monkeypatch.setenv("CRM_DEMO", "1")
+    monkeypatch.setattr(chats, "_from_messages", lambda: ([], "the demo doesn't look in Messages"))
+    found = chats.find(conn, replace(settings, chat_db=tmp_path / "none" / "chat.db"))
+    assert found == {"chats": [], "problems": ["the demo doesn't look in Messages"]}
+
+
+def test_cli_circle_chat(env, capsys):
+    settings, conn, _ = env
+    connections, cy, di, ada, bo = _circle_env(conn)
+    gym = connections.new_circle(conn, "Gym", [cy, di])
+    assert cli.main(["circle", "chat", str(gym)]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("Gym: Cy, Di\n")
+    assert "  You have Cy, Di (add it: crm contact add NAME any;+;chat222 --group)\n" in out
+    assert "Or start a new one in Messages (you send the first message):\n" \
+           "  open 'sms://open?addresses=+12065550103,di@example.com'\n" in out
+    assert cli.main(["circle", "chat", str(gym), "--link"]) == 0
+    assert capsys.readouterr().out == "sms://open?addresses=+12065550103,di@example.com\n"
+    two = connections.new_circle(conn, "Ada and Bo", [ada, bo])
+    cli.main(["circle", "chat", str(two)])
+    assert "Start one in Messages" in capsys.readouterr().out

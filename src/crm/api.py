@@ -1445,6 +1445,13 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
                                          payload.label, payload.send_at)
         return {"drafted": len(ids), "ids": ids}
 
+    @app.get("/circles/{circle_id}/group-chat", dependencies=guarded)
+    def circle_group_chat(circle_id: int, conn=Depends(get_conn)):
+        """Start a group chat with a circle: its people, a link that opens Messages with them
+        filled in (you send the first message), and group chats you already have with exactly
+        them. Metadata only."""
+        return chats.for_circle(conn, settings, circle_id)
+
     @app.post("/circles/{circle_id}/people/remove", dependencies=guarded)
     def circle_people_remove(circle_id: int, payload: ContactIds, conn=Depends(get_conn)):
         return {"removed": connections.remove_from_circle(conn, circle_id, payload.contact_ids)}

@@ -159,7 +159,9 @@ export default function Help() {
             it; families are shaded softly all the time (Shade families turns it off). Make your own circles
             (“Uni friends”) with <strong>New circle</strong>, or <strong>Add to a circle</strong> on someone’s People
             &amp; gifts; Edit renames one or changes who’s in it, and <strong>Message</strong> writes the same note to
-            everyone in it (a draft each, with {'{first}'} filled in, to approve in Drafts). <strong>Spacing</strong> (above the graph) packs people
+            everyone in it (a draft each, with {'{first}'} filled in, to approve in Drafts); <strong>Group chat</strong>
+            finds your Messages group with exactly them, or opens Messages with them filled in so you can start
+            one (you send its first message; Carmen never makes the group). <strong>Spacing</strong> (above the graph) packs people
             closer (Dense) or spreads them out (Spread out), gliding there; the choice is remembered. Edit by a link on
             someone’s page changes its kind or note. <strong>Key</strong>, at the
             bottom left of the graph, says what the shapes and lines mean. Drag to

@@ -97,9 +97,10 @@ def live(env, tmp_path, monkeypatch):
     settings = replace(settings, chat_db=fake.path, dry_run=False)
     calls, state = [], {"photo": "sent", "text": None}
 
-    def send_file(handle, path, *, dry_run, service="imessage"):
+    def send_file(handle, path, *, dry_run, service="imessage", kind="person"):
         assert Path(path).parent.parent == media.stage_dir() and Path(path).read_bytes()
         calls.append(("photo", handle, Path(path).name))
+        state.setdefault("kinds", []).append((kind, service))
         if state["photo"] == "sent":
             fake.message(handle, name=Path(path).name)
         elif state["photo"] == "failed":
@@ -191,10 +192,6 @@ def test_attach_replace_and_remove(env):
 
 def test_where_photos_cant_go(env):
     settings, conn = env
-    group = manage.add_contact(conn, "Book club", "iMessage;+;chat123", kind="group")
-    g = service.write_message(conn, group, "Hi all", TODAY, TODAY)
-    with pytest.raises(UserError, match="group chats"):
-        service.attach_file(conn, settings, g, PNG)
     wa = _message(conn, settings, photo=None, handle="+12065550102")
     manage.edit_contact(conn, _row(conn, wa)["contact_id"], send_via="whatsapp")
     with pytest.raises(UserError, match="WhatsApp"):
@@ -207,6 +204,53 @@ def test_where_photos_cant_go(env):
 
 
 # ---------- sending ----------
+
+def _group_message(conn, settings, handle="iMessage;+;chat123", photo=PNG):
+    gid = manage.add_contact(conn, "Book club", handle, kind="group")
+    mid = service.write_message(conn, gid, "Pictures from Friday!", TODAY, TODAY)
+    if photo:
+        service.attach_file(conn, settings, mid, photo, "friday.png")
+    return mid
+
+
+def test_a_group_chat_takes_an_attachment(env):
+    settings, conn = env
+    mid = _group_message(conn, settings)
+    assert _row(conn, mid)["photo_id"] and _row(conn, mid)["attachment_kind"] == "photo"
+    assert service.attach_file(conn, settings, mid, PDF, "menu.pdf") == "pdf"    # an iMessage group takes a PDF
+
+
+def test_an_sms_group_has_the_sms_limits(env):
+    settings, conn = env
+    mid = _group_message(conn, settings, handle="SMS;+;chat456", photo=None)
+    with pytest.raises(UserError, match="PDF can't go by SMS"):
+        service.attach_file(conn, settings, mid, PDF, "menu.pdf")
+    assert service.attach_file(conn, settings, mid, PNG, "friday.png") == "photo"
+
+
+def test_a_group_gets_the_photo_by_its_chat_id_then_the_text(live):
+    settings, conn, fake, calls, state = live
+    handle = "any;+;chat123"                     # what Messages reports today: the same chat as iMessage;+;chat123
+    fake.chats[handle] = fake.c.execute("INSERT INTO chat (guid, chat_identifier) VALUES (?, ?)",
+                                        ("iMessage;+;chat123", "chat123")).lastrowid
+    mid = _group_message(conn, settings, handle=handle)
+    service.set_status(conn, mid, "approved")
+    assert service.send_due(conn, settings, TODAY, NOW).sent == 1
+    assert [c[:2] for c in calls] == [("photo", handle), ("text", handle)]
+    assert state["kinds"] == [("group", "imessage")]
+    assert _row(conn, mid)["status"] == "sent" and _row(conn, mid)["photo_sent_at"]
+
+
+def test_a_groups_photo_isnt_confirmed_by_a_members_own_chat(live):
+    """The same file name in a one-to-one chat with someone in the group doesn't count."""
+    settings, conn, fake, calls, state = live
+    state["photo"] = None                         # Messages shows nothing in the group
+    mid = _group_message(conn, settings)
+    service.set_status(conn, mid, "approved")
+    service.send_due(conn, settings, TODAY, NOW)
+    fake.message("+12065550101", name=calls[0][2])
+    assert chatdb.photo_outcome(settings, "group", "iMessage;+;chat123", calls[0][2])[0] is None
+    assert _row(conn, mid)["status"] == "unknown" and [c[0] for c in calls] == ["photo"]
 
 def test_photo_then_text_once_messages_shows_it_went(live):
     settings, conn, _, calls, _ = live

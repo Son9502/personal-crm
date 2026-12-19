@@ -216,6 +216,29 @@ def test_sender_uses_sms_account_and_passes_text_as_argument(monkeypatch):
     assert 'Hi "there"' not in seen["script"]
 
 
+def test_a_file_goes_to_a_person_by_service_and_to_a_group_by_its_chat_id(monkeypatch):
+    monkeypatch.setattr(sender.sys, "platform", "darwin")
+    seen = []
+
+    def fake_run(argv, input, **kwargs):
+        seen.append((argv, input))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+    monkeypatch.setattr(sender.subprocess, "run", fake_run)
+
+    sender.send_file("+1001", "/tmp/a b.png", dry_run=False, service="sms")
+    sender.send_file("any;+;chat123", "/tmp/a b.png", dry_run=False, service="rcs", kind="group")
+    (person, person_script), (group, group_script) = seen
+    assert person == ["osascript", "-", "/tmp/a b.png", "+1001"] and "service type = SMS" in person_script
+    assert group == ["osascript", "-", "/tmp/a b.png", "any;+;chat123"]      # the service doesn't matter for a group
+    assert "send f to chat id target" in group_script and "participant" not in group_script
+    assert "chat123" not in group_script and "a b.png" not in group_script   # passed as arguments, never in the script
+
+
+def test_a_file_in_a_dry_run(capsys):
+    sender.send_file("iMessage;+;chat123", "/tmp/a.png", dry_run=True, kind="group")
+    assert capsys.readouterr().out.strip() == "[dry-run] -> group:iMessage;+;chat123: (photo /tmp/a.png)"
+
+
 def test_sender_timeout_and_rcs(monkeypatch):
     monkeypatch.setattr(sender.sys, "platform", "darwin")
 

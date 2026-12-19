@@ -46,6 +46,15 @@ on run argv
     end tell
 end run
 """
+_SEND_FILE_TO_GROUP = """
+on run argv
+    set f to POSIX file (item 1 of argv)
+    set target to item 2 of argv
+    tell application "Messages"
+        send f to chat id target
+    end tell
+end run
+"""
 
 
 class SendError(RuntimeError):
@@ -94,20 +103,25 @@ def send(kind: str, handle: str, body: str, *, dry_run: bool, service: str = "im
         raise SendError(result.stderr.strip() or "osascript failed")
 
 
-def send_file(handle: str, path: str, *, dry_run: bool, service: str = "imessage") -> None:
-    """Hand one file (a photo) to Messages for a person. Returning means Messages took it,
-    not that it went: check with chatdb.photo_outcome."""
+def send_file(handle: str, path: str, *, dry_run: bool, service: str = "imessage", kind: str = "person") -> None:
+    """Hand one file (a photo, video, audio file or PDF) to Messages for a person or a group
+    chat (by its chat id, like the text). Returning means Messages took it, not that it
+    went: check with chatdb.photo_outcome."""
     if not dry_run:
         from .demo import refuse
         refuse("send messages")
     if dry_run:
-        print(f"[dry-run] -> person:{handle} via {service}: (photo {path})")
+        via = "" if kind == "group" else f" via {service}"
+        print(f"[dry-run] -> {kind}:{handle}{via}: (photo {path})")
         return
     if sys.platform != "darwin":
         raise SendError("Sending requires macOS with Messages signed in.")
-    if service not in _SERVICE_TYPES:
+    if kind == "group":
+        script = _SEND_FILE_TO_GROUP
+    elif service not in _SERVICE_TYPES:
         raise SendError(f"Can't send via {service!r}")
-    script = _SEND_FILE_TO_PERSON.replace("{service}", _SERVICE_TYPES[service])
+    else:
+        script = _SEND_FILE_TO_PERSON.replace("{service}", _SERVICE_TYPES[service])
     try:
         result = subprocess.run(["osascript", "-", str(path), handle], input=script,
                                 capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
