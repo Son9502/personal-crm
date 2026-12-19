@@ -5,6 +5,7 @@ import { friendlyDay } from '../dates.ts'
 import type { Holiday, Occasion, OccasionKind } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import { fmtDay } from '../prefs.ts'
+import { PLACEHOLDERS } from '../format.ts'
 
 interface Props {
   contactId: number
@@ -114,7 +115,7 @@ function OccasionRow({ occasion: o, onChanged }: { occasion: Occasion; onChanged
           </div>
           <div className="field">
             <label htmlFor={`occ-tpl-${o.id}`}>
-              Template (optional; {'{first}'} {'{last}'} {'{name}'} {'{label}'} {'{greeting}'} {'{years}'}; empty = default)
+              Template (optional; {PLACEHOLDERS}; empty = default)
             </label>
             <input id={`occ-tpl-${o.id}`} value={template} onChange={(e) => setTemplate(e.target.value)} />
           </div>

@@ -71,7 +71,9 @@ export default function Help() {
             through a <Link to="/tags">tag</Link>) and custom dates.</li>
           <li><strong>Drafts</strong>: a few days before each one (3 by default; each occasion and holiday
             can change it) a draft is written: your personal message, else a tag's, else one from the
-            holiday's pool, else the default template.</li>
+            holiday's pool, else the default template. Besides {'{first}'} and {'{greeting}'}, messages can say
+            {' {partner}'}, {'{kids}'}, {'{age}'}, {'{nth}'}, {'{years_known}'} and {'{met_at}'}, filled in from their
+            family, birthday and how you met; someone without one gets another message, never a blank.</li>
           <li><strong>You approve</strong>: in <Link to="/drafts">Drafts</Link>, by replying to the digest
             text, or with <Cmd>crm approve</Cmd>. Nothing is ever sent without it, and editing an approved
             message sends it back to draft.</li>

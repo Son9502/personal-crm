@@ -73,6 +73,12 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   again** finds it. Carmen never makes a group itself. `crm circle chat`.
 - **Chats name members by any of their numbers or emails**, not only the main one; and
   the demo never looks in your real Messages for chats.
+- **More placeholders, from what Carmen knows:** `{partner}`, `{kids}` ("Ava, Leo and Mia"),
+  `{age}`, `{nth}` ("30th"), `{years_known}` and `{met_at}`, from Family, their birthday's
+  year and How you met. A message that needs one someone doesn't have isn't used for them:
+  a pool picks another, otherwise the default is used and the draft says what's missing.
+  Also fixed: `{first}` and `{last}` in holiday and birthday drafts now follow a first or
+  last name you set by hand.
 
 ## v5: Carmen, send times, photos, events, connections and a new look
 

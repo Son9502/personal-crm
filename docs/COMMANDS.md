@@ -59,6 +59,9 @@ crm contact list --tag family              # --sort name (default), id, or recen
 crm message add Christmas "Merry Christmas Mom, love you!" --contact 1
 crm message add Christmas "Happy holidays, {first}!" --tag coworkers
 crm message add Christmas "Merry Christmas, {first}! 🎄" --pool   # add several for variety
+crm message add Christmas "Merry Christmas, {first}, {partner} and {kids}!" --tag family
+#   {partner} {kids} {age} {nth} {years_known} {met_at} come from family, their birthday and how you met;
+#   someone without one gets another pool message or the default (the draft says why)
 crm message import Christmas christmas.txt # a pool from a file, one message per line
 crm reroll 12                              # swap a pool draft for a different pool message
 crm message list --holiday Christmas
@@ -196,7 +199,7 @@ crm snooze 4 --days 14                                # not now
 | nickname | Jo | optional; `{first}` uses it instead of the first word of the name |
 | kind | person / group | |
 | handle | +12065550101, email, or chat id | groups use the id from `crm chats` |
-| birthday | 1995-03-14 or 03-14 | year enables `{years}` in templates |
+| birthday | 1995-03-14 or 03-14 | year enables `{years}`, `{nth}` and `{age}` in templates |
 | anniversary | 2021-09-18 | |
 | holidays | Christmas;New Year | any names from `crm holiday list` (case doesn't matter) |
 | tags | family;close-friends | made if new; they also get holidays given to those tags |
