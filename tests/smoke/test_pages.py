@@ -260,3 +260,20 @@ def test_a_group_chat_takes_an_attachment_and_a_circle_offers_one(page):
     panel.get_by_role("button", name="Close").click()
     expect(panel).to_have_count(0)
     assert page.problems.items == []
+
+
+def test_improve_in_the_demo_says_it_has_no_ollama_and_settings_has_suggestions(page):
+    """Only looks: the demo has no Ollama, so Improve says so (and asks nothing)."""
+    page.app("/drafts")
+    cards = page.locator("article.draft")
+    expect(cards.first).to_be_visible()
+    first = next(i for i in range(cards.count()) if cards.nth(i).get_by_role("button", name="Improve").count())
+    card = cards.nth(first)                      # by position: its Improve button goes while the panel is open
+    card.get_by_role("button", name="Improve").click()
+    expect(card.get_by_role("region", name="Improve")).to_contain_text("The demo has no Ollama")
+    card.get_by_role("button", name="Close").click()
+    expect(card.get_by_role("region", name="Improve")).to_have_count(0)
+    page.app("/settings?section=suggestions")
+    expect(page.get_by_role("heading", name="Suggestions (Improve)")).to_be_visible()
+    expect(page.get_by_text("Ollama isn’t set up yet")).to_be_visible()
+    assert page.problems.items == []

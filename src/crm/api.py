@@ -42,6 +42,7 @@ from . import (
     family,
     gifts,
     holidays,
+    improve,
     maccalendar,
     maccontacts,
     manage,
@@ -111,11 +112,21 @@ class ContactEdit(BaseModel):
     service: str | None = None
     timezone: str | None = None
     wants_personal: bool | None = None
+    llm_private: bool | None = None   # keep their about line etc. out of the local model
     tags: list[str] | None = None
     other_handles: list[str] | None = None
     first_name: str | None = None     # "" = the first word of the name again
     last_name: str | None = None      # "" = the last word of the name again
     send_via: Literal["messages", "whatsapp"] | None = None   # whatsapp: one-tap send
+
+
+class ImproveMode(BaseModel):
+    mode: Literal["fix", "versions", "shorter", "warmer", "personal"]
+
+
+class ImproveText(ImproveMode):
+    text: str = Field(max_length=4000)
+    contact_id: int
 
 
 class OccasionIn(BaseModel):
@@ -980,6 +991,17 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         """Its own send time, or "" to go back to the holiday's time or the daily run time.
         Doesn't need approving again: the text hasn't changed."""
         return {"send_at": service.set_send_time(conn, outbox_id, payload.send_at)}
+
+    @app.post("/outbox/{outbox_id}/improve", dependencies=guarded)
+    def outbox_improve(outbox_id: int, payload: ImproveMode, conn=Depends(get_conn)):
+        """Suggestions from the local model for an unsent message (nothing changes: use one with
+        PATCH /outbox/{id})."""
+        return improve.for_message(conn, settings, outbox_id, payload.mode, date.today())
+
+    @app.post("/improve", dependencies=guarded)
+    def improve_text(payload: ImproveText, conn=Depends(get_conn)):
+        """Suggestions for text you're writing to someone (Write a message). Nothing is saved."""
+        return improve.suggest(conn, settings, payload.text, payload.contact_id, payload.mode, date.today())
 
     @app.post("/outbox/{outbox_id}/redraft", dependencies=guarded)
     def redraft(outbox_id: int, conn=Depends(get_conn)):

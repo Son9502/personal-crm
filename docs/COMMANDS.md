@@ -83,6 +83,9 @@ crm holiday edit "New Year" --send-at midnight --exact   # everyone at exactly m
 crm plan                     # draft anything coming up within each occasion's lead_days
 crm outbox --status draft    # review
 crm edit 4 "Merry Christmas, Alex! Miss you"
+crm improve 4                # suggestions from Ollama on this Mac: fix typos (the default)
+crm improve 4 --mode versions   # or shorter, warmer, personal; nothing changes until you crm edit
+crm contact edit 4 --private    # keep their about line, reminders and catch-ups out of Personalize
 crm approve 4 5 6            # nothing sends until approved
 crm approve --holiday Christmas --source pool   # in bulk: shows them, asks first
 crm skip --holiday Halloween --tag coworkers     # bulk skip works the same way
@@ -203,4 +206,4 @@ crm snooze 4 --days 14                                # not now
 | anniversary | 2021-09-18 | |
 | holidays | Christmas;New Year | any names from `crm holiday list` (case doesn't matter) |
 | tags | family;close-friends | made if new; they also get holidays given to those tags |
-| notes | College roommate | private, encrypted, sent to the LLM only if enabled |
+| notes | College roommate | private, encrypted; sent to the LLM only for rewording (if on) or Personalize (if allowed) |

@@ -976,3 +976,11 @@ a.tile.zero .tile-n { color: var(--muted); font-weight: 500; }
   .reach-actions { width: 100%; }
   .cal-title { font-size: 1.25rem; min-width: 0; }
 }
+
+/* Improve: suggestions from the local model */
+.improve { margin: 0.25rem 0; padding: 0.75rem; border: 1px solid var(--line); border-radius: 8px; }
+.improve button.on { border-color: var(--accent); }
+.improve-suggestion { padding-top: 0.5rem; border-top: 1px solid var(--line); }
+.improve-suggestion p { margin: 0; }
+.improve ins { background: color-mix(in srgb, var(--accent) 22%, transparent); text-decoration: none; border-radius: 3px; }
+.improve del { color: var(--muted); text-decoration: line-through; }

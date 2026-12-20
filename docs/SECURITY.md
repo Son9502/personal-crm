@@ -54,8 +54,12 @@ What the app reads, what it stores, and how it's locked down.
   with a one-time link (works once, for a minute, only on this Mac, never through
   Tailscale); the token never goes in a URL. `crm phone off` logs every phone out. The app's pages may only load their own files and talk only to
   this server (Content-Security-Policy), and can't be framed by another site.
-- **LLM is opt-in and local** (Ollama). Only first name, occasion and notes are sent, and
-  only to Ollama on this Mac: an Ollama cloud model (`…-cloud`) or a `CRM_OLLAMA_URL` on
+- **LLM is opt-in and local** (Ollama). Rewording default drafts is off unless you turn it
+  on (Settings → Suggestions); then only first name, occasion and notes are sent. **Improve**
+  sends only when you ask: the draft, first name and occasion, and for Personalize a few facts
+  (family, how you met, and, if Settings allows and the contact isn't marked private, the
+  about line, a reminder due soon, a recent catch-up or event). Never message text, gift
+  ideas or notes about the person. All of it goes only to Ollama on this Mac: an Ollama cloud model (`…-cloud`) or a `CRM_OLLAMA_URL` on
   another machine is refused (drafts keep their text, and the daily digest says why)
   unless you set `CRM_OLLAMA_ALLOW_REMOTE=1`.
 - **Activity is counts only:** `sync-stats` stores how many messages you sent and received

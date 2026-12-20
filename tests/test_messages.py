@@ -118,6 +118,11 @@ def test_pool_pick_is_random_among_the_holidays_messages(env):
 
 def test_default_drafts_only_are_reworded(env, monkeypatch):
     settings, conn = env
+    from dataclasses import replace
+
+    from crm import prefs
+    settings = replace(settings, ollama_model="llama3.2:3b")
+    prefs.save(conn, {"reword_drafts": "on"})            # off by default: see test_improve.py
     calls = []
     monkeypatch.setattr("crm.drafts.polish_with_llm",
                         lambda body, *a: calls.append(body) or body + " (polished)")

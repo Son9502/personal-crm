@@ -4,6 +4,7 @@ import { daysFromToday, friendlyDay } from '../dates.ts'
 import { WORDS } from '../attachments.ts'
 import type { OutboxItem } from '../types.ts'
 import AttachmentBox from './AttachmentBox.tsx'
+import Improve from './Improve.tsx'
 import Avatar from './Avatar.tsx'
 import { usePhotoIds } from '../photoIds.ts'
 import SendNowButton from './SendNowButton.tsx'
@@ -33,8 +34,9 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
   const [opened, setOpened] = useState(false)   // tapped "Send on WhatsApp": ask whether it went
   const [timing, setTiming] = useState(false)   // choosing its own send time
   const [sendAt, setSendAt] = useState(item.send_at ?? '')
+  const [improving, setImproving] = useState(false)   // the Improve panel is open
 
-  async function run(action: () => Promise<unknown>) {
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
     setBusy(true)
     setError(null)
     try {
@@ -42,8 +44,10 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
       setEditing(false)
       setTiming(false)
       onChanged()
+      return true
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong')
+      return false
     } finally {
       setBusy(false)
     }
@@ -121,6 +125,14 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
         item.body.trim()
           ? <p className="body">{item.body}</p>
           : <p className="body muted">Just the {item.attachment ? WORDS[item.attachment] : 'attachment'}, no text.</p>
+      )}
+
+      {improving && !editing && (
+        <Improve text={item.body} outboxId={item.id} onClose={() => setImproving(false)}
+          onUse={(t) => run(() => patch(path, { body: t }))} />
+      )}
+      {item.status === 'approved' && improving && !editing && (
+        <p className="muted small">Using one sends it back to draft, so you approve the new text.</p>
       )}
 
       {!editing && <AttachmentBox item={item} onChanged={onChanged} />}
@@ -230,6 +242,10 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
                 approveFirst={canApproveAndSend} onDone={onChanged} />
             )}
             {unsent && <button disabled={busy} onClick={() => setEditing(true)}>Edit</button>}
+            {unsent && item.body.trim() && !improving && (
+              <button disabled={busy} title="Fix typos, other versions, shorter, warmer or personal: from the model on this Mac"
+                onClick={() => setImproving(true)}>Improve</button>
+            )}
             {unsent && !onWhatsApp && (
               <button disabled={busy} title="Send it at a time of your choosing on its day"
                 onClick={() => setTiming(true)}>{item.send_at ? 'Change time' : 'Set time'}</button>

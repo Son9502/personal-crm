@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { todayIso } from '../dates.ts'
 import { addMinutes, fmtClock, fmtDateTime, fmtDay, type Prefs } from '../prefs.ts'
 import { PrefsContext } from '../prefsContext.ts'
+import { useSendStatus } from '../status.ts'
 import { useAction } from '../useAction.ts'
 import PhoneSection from '../components/PhoneSection.tsx'
 import { CleanupSection, StartOverSection } from '../components/CleanupSection.tsx'
@@ -17,6 +18,7 @@ const SECTIONS = [
   { key: 'lists', label: 'Lists' },
   { key: 'reach-out', label: 'Reach-out reminders' },
   { key: 'daily-run', label: 'Daily run' },
+  { key: 'suggestions', label: 'Suggestions' },
   { key: 'phone', label: 'Phone' },
   { key: 'export', label: 'Export' },
   { key: 'tidy-up', label: 'Tidy-up' },
@@ -82,6 +84,7 @@ export default function Settings() {
   const section: Section = SECTIONS.some((x) => x.key === asked) ? asked as Section : 'appearance'
   const go = (key: Section) => { setFlash(null); setParams({ section: key }, { replace: true }) }
 
+  const { llm } = useSendStatus()
   if (!info) return <main className="page"><h1>Settings</h1><p className="muted">Loading…</p></main>
   const v = info.values
   const run = info.daily_run
@@ -184,6 +187,25 @@ export default function Settings() {
               rhythm show up on <Link to="/reach-out">Reach out</Link>, in the digest and the menu bar. Turn them off for a
               tag on its page under Tags, or for one person on their page (Keep in touch → Off). Someone with their own
               interval still gets theirs when their tag is off. Your own follow-up reminders aren’t affected.</p>
+          </section>
+        )}
+        {section === 'suggestions' && (
+          <section className="card stack">
+            <h2>Suggestions (Improve)</h2>
+            <p className="muted small"><strong>Improve</strong> on a draft or in Write a message asks the model on this
+              Mac (Ollama) to fix typos, suggest versions, or make it shorter, warmer or personal. Nothing changes until
+              you pick one, and nothing leaves this Mac. {llm ? '' : 'Ollama isn’t set up yet: see Help → Improve.'}</p>
+            <Choices name="personalize" label="Personalize may use" value={v.personalize}
+              options={info.choices.personalize} onPick={pick} busy={act.busy} />
+            <p className="muted small">Everything: their family, how you met, their age on a birthday, their about line,
+              a reminder about them, and a call or event with them in the last few weeks. Only family and how you met:
+              the first two. Never gift ideas, dated notes or your messages. To keep one person’s about line, reminders
+              and catch-ups out, tick “Keep … out of Improve suggestions” when editing them.</p>
+            <Choices name="reword_drafts" label="Reword new default drafts automatically" value={v.reword_drafts}
+              options={info.choices.reword_drafts} onPick={pick} busy={act.busy} />
+            <p className="muted small">On: each new holiday or birthday draft that would get the built-in greeting is
+              reworded by the model before you see it (as it was before, with CRM_OLLAMA_MODEL set). Off: drafts stay as
+              written, and you ask with Improve when you want.</p>
           </section>
         )}
         {section === 'daily-run' && (

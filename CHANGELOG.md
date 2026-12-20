@@ -79,6 +79,12 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   a pool picks another, otherwise the default is used and the draft says what's missing.
   Also fixed: `{first}` and `{last}` in holiday and birthday drafts now follow a first or
   last name you set by hand.
+- **Improve:** suggestions for a draft from Ollama on your Mac: **Fix typos** (changes
+  highlighted), **3 versions**, **Shorter**, **Warmer** and **Personalize** (one sentence from
+  what Carmen knows, saying what it used). Nothing changes until you pick one. Settings →
+  Suggestions sets what Personalize may use; a contact can be kept private. `crm improve`.
+- **Changed: default drafts are no longer reworded by themselves** when Ollama is set up.
+  Turn **Reword default drafts** on in Settings → Suggestions to get that back.
 
 ## v5: Carmen, send times, photos, events, connections and a new look
 

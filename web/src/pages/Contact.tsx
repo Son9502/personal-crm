@@ -409,6 +409,7 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
   const [tags, setTags] = useState(contact.tags.join(', '))
   const [others, setOthers] = useState(contact.other_handles.join(', '))
   const [wantsPersonal, setWantsPersonal] = useState(Boolean(contact.wants_personal))
+  const [llmPrivate, setLlmPrivate] = useState(Boolean(contact.llm_private))
   const [notes, setNotes] = useState(contact.notes ?? '')
 
   async function submit(e: FormEvent) {
@@ -430,6 +431,7 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
     }
     if (timezone !== (contact.timezone ?? '')) changes.timezone = timezone
     if (wantsPersonal !== Boolean(contact.wants_personal)) changes.wants_personal = wantsPersonal
+    if (llmPrivate !== Boolean(contact.llm_private)) changes.llm_private = llmPrivate
     if (notes !== (contact.notes ?? '')) changes.notes = notes
     const newTags = splitTags(tags)
     if (newTags.join('\n') !== contact.tags.join('\n')) changes.tags = newTags
@@ -534,6 +536,12 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
         <input type="checkbox" checked={wantsPersonal} onChange={(e) => setWantsPersonal(e.target.checked)} />
         Flag holiday drafts when there's no personal message for them
       </label>
+      {contact.kind === 'person' && (
+        <label className="check">
+          <input type="checkbox" checked={llmPrivate} onChange={(e) => setLlmPrivate(e.target.checked)} />
+          Keep their about line, reminders and catch-ups out of Improve suggestions
+        </label>
+      )}
       {error && <p className="error">{error}</p>}
       <div className="actions"><button className="primary" disabled={busy}>Save</button></div>
     </form>

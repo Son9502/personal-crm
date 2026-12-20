@@ -106,6 +106,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M78 | First and Last, editing a link, the graph's glide | None |
 | M79 | Group chats: attachments, and starting one with a circle | One photo to a group chat you're in (it reaches everyone in it) |
 | M80 | Placeholders from what Carmen knows | None (drafts only; skip them after) |
+| M81 | Improve: suggestions from Ollama | None (drafts only; skip them after) |
 
 ### M1. Setup and encryption
 
@@ -1526,8 +1527,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 24 passed`, `Tests 204 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 204 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 26 passed`, `Tests 213 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 213 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1564,8 +1565,8 @@ About 5 minutes. Needs `uv pip install -e ".[smoke]"` and `.venv/bin/playwright 
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 71.1 | `pytest` | `… passed, 69 deselected`: the smoke tests are left out of the everyday run | |
-| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `69 passed` in under a minute; no browser window opens | |
+| 71.1 | `pytest` | `… passed, 70 deselected`: the smoke tests are left out of the everyday run | |
+| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `70 passed` in under a minute; no browser window opens | |
 | 71.3 | While `crm demo` (or `crm serve`) is running, `pytest -m smoke` again | Still passes: it uses its own port and folder; your demo's data is unchanged afterwards | |
 | 71.4 | In `web/src/pages/Tags.tsx`, add `throw new Error('test')` as the first line of `Tags()`; `cd web && npx vite build`, then `pytest -m smoke -k tags` | The two `/tags` tests fail with "page error: … test"; `smoke-failures/` has their screenshots. Undo the change, rebuild, delete `smoke-failures/` | |
 | 71.5 | Rename `web/dist` for a moment, `pytest -m smoke -rs` | All skipped: "build the web app first". Rename it back | |
@@ -1732,6 +1733,32 @@ People & gifts → Family, a birthday with a year and How you met filled in; B w
 | 80.9 | Someone with a first name set by hand (e.g. name "Dr. Grace Liu", first name Grace) | `{first}` in their holiday draft is "Grace" | |
 | 80.10 | `crm help message` | The placeholders, the new ones and what happens without a value | |
 | 80.11 | Skip every draft this made; delete the test messages | Nothing goes out | |
+
+### M81. Improve: suggestions from Ollama
+
+About 15 minutes. Sends nothing. Needs Ollama running with a model pulled
+(`ollama pull llama3.2:3b`), `CRM_OLLAMA_MODEL` in `.env` and `make restart` (this PR adds
+migration 0040). Use someone (A) with a partner, kids, How you met and an about line, and a
+draft for them you can skip afterwards (e.g. Contact → Write a message for a few days away).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 81.1 | Drafts → A's draft → **Edit**, make it `hope u have a grate one`, Save; then **Improve** | Buttons Fix typos, 3 versions, Shorter, Warmer, Personalize and Close; the draft text is unchanged | |
+| 81.2 | **Fix typos** | "Asking the model on this Mac…", then the fix with **grate** struck out and **great** highlighted; "u" left alone; "From llama3.2:3b, on this Mac…" | |
+| 81.3 | **Keep mine** | The panel closes; the draft is unchanged | |
+| 81.4 | Improve → Fix typos on a draft with no typos | "No typos found." | |
+| 81.5 | Improve → **3 versions**, then **Use this** on the second | Up to three rewordings, A's name kept in each; the draft now reads the one you picked (still a draft, not approved) | |
+| 81.6 | Improve → **Shorter**, then **Warmer** | Shorter ones are shorter; warmer ones are warmer. Nothing changes until Use this | |
+| 81.7 | Improve → **Personalize** | Two versions, each adding one sentence, with **Used:** under each (e.g. "partner Sam", "how you met"). Read them: a small model can get facts wrong | |
+| 81.8 | Settings → **Suggestions** → Personalize: **Only family and how you met**; Personalize again | Used: lines only ever name family or how you met (never the about line or a reminder) | |
+| 81.9 | Set it to **Off**; Personalize | "Personalize is off in Settings → Suggestions"; set it back to Everything | |
+| 81.10 | A's page → Edit → tick **Keep their about line, reminders and catch-ups out of Improve suggestions**, Save; Personalize | Only family and how you met are used. Untick it again | |
+| 81.11 | Contact → Write a message: type `see u soon`, then **Improve…** → Warmer → Use this | The suggestion goes into the box (not saved yet); Save or Cancel as usual | |
+| 81.12 | `crm improve <A's draft id> --mode versions` | Numbered suggestions and "Use one: crm edit … \"...\""; the draft unchanged | |
+| 81.13 | Stop Ollama (quit it from the menu bar); Improve → Fix typos | "Couldn't reach Ollama at http://127.0.0.1:11434: is it running?…"; start it again | |
+| 81.14 | Settings → Suggestions | **Reword default drafts** is **Off** (new: drafts are no longer reworded by themselves). Turn it **On** only if you want the old behaviour | |
+| 81.15 | `make demo` → Drafts → a draft → **Improve** | "The demo has no Ollama, so Improve is off here." and Close; no model is asked | |
+| 81.16 | Skip the drafts you used | Nothing goes out | |
 
 ## 3. When to run what
 
