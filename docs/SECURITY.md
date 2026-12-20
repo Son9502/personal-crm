@@ -59,7 +59,9 @@ What the app reads, what it stores, and how it's locked down.
   sends only when you ask: the draft, first name and occasion, and for Personalize a few facts
   (family, how you met, and, if Settings allows and the contact isn't marked private, the
   about line, a reminder due soon, a recent catch-up or event). Never message text, gift
-  ideas or notes about the person. All of it goes only to Ollama on this Mac: an Ollama cloud model (`…-cloud`) or a `CRM_OLLAMA_URL` on
+  ideas or notes about the person. With **Match my style** on (off by default), also up to
+  five messages you sent through Carmen, with every contact's and family member's name
+  hidden, never ones to a private contact. All of it goes only to Ollama on this Mac: an Ollama cloud model (`…-cloud`) or a `CRM_OLLAMA_URL` on
   another machine is refused (drafts keep their text, and the daily digest says why)
   unless you set `CRM_OLLAMA_ALLOW_REMOTE=1`.
 - **Activity is counts only:** `sync-stats` stores how many messages you sent and received

@@ -107,6 +107,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M79 | Group chats: attachments, and starting one with a circle | One photo to a group chat you're in (it reaches everyone in it) |
 | M80 | Placeholders from what Carmen knows | None (drafts only; skip them after) |
 | M81 | Improve: suggestions from Ollama | None (drafts only; skip them after) |
+| M82 | Improve: match my style | None (drafts only; skip them after) |
 
 ### M1. Setup and encryption
 
@@ -1527,8 +1528,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 26 passed`, `Tests 213 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 213 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 26 passed`, `Tests 214 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 214 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1759,6 +1760,22 @@ draft for them you can skip afterwards (e.g. Contact → Write a message for a f
 | 81.14 | Settings → Suggestions | **Reword default drafts** is **Off** (new: drafts are no longer reworded by themselves). Turn it **On** only if you want the old behaviour | |
 | 81.15 | `make demo` → Drafts → a draft → **Improve** | "The demo has no Ollama, so Improve is off here." and Close; no model is asked | |
 | 81.16 | Skip the drafts you used | Nothing goes out | |
+
+### M82. Improve: match my style
+
+About 5 minutes. Sends nothing. Needs what M81 needs, and a few messages you've sent
+through Carmen (written by you, not the built-in greeting).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 82.1 | Settings → Suggestions | **Match my style** is there, **Off** | |
+| 82.2 | A draft → Improve → 3 versions | The footer says "From …, on this Mac." with nothing about style | |
+| 82.3 | Turn Match my style **On**; Improve → 3 versions on the same draft | The footer adds "matching your style from N of your sent messages" (up to 5); the versions sound more like you (your capitals, punctuation, emoji) | |
+| 82.4 | Read the versions | None mentions anyone or anything from your other messages (another person's name, a place) | |
+| 82.5 | Improve → Fix typos | No style line: Fix typos doesn't use it | |
+| 82.6 | Edit someone you've sent a message to, tick "Keep … out of Improve suggestions"; 3 versions again | N is one lower (or the same, if older messages fill in); untick it again | |
+| 82.7 | `crm improve <id> --mode versions` | Ends with "(matching your style from N of your sent messages)" | |
+| 82.8 | Turn Match my style **Off** again if you prefer; skip the drafts you used | Nothing goes out | |
 
 ## 3. When to run what
 

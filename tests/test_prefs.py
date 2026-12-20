@@ -39,7 +39,7 @@ def test_defaults_and_saving(env):
                                 "send_spread": "0", "page_size": "25", "import_ticked": "all", "reach_out": "on",
                                 "tidy_archive_months": "12", "tidy_protected_months": "36", "tidy_add_min": "10",
                                 "erase_skipped_days": "30", "daily_run_time": "09:05",
-                                "personalize": "all", "reword_drafts": "off"}
+                                "personalize": "all", "match_style": "off", "reword_drafts": "off"}
     values = prefs.save(conn, {"theme": "DARK", "page_size": "all", "daily_run_time": "8:30"})
     assert (values["theme"], values["page_size"], values["daily_run_time"]) == ("dark", "0", "08:30")
     assert prefs.load(conn)["theme"] == "dark"

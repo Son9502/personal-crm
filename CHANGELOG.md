@@ -83,6 +83,8 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   highlighted), **3 versions**, **Shorter**, **Warmer** and **Personalize** (one sentence from
   what Carmen knows, saying what it used). Nothing changes until you pick one. Settings →
   Suggestions sets what Personalize may use; a contact can be kept private. `crm improve`.
+- **Match my style** (Settings → Suggestions, off to start): Improve's rewordings are shown
+  up to five messages you sent through Carmen, names hidden, so they sound like you.
 - **Changed: default drafts are no longer reworded by themselves** when Ollama is set up.
   Turn **Reword default drafts** on in Settings → Suggestions to get that back.
 

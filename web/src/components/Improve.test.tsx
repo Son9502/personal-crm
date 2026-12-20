@@ -66,6 +66,7 @@ test('Personalize while writing: sends the text and who it\'s for, shows what ea
   expect(server.calls.find((c: Call) => c.method === 'POST')).toMatchObject(
     { path: '/improve', body: { mode: 'personal', text: 'Merry Christmas, Maya!', contact_id: 5 } })
   expect(screen.queryByRole('button', { name: 'Keep mine' })).toBeNull()      // only for fixes
+  expect(screen.getByText(/From llama3.2:3b, on this Mac\. Read it/)).toBeTruthy()   // no style line
   await user.click(screen.getAllByRole('button', { name: 'Use this' })[1])
   expect(used).toHaveBeenCalledWith('Merry Christmas, Maya! How was the climbing trip?')
 })
@@ -91,4 +92,13 @@ test('without Ollama it says how to set it up (or that the demo has none), and a
   show({ text: 'Hi', outboxId: 12 }, { llm: false, demo: true })
   expect(screen.getByText(/The demo has no Ollama/)).toBeTruthy()
   expect(server.calls).toEqual([])
+})
+
+test('with Match my style it says how many of your messages it was shown', async () => {
+  const user = userEvent.setup()
+  server.on('POST /outbox/12/improve', result({ mode: 'versions', style: 5,
+    suggestions: [{ text: 'merry xmas maya!! 🎄', used: [] }] }))
+  show({ text: 'Merry Christmas, Maya!', outboxId: 12 })
+  await user.click(screen.getByRole('button', { name: '3 versions' }))
+  expect(await screen.findByText(/matching your style from 5 of your sent messages\./)).toBeTruthy()
 })
