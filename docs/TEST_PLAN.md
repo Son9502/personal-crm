@@ -105,6 +105,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M77 | A tag's page: members, holidays, report | None |
 | M78 | First and Last, editing a link, the graph's glide | None |
 | M79 | Group chats: attachments, and starting one with a circle | One photo to a group chat you're in (it reaches everyone in it) |
+| M80 | Placeholders from what Carmen knows | None (drafts only; skip them after) |
 
 ### M1. Setup and encryption
 
@@ -1525,8 +1526,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 24 passed`, `Tests 203 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 203 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 24 passed`, `Tests 204 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 204 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1711,6 +1712,26 @@ won't mind (or skip 79.4–79.5 and use the dry run for 79.3). 79.7–79.10 send
 | 79.9 | A circle whose people you already have a group with (exactly them) → Group chat | "You already have a group with exactly them:" with its name and last message day; **Add it to Carmen** makes it a contact and opens it | |
 | 79.10 | Group chat again on that circle | The group now says **Open <name>** instead of Add | |
 | 79.11 | `make demo` → Connections → Group chat by Book club | "the demo doesn't look in Messages", no real chats listed | |
+
+### M80. Placeholders from what Carmen knows
+
+About 10 minutes. Sends nothing: skip the drafts it makes at the end. Use two people with a
+holiday coming up (or a test holiday a few days away): A with a partner and kids under
+People & gifts → Family, a birthday with a year and How you met filled in; B with none of that.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 80.1 | Holidays → that holiday → write a message, scope **pool** | The placeholder list shows `{partner} {kids} {age} {nth} {years_known} {met_at}` too | |
+| 80.2 | Add two pool messages: `Merry Christmas, {first}, {partner} and {kids}!` and `Happy holidays, {first}!` | Both saved | |
+| 80.3 | **Check for new drafts** (or `crm plan`) | A gets either one, filled in ("…, Sam and Ava and Leo!"); **B always gets "Happy holidays, B!"**, never a blank | |
+| 80.4 | Remove the plain pool message; skip B's draft; Check for new drafts again (or **Redraft** B's) | B gets the default greeting, with a note: "Every … pool message needs {partner} and {kids}, which isn't known for them…" | |
+| 80.5 | Add a partner to B under Family, then **Redraft** B's draft | Now filled in with the partner's first name; the kids part still needs kids, so still the default until B has some | |
+| 80.6 | A's birthday occasion → Template: `Happy {nth}, {first}! {age} looks good on you` | The next birthday draft reads "Happy 30th, A! 30 looks good on you" (their age that day) | |
+| 80.7 | The same template on someone whose birthday has no year | The default birthday message, with a note that it needs `{nth}` | |
+| 80.8 | A tag message `{years_known} years since {met_at}, {first}!` for someone met at "UW" in 2019 | "7 years since UW, …!" | |
+| 80.9 | Someone with a first name set by hand (e.g. name "Dr. Grace Liu", first name Grace) | `{first}` in their holiday draft is "Grace" | |
+| 80.10 | `crm help message` | The placeholders, the new ones and what happens without a value | |
+| 80.11 | Skip every draft this made; delete the test messages | Nothing goes out | |
 
 ## 3. When to run what
 
