@@ -341,6 +341,9 @@ def build_parser() -> argparse.ArgumentParser:
     ce.add_argument("--private", action=argparse.BooleanOptionalAction, default=None, dest="llm_private",
                     help="keep their about line, reminders and recent catch-ups out of what the local model "
                          "is told (crm improve --mode personal)")
+    ce.add_argument("--call", metavar="WORDS", dest="terms",
+                    help='what you call them, for {term}: "bro" or "sis, queen" (one is picked each time); '
+                         '"" clears it')
     ce.add_argument("--first", metavar="NAME",
                     help='their first name, when the full name doesn\'t start with it; "" = the first word again')
     ce.add_argument("--last", metavar="NAME",
@@ -593,6 +596,15 @@ def build_parser() -> argparse.ArgumentParser:
     tev.add_argument("--reach-out", action=argparse.BooleanOptionalAction, default=None,
                      help="--no-reach-out: no 'it's been a while' reminders for its people (unless they "
                           "have their own interval); --reach-out turns them back on")
+    tcall = _command(tsub, "call", "set what you call everyone with a tag, for {term}",
+                     "Only people with nothing set yet, unless --replace. Several words, comma-"
+                     "separated: one is picked for each message. Each person's own (crm contact "
+                     "edit --call) can be changed after.",
+                     ['crm tag call brothers bro', 'crm tag call girls "queen, sis"',
+                      'crm tag call family fam --replace'])
+    tcall.add_argument("tag")
+    tcall.add_argument("words", help='"bro", or several: "sis, queen"')
+    tcall.add_argument("--replace", action="store_true", help="also change people who already have their own")
     td = _command(tsub, "delete", "delete a tag from every contact",
                   "Holidays it gave are taken back; unsent messages for them are skipped.",
                   ["crm tag delete gym"])
@@ -1697,7 +1709,7 @@ def _contact(args, conn, settings, today) -> int:
                       service=args.service, timezone=args.timezone,
                       wants_personal=args.wants_personal, nickname=args.nickname,
                       first_name=args.first, last_name=args.last, send_via=args.send_via,
-                      llm_private=args.llm_private)
+                      llm_private=args.llm_private, terms=args.terms)
         if any(v is not None for v in fields.values()) or others is not None or (every is None and not args.send_to):
             manage.edit_contact(conn, args.id, **fields, other_handles=others)
         if every is not None:
@@ -2447,6 +2459,10 @@ def _tag(args, conn) -> int:
             reminders.set_tag_every(conn, args.tag, days)
             print(f"{tags.get(conn, args.tag)['name']}: reach out {reminders.describe_every(days)}"
                   if days else f"{args.tag}: no reach-out interval")
+    elif args.action == "call":
+        r = tags.set_terms(conn, args.tag, args.words, replace=args.replace)
+        kept = f"; {r['kept']} kept their own (--replace to change them)" if r["kept"] else ""
+        print(f"{args.tag}: {r['set']} now called {r['terms'] or 'nothing'}{kept}")
     elif args.action == "delete":
         result = tags.delete(conn, args.tag)
         extra = f"; holidays {_changes(result)}" if result["removed"] else ""

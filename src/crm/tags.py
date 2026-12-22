@@ -9,7 +9,7 @@ it runs after every change here and before planning.
 
 from __future__ import annotations
 
-from . import holidays, manage
+from . import drafts, holidays, manage
 from .errors import UserError
 
 # ---------- tags ----------
@@ -72,6 +72,22 @@ def members(conn, name: str):
            WHERE ct.tag_id = ? ORDER BY c.name""",
         (tag["id"],),
     ).fetchall()
+
+
+def set_terms(conn, name: str, terms: str, *, replace: bool = False) -> dict:
+    """Set what you call everyone with this tag ("bro, king"): only people with none yet,
+    unless `replace`. Returns how many were set and how many kept their own."""
+    stored = drafts.check_terms_or_error(terms)
+    people = members(conn, name)
+    changed = kept = 0
+    for c in people:
+        if c["terms"] and not replace:
+            kept += 1
+        elif c["terms"] != stored:
+            conn.execute("UPDATE contacts SET terms = ? WHERE id = ?", (stored, c["id"]))
+            changed += 1
+    conn.commit()
+    return {"set": changed, "kept": kept, "terms": stored}
 
 
 def tags_by_contact(conn) -> dict[int, list[str]]:

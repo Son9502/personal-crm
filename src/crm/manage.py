@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import holidays, occasions
+from . import drafts, holidays, occasions
 from .errors import UserError
 from .sender import SERVICES
 
@@ -29,7 +29,7 @@ def list_contacts(conn, *, archived: bool = False):
     """Everyone, by name. Archived people (tidy.py) are left out unless archived=True."""
     return conn.execute(
         """SELECT c.id, c.name, c.nickname, c.kind, c.handle, c.notes, c.service, c.timezone,
-                  c.wants_personal, c.llm_private, c.first_name, c.last_name, c.send_via, c.archived_at,
+                  c.wants_personal, c.llm_private, c.terms, c.first_name, c.last_name, c.send_via, c.archived_at,
                   c.photo_id, c.photo_source, COALESCE(c.is_me, 0) = 1 AS is_me,
                   s.service AS detected_service, COUNT(o.id) AS occasions,
                   MAX(COALESCE(a.last_sent_at, ''), COALESCE(a.last_received_at, ''),
@@ -242,7 +242,7 @@ def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str |
 def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
                  service=None, timezone=None, wants_personal=None, nickname=None,
                  other_handles=None, first_name=None, last_name=None, send_via=None,
-                 llm_private=None) -> None:
+                 llm_private=None, terms=None) -> None:
     """Change fields in place. Changing the handle keeps the same contact (and history).
 
     Pass notes="" to clear the notes, nickname="" to clear the nickname, first_name="" /
@@ -284,6 +284,8 @@ def edit_contact(conn, contact_id: int, *, name=None, handle=None, notes=None,
         updates["wants_personal"] = int(bool(wants_personal))
     if llm_private is not None:
         updates["llm_private"] = int(bool(llm_private))
+    if terms is not None:            # "" clears
+        updates["terms"] = drafts.check_terms_or_error(terms)
     if send_via is not None or ("handle" in updates and contact["send_via"] == "whatsapp"):
         from .onetap import check_via
         updates["send_via"] = check_via(contact["kind"], updates.get("handle", contact["handle"]),

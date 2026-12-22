@@ -101,6 +101,11 @@ class ContactIn(BaseModel):
     other_handles: list[str] = []
 
 
+class TagTerms(BaseModel):
+    terms: str = Field(max_length=200)
+    replace: bool = False
+
+
 class ContactEdit(BaseModel):
     """Only the fields sent change. "" clears nickname, notes or timezone; service "auto"
     goes back to the detected one. tags replaces the contact's whole tag list, and
@@ -113,6 +118,7 @@ class ContactEdit(BaseModel):
     timezone: str | None = None
     wants_personal: bool | None = None
     llm_private: bool | None = None   # keep their about line etc. out of the local model
+    terms: str | None = None          # what you call them, "bro, king" ({term}); "" clears
     tags: list[str] | None = None
     other_handles: list[str] | None = None
     first_name: str | None = None     # "" = the first word of the name again
@@ -1810,6 +1816,11 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     @app.delete("/tags/{tag}/contacts/{contact_id}", dependencies=guarded)
     def tag_remove(tag: str, contact_id: int, conn=Depends(get_conn)):
         return tags.untag_contacts(conn, tag, [contact_id])
+
+    @app.post("/tags/{tag}/terms", dependencies=guarded)
+    def tag_terms(tag: str, payload: TagTerms, conn=Depends(get_conn)):
+        """What you call everyone with the tag; only people with none yet, unless replace."""
+        return tags.set_terms(conn, tag, payload.terms, replace=payload.replace)
 
     @app.patch("/tags/{tag}", dependencies=guarded)
     def tag_rename(tag: str, payload: TagRename, conn=Depends(get_conn)):

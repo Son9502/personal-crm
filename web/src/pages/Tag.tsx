@@ -214,6 +214,7 @@ export default function Tag() {
               </ul>
               <Pager paged={pagedMembers} noun="members" />
             </section>
+            {members.length > 0 && <TagTerms tag={tag.name} onSaved={changed} />}
           </>
         )}
 
@@ -285,6 +286,45 @@ function TagHolidays({ tag, given, others, members, onChanged }: {
       )}
       <p className="muted small">Everyone in {tag} gets the holidays it gives: drafts on the day, with its messages
         below (or the default). Exclude one person from a holiday on the holiday's page.</p>
+      {act.error && <p className="error">{act.error}</p>}
+    </section>
+  )
+}
+
+/** What you call everyone in it ("bro"), for {term}: only people with none yet, unless replace. */
+function TagTerms({ tag, onSaved }: { tag: string; onSaved: (m: string) => void }) {
+  const [words, setWords] = useState('')
+  const [replace, setReplace] = useState(false)
+  const act = useAction()
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    const r = await act.run(() => post<{ set: number; kept: number; terms: string | null }>(
+      `/tags/${enc(tag)}/terms`, { terms: words, replace }))
+    if (r) {
+      setWords('')
+      onSaved(`${r.set} now called ${r.terms ?? 'nothing'}`
+        + (r.kept ? `; ${r.kept} kept their own (tick “Also change…” to change them)` : '') + '.')
+    }
+  }
+
+  return (
+    <section className="card stack" aria-label="What you call them">
+      <h2>What you call them</h2>
+      <form className="filters" onSubmit={save}>
+        <div className="field">
+          <label htmlFor="tag-terms">Call everyone in {tag}</label>
+          <input id="tag-terms" value={words} placeholder="bro · or several: sis, queen"
+            onChange={(e) => setWords(e.target.value)} />
+        </div>
+        <label className="check small">
+          <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+          Also change people who have their own
+        </label>
+        <button className="primary" disabled={act.busy || !words.trim()}>Set</button>
+      </form>
+      <p className="muted small">For {'{term}'} in messages (“Merry Christmas, {'{term}'}!”): each person gets one of
+        these words. Change one person’s on their page.</p>
       {act.error && <p className="error">{act.error}</p>}
     </section>
   )

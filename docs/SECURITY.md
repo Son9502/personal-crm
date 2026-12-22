@@ -57,7 +57,7 @@ What the app reads, what it stores, and how it's locked down.
 - **LLM is opt-in and local** (Ollama). Rewording default drafts is off unless you turn it
   on (Settings → Suggestions); then only first name, occasion and notes are sent. **Improve**
   sends only when you ask: the draft, first name and occasion, and for Personalize a few facts
-  (family, how you met, and, if Settings allows and the contact isn't marked private, the
+  (family, what you call them, how you met, and, if Settings allows and the contact isn't marked private, the
   about line, a reminder due soon, a recent catch-up or event). Never message text, gift
   ideas or notes about the person. With **Match my style** on (off by default), also up to
   five messages you sent through Carmen, with every contact's and family member's name

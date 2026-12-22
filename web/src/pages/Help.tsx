@@ -74,8 +74,9 @@ export default function Help() {
             can change it) a draft is written: your personal message, else a tag's (write several for a tag
             and each person in it gets one, like a pool), else one from the holiday's pool, else the default
             template. Besides {'{first}'} and {'{greeting}'}, messages can say
-            {' {partner}'}, {'{kids}'}, {'{age}'}, {'{nth}'}, {'{years_known}'} and {'{met_at}'}, filled in from their
-            family, birthday and how you met; someone without one gets another message, never a blank.</li>
+            {' {partner}'}, {'{kids}'}, {'{age}'}, {'{nth}'}, {'{years_known}'}, {'{met_at}'} and {'{term}'}, filled in from
+            their family, birthday, how you met and what you call them (“bro”, “sis”: set on their page, or for a whole
+            tag); someone without one gets another message, never a blank.</li>
           <li><strong>You approve</strong>: in <Link to="/drafts">Drafts</Link>, by replying to the digest
             text, or with <Cmd>crm approve</Cmd>. Nothing is ever sent without it, and editing an approved
             message sends it back to draft.</li>

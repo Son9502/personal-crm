@@ -88,6 +88,9 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 - **A tag's own pool:** a tag can have several messages for a holiday; each person in it gets
   one (the one they've gone longest without, different ones for tagmates where it can), with
   placeholders filled in for them. **Reroll** works on tag drafts.
+- **What you call them:** a `{term}` placeholder from a few words you set per person ("bro", "sis,
+  queen") or for everyone in a tag (`crm tag call`). Never guessed; someone without one never
+  gets a message that needs it. Personalize uses it too.
 - **Changed: default drafts are no longer reworded by themselves** when Ollama is set up.
   Turn **Reword default drafts** on in Settings → Suggestions to get that back.
 

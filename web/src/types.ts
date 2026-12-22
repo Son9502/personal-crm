@@ -159,6 +159,8 @@ export interface Contact {
   wants_personal: number
   /** 1: their about line, reminders and catch-ups stay out of Improve → Personalize. */
   llm_private?: number
+  /** What you call them, "bro, king": {term} is one of them */
+  terms?: string | null
   occasions: number
   last_contact: string | null
   tags: string[]

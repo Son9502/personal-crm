@@ -13,6 +13,6 @@ test('sentence: already capitalised, empty and non-letters are left alone', () =
 })
 
 test('PLACEHOLDERS lists every one a holiday message or template can use (drafts.PLACEHOLDERS)', () => {
-  const all = ['first', 'last', 'name', 'label', 'greeting', 'years', 'partner', 'kids', 'age', 'nth', 'years_known', 'met_at']
+  const all = ['first', 'last', 'name', 'label', 'greeting', 'years', 'partner', 'kids', 'age', 'nth', 'years_known', 'met_at', 'term']
   expect([...PLACEHOLDERS.matchAll(/\{(\w+)\}/g)].map((m) => m[1])).toEqual(all)
 })

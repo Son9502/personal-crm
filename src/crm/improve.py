@@ -5,7 +5,8 @@ Nothing changes until you pick a suggestion (it's then an ordinary edit). Same p
 rewording: only to Ollama on this Mac (drafts.llm_problem), never a cloud model, and never
 anything from your messages. What each mode sends:
 - fix, versions, shorter, warmer: the message and their first name.
-- personal: also a few facts (facts_for): family, how you met, an age on a birthday, and,
+- personal: also a few facts (facts_for): family, what you call them, how you met, an age
+  on a birthday, and,
   unless they're marked private (contacts.llm_private) or Settings says "basic", their
   about line, a reminder about them and a recent call or event. Never gift ideas, never
   dated notes, never message history.
@@ -82,6 +83,10 @@ def facts_for(conn, contact_id: int, today: date, *, birthday: bool = False) -> 
             re.split(r" and ", known["partner"]))
     if known["kids"]:
         add("kids", "kids' names", f"{who}'s kids: {known['kids']}", re.split(r", | and ", known["kids"]))
+    if terms := drafts.split_terms(c["terms"]):
+        add("term", f"calling them {terms[0] if len(terms) == 1 else ' or '.join(terms)}",
+            f"You call {who} " + " or ".join(f"'{t}'" for t in terms) + " (use it instead of a new nickname)",
+            terms)
     if birthday and known["age"]:
         add("age", f"turning {known['age']}", f"It's {who}'s birthday: they turn {known['age']}", [known["age"]])
     how = []

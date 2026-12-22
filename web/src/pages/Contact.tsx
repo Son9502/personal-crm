@@ -188,6 +188,7 @@ export default function Contact() {
 
           <section className="card facts small">
             {contact.nickname && <div><span className="muted">Called</span> “{contact.nickname}”</div>}
+            {contact.terms && <div><span className="muted">You call them</span> {contact.terms}</div>}
             <div><span className="muted">{contact.kind === 'group' ? 'Group chat' : 'Sends to'}</span>{' '}
               {contact.kind === 'group' ? null : contact.handle}{service && <span className="muted"> · {service}</span>}</div>
             {wa && (
@@ -410,6 +411,7 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
   const [others, setOthers] = useState(contact.other_handles.join(', '))
   const [wantsPersonal, setWantsPersonal] = useState(Boolean(contact.wants_personal))
   const [llmPrivate, setLlmPrivate] = useState(Boolean(contact.llm_private))
+  const [terms, setTerms] = useState(contact.terms ?? '')
   const [notes, setNotes] = useState(contact.notes ?? '')
 
   async function submit(e: FormEvent) {
@@ -432,6 +434,7 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
     if (timezone !== (contact.timezone ?? '')) changes.timezone = timezone
     if (wantsPersonal !== Boolean(contact.wants_personal)) changes.wants_personal = wantsPersonal
     if (llmPrivate !== Boolean(contact.llm_private)) changes.llm_private = llmPrivate
+    if (terms.trim() !== (contact.terms ?? '')) changes.terms = terms
     if (notes !== (contact.notes ?? '')) changes.notes = notes
     const newTags = splitTags(tags)
     if (newTags.join('\n') !== contact.tags.join('\n')) changes.tags = newTags
@@ -452,6 +455,13 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
           <label htmlFor="ed-nick">Nickname (used for {'{first}'})</label>
           <input id="ed-nick" value={nickname} onChange={(e) => setNickname(e.target.value)} />
         </div>
+      </div>
+      <div className="field">
+        <label htmlFor="ed-terms">What you call them (for {'{term}'})</label>
+        <input id="ed-terms" value={terms} placeholder="bro · or several: sis, queen"
+          onChange={(e) => setTerms(e.target.value)} />
+        <span className="muted small">A message with {'{term}'} uses one of these (a different one on different
+          days). Up to 5, comma-separated. Nobody without one gets a message that needs it.</span>
       </div>
       {contact.kind === 'person' && (
         <div className="filters">
