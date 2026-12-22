@@ -68,7 +68,7 @@ Keychain item keep the name personal-crm.</sub>
 Python 3.12 · FastAPI · SQLCipher (SQLite, encrypted; key in the macOS Keychain) ·
 React + TypeScript (Vite) · AppleScript for Messages · launchd · rumps (menu bar) ·
 Tailscale (phone access) · Ollama (optional, local). About 1,300 automated tests for the
-Python (pytest), 213 for the web app (Vitest) and 70 browser smoke tests (Playwright), plus
+Python (pytest), 214 for the web app (Vitest) and 70 browser smoke tests (Playwright), plus
 a written manual test plan; 40 schema migrations, each with an automatic backup.
 
 ## Privacy at a glance
@@ -79,8 +79,9 @@ a written manual test plan; 40 schema migrations, each with an automatic backup.
   counts and dates only. (The one exception: your own replies to the digest, to approve
   drafts.)
 - Improve sends the model only the draft and, for Personalize, a few facts you allow in
-  Settings; never your messages, gift ideas or notes about the person. A contact can be
-  marked private.
+  Settings, and, if you turn on Match my style, a few messages you sent through Carmen with
+  every name hidden; never anything from Messages, gift ideas or notes about the person. A
+  contact can be marked private.
 - The web app only answers on this Mac, or your own devices over Tailscale.
 
 Details: [docs/SECURITY.md](docs/SECURITY.md).

@@ -199,8 +199,14 @@ export default function Settings() {
               options={info.choices.personalize} onPick={pick} busy={act.busy} />
             <p className="muted small">Everything: their family, how you met, their age on a birthday, their about line,
               a reminder about them, and a call or event with them in the last few weeks. Only family and how you met:
-              the first two. Never gift ideas, dated notes or your messages. To keep one person’s about line, reminders
+              the first two. Never gift ideas, dated notes or anything from Messages. To keep one person’s about line, reminders
               and catch-ups out, tick “Keep … out of Improve suggestions” when editing them.</p>
+            <Choices name="match_style" label="Match my style" value={v.match_style}
+              options={info.choices.match_style} onPick={pick} busy={act.busy} />
+            <p className="muted small">On: 3 versions, Shorter, Warmer and Personalize are shown up to five messages
+              you’ve sent through Carmen (newest first, the last two years), so they sound like you. Every name in them
+              is hidden first, and a suggestion that borrows from one is dropped. Not the built-in greetings, not
+              messages to someone kept out of Improve, never anything from Messages. Fix typos doesn’t use them.</p>
             <Choices name="reword_drafts" label="Reword new default drafts automatically" value={v.reword_drafts}
               options={info.choices.reword_drafts} onPick={pick} busy={act.busy} />
             <p className="muted small">On: each new holiday or birthday draft that would get the built-in greeting is

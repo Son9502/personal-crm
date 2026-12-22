@@ -255,9 +255,10 @@ export default function Help() {
           {' '}<Cmd>CRM_OLLAMA_MODEL=llama3.2:3b</Cmd> to <code>.env</code>, then <Cmd>make restart</Cmd>. A bigger model
           (8B, if your Mac has the memory) writes better versions; small ones get things wrong, so read before you use.</p>
         <p className="muted small">It only goes to Ollama on this Mac (never a cloud model unless
-          CRM_OLLAMA_ALLOW_REMOTE=1), and never with your messages, gift ideas or dated notes. Settings →
-          Suggestions chooses what Personalize may use and whether new default drafts are reworded automatically
-          (off unless you turn it on). Editing someone, “Keep … out of Improve suggestions” leaves out their about line,
+          CRM_OLLAMA_ALLOW_REMOTE=1), and never with anything from Messages, gift ideas or dated notes. Settings →
+          Suggestions chooses what Personalize may use, whether to <strong>match your style</strong> (it’s shown up to
+          five messages you’ve sent through Carmen, with every name hidden, so versions sound like you) and whether
+          new default drafts are reworded automatically (both off unless you turn them on). Editing someone, “Keep … out of Improve suggestions” leaves out their about line,
           reminders and catch-ups. In Terminal: <Cmd>crm improve 12 --mode personal</Cmd>.</p>
       </section>
       )}

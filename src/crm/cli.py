@@ -1513,6 +1513,8 @@ def _dispatch(args, conn, settings, today) -> int:
             print(f"{n}. {s['text']}{used}")
         if r["suggestions"]:
             print(f"Use one: crm edit {args.id} \"...\"")
+            if r.get("style"):
+                print(f"(matching your style from {r['style']} of your sent messages)")
     elif args.cmd in ("redraft", "reroll"):
         for i in (args.id, *args.more_ids):
             text = messages.redraft(conn, i, settings, reroll=args.cmd == "reroll")

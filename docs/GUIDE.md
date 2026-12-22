@@ -351,11 +351,19 @@ your Mac for suggestions. Nothing changes until you press **Use this** on one.
   Read them first: a small model like llama3.2:3b sometimes gets a fact wrong; an 8B model
   (`ollama pull llama3.1:8b`) writes better but is slower.
 
-It sends the draft and those facts, never your messages, gift ideas or notes about them.
-**Settings → Suggestions** sets what Personalize may use (everything, only family and how
-you met, or off) and whether **default drafts are reworded** as they're made (off unless you
+It sends the draft and those facts, never anything from Messages, gift ideas or notes
+about them. **Settings → Suggestions** sets what Personalize may use (everything, only
+family and how you met, or off), **Match my style**, and whether **default drafts are reworded** as they're made (off unless you
 turn it on). On someone's page, **Edit → Keep their about line, reminders and catch-ups out
 of Improve suggestions** limits them to family and how you met.
+
+**Match my style** (off to start): 3 versions, Shorter, Warmer and Personalize are shown up
+to five messages you've sent through Carmen (newest first, from the last two years), so
+they sound like you: your capitals, punctuation, emoji and words. Every name in them is
+hidden first, and a suggestion that borrows a name or place from one is dropped. Carmen's
+built-in greetings, messages to people kept out of Improve and anything in Messages are
+never used. The footer says how many it was shown. A small model can overdo it ("l8r"),
+so read before you pick.
 
 Setup: install [Ollama](https://ollama.com), `ollama pull llama3.2:3b`, put
 `CRM_OLLAMA_MODEL=llama3.2:3b` in `.env`, then `make restart`. The demo has no Ollama, so

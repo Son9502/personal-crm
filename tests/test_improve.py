@@ -376,3 +376,76 @@ def test_rewording_drafts_is_off_until_you_turn_it_on_and_private_keeps_notes_ou
     manage.edit_contact(conn, maya, llm_private=True)
     service.plan_drafts(conn, settings, TODAY)
     assert "marathon" not in fake.prompt and "My notes about them: none" in fake.prompt
+
+
+# ---------- match my style ----------
+
+def _sent(conn, contact, body, days_ago=5, source="personal"):
+    i = service.write_message(conn, contact, body, TODAY, TODAY)
+    conn.execute("UPDATE outbox SET status = 'sent', source = ?, send_on = ? WHERE id = ?",
+                 (source, (TODAY - timedelta(days=days_ago)).isoformat(), i))
+    conn.commit()
+
+
+def test_style_examples_are_your_own_sent_messages_with_names_masked(env):
+    settings, conn, fake = env
+    _maya(conn)
+    tomi = manage.add_contact(conn, "Tomi Ade", "+1002")
+    hope = manage.add_contact(conn, "Hope Lee", "+1003")
+    priv = manage.add_contact(conn, "Kai Private", "+1004")
+    manage.edit_contact(conn, priv, llm_private=True)
+    _sent(conn, tomi, "yo tomi!! congrats on the job, so proud of u Tomi Ade 🎉", days_ago=3)
+    _sent(conn, tomi, "hope Maya and Sam had fun lol", days_ago=4)  # Maya (contact), Sam (family): masked
+    _sent(conn, hope, "happy bday hope!! see u fri", days_ago=6)                 # to Hope: any case
+    _sent(conn, tomi, "Happy birthday, Tomi! Wishing you a great year.", days_ago=2, source="default")
+    _sent(conn, priv, "kai's secret plans are on", days_ago=2)                   # private: never
+    _sent(conn, tomi, "way back when", days_ago=800)                             # over two years
+    _sent(conn, tomi, "ok", days_ago=1)                                          # too short
+    _sent(conn, tomi, "YO [name]!! congrats on the job, so proud of u [name] 🎉", days_ago=9)   # same as one
+    service.write_message(conn, tomi, "an unsent draft to tomi", TODAY, TODAY)
+
+    assert improve.style_examples(conn, TODAY) == []                             # off until Settings says
+    prefs.save(conn, {"match_style": "on"})
+    assert improve.style_examples(conn, TODAY) == [
+        "yo [name]!! congrats on the job, so proud of u [name] 🎉",
+        "hope [name] and [name] had fun lol",                                    # "hope" the word stays
+        "happy bday [name]!! see u fri",
+    ]
+    assert len(improve.style_examples(conn, TODAY, limit=1)) == 1
+
+
+def test_style_is_shown_for_rewording_never_for_fix_and_copies_are_dropped(env):
+    settings, conn, fake = env
+    maya = _maya(conn)
+    tomi = manage.add_contact(conn, "Tomi Ade", "+1002")
+    _sent(conn, tomi, "omg congrats!!! drinks at Rocco's friday, my treat 🍻")
+    prefs.save(conn, {"match_style": "on"})
+    fake.reply = ["merry xmas maya!! 🎄", "merry xmas maya!! drinks at Rocco's?", "merry xmas [name]!!",
+                  "merry xmas maya!! hugs to Sam"]
+    r = improve.suggest(conn, settings, "Merry Christmas, Maya!", maya, "versions", TODAY, occasion="Christmas")
+    assert "Messages I've sent before" in fake.prompt and "- omg congrats!!! drinks at Rocco's friday" in fake.prompt
+    assert "Tomi" not in fake.prompt
+    # Rocco's and the [name] mask came from an example: dropped. Sam isn't in an example: kept.
+    assert [s["text"] for s in r["suggestions"]] == ["merry xmas maya!! 🎄", "merry xmas maya!! hugs to Sam"]
+    assert r["style"] == 1
+    fake.reply = "Merry Christmas, Maya!!"
+    r = improve.suggest(conn, settings, "Merry Christmas, Maya", maya, "fix", TODAY)
+    assert "sent before" not in fake.prompt and r["style"] == 0
+    fake.reply = ["Merry Christmas, Maya! Hugs to Sam and Ava from Rocco's"]
+    r = improve.suggest(conn, settings, "Merry Christmas, Maya!", maya, "personal", TODAY)
+    assert r["suggestions"] == []                                                # Rocco's again
+
+
+def test_style_on_the_cli_and_api(env, capsys):
+    settings, conn, fake = env
+    maya = _maya(conn)
+    _sent(conn, maya, "omg see u soon!! 💛")
+    i = service.write_message(conn, maya, "Merry Christmas, Maya!", TODAY + timedelta(days=6), TODAY)
+    prefs.save(conn, {"match_style": "on"})
+    fake.reply = ["merry xmas maya!! 💛"]
+    cli.main(["improve", str(i), "--mode", "versions"])
+    assert "(matching your style from 1 of your sent messages)" in capsys.readouterr().out
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    r = client.post(f"/outbox/{i}/improve", json={"mode": "warmer"}, headers=H)
+    assert r.status_code == 200 and r.json()["style"] == 1
+    assert client.get("/preferences", headers=H).json()["values"]["match_style"] == "on"

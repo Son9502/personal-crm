@@ -13,6 +13,8 @@ export interface ImproveResult {
   model: string
   suggestions: { text: string; used: { key: string; label: string }[] }[]
   unchanged: boolean
+  /** How many of your sent messages it was shown (Match my style) */
+  style?: number
 }
 
 const MODES: { mode: ImproveMode; label: string; title: string }[] = [
@@ -94,8 +96,9 @@ export default function Improve({ text, outboxId, contactId, onUse, onClose }: {
               </div>
             </div>
           ))}
-          <p className="muted small">From {result.model}, on this Mac. Read it before you use it: small models get
-            things wrong.</p>
+          <p className="muted small">From {result.model}, on this Mac{result.style
+            ? `, matching your style from ${result.style} of your sent message${result.style === 1 ? '' : 's'}` : ''}.
+            Read it before you use it: small models get things wrong.</p>
         </div>
       )}
     </div>

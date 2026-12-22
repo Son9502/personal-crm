@@ -9,6 +9,9 @@ anything from your messages. What each mode sends:
   unless they're marked private (contacts.llm_private) or Settings says "basic", their
   about line, a reminder about them and a recent call or event. Never gift ideas, never
   dated notes, never message history.
+- with "Match my style" on in Settings (versions, shorter, warmer, personal): a few messages
+  you sent through Carmen yourself (style_examples), with every contact's and family member's name masked. Not
+  Carmen's default greetings, not messages to private contacts, never anything from Messages.
 """
 
 from __future__ import annotations
@@ -132,6 +135,79 @@ def used(facts: list[dict], original: str, suggestion: str) -> list[dict]:
             if any(m.lower() in after and m.lower() not in before for m in f["markers"])]
 
 
+# ---------- your style ----------
+
+STYLE_EXAMPLES = 5
+STYLE_DAYS = 730
+_MASK = "[name]"
+
+
+def _names(c) -> list[str]:
+    """A contact's name, nickname, first and last name and each word of them (3+ letters)."""
+    words: set[str] = set()
+    for v in (c["name"], c["nickname"], c["first_name"], c["last_name"]):
+        if v:
+            words.add(v.strip())
+            words.update(re.findall(r"[^\W\d_][\w'-]*", v))
+    return [w for w in words if len(w) >= 3]
+
+
+def mask(text: str, names: list[str], *, any_case: list[str] = ()) -> str:
+    """The text with known names replaced by [name]: `any_case` (who it was to: "maya" too)
+    in any case, the rest only capitalised (so a friend called Hope doesn't hide "hope")."""
+    every = [(n, re.IGNORECASE) for n in any_case] + [(n, 0) for n in names]
+    for n, flags in sorted(every, key=lambda x: len(x[0]), reverse=True):
+        n = n if flags else n[:1].upper() + n[1:]
+        text = re.sub(rf"(?<!\w){re.escape(n)}(?!\w)", _MASK, text, flags=flags)
+    return re.sub(r"\[name\](?:\s+\[name\])+", _MASK, text)
+
+
+def style_examples(conn, today: date, *, limit: int = STYLE_EXAMPLES) -> list[str]:
+    """Up to `limit` messages you wrote and sent through Carmen (newest first, last two years),
+    with names masked: not default greetings, not to private contacts, no repeats, 10–300
+    characters; contacts' and family names masked. Empty unless Settings → Suggestions → Match my style is on."""
+    if prefs.load(conn)["match_style"] != "on":
+        return []
+    rows = conn.execute("""SELECT x.body, c.name, c.nickname, c.first_name, c.last_name
+                           FROM outbox x JOIN contacts c ON c.id = x.contact_id
+                           WHERE x.status = 'sent' AND (x.source IS NULL OR x.source != 'default')
+                             AND NOT c.llm_private AND x.send_on >= ?
+                           ORDER BY x.send_on DESC, x.id DESC LIMIT 200""",
+                        ((today - timedelta(days=STYLE_DAYS)).isoformat(),)).fetchall()
+    names = sorted({n for c in conn.execute("""SELECT name, nickname, first_name, last_name FROM contacts
+                                               UNION ALL SELECT name, NULL, NULL, NULL FROM relations
+                                               WHERE name IS NOT NULL""")
+                    for n in _names(c)})                 # contacts and family not in Carmen
+    out: list[str] = []
+    for r in rows:
+        body = " ".join((r["body"] or "").split())
+        if 10 <= len(body) <= 300:
+            m = mask(body, names, any_case=_names(r))
+            if m.lower() not in (x.lower() for x in out):
+                out.append(m)
+        if len(out) == limit:
+            break
+    return out
+
+
+def _proper_words(examples: list[str]) -> set[str]:
+    """Capitalised words inside the examples' sentences (likely names and places)."""
+    found = set()
+    for e in examples:
+        for m in re.finditer(r"(?<![.!?]\s)(?<!^)\b([A-Z][a-zà-ÿ'-]{2,})", e):
+            found.add(m.group(1).lower())
+    return found
+
+
+def copied(examples: list[str], allowed: str, suggestion: str) -> bool:
+    """Whether a suggestion took something from an example: the [name] mask, or a
+    capitalised word from one that isn't in the message or the facts."""
+    if _MASK in suggestion:
+        return True
+    low = suggestion.lower()
+    return any(re.search(rf"\b{re.escape(w)}\b", low) and w not in allowed.lower() for w in _proper_words(examples))
+
+
 # ---------- asking the model ----------
 
 def _ask(settings: Settings, prompt: str, *, temperature: float, schema: dict | None = None) -> str:
@@ -211,7 +287,8 @@ def _versions(raw: str) -> list[str]:
 def suggest(conn, settings: Settings, text: str, contact_id: int, mode: str, today: date, *,
             occasion: str | None = None, birthday: bool = False, on: date | None = None) -> dict:
     """Suggestions for this message to this person: {mode, model, suggestions: [{text, used:
-    [{key, label}]}], unchanged (fix only: nothing to fix)}. Nothing is saved. `on`: the day it
+    [{key, label}]}], unchanged (fix only: nothing to fix), style (how many of your messages
+    it was shown)}. Nothing is saved. `on`: the day it
     goes (a birthday's age is the one they turn that day)."""
     if mode not in MODES:
         raise UserError(f"Mode must be one of: {', '.join(MODES)}")
@@ -231,7 +308,12 @@ def suggest(conn, settings: Settings, text: str, contact_id: int, mode: str, tod
                         "how you met or an about line" if prefs.load(conn)["personalize"] != "off"
                         else "Personalize is off in Settings → Suggestions")
 
+    examples = style_examples(conn, today) if mode != "fix" else []
     prompt = _RULES + _PROMPTS[mode]
+    if examples:
+        prompt += ("Write it the way I write. Messages I've sent before (match their length, capitals, "
+                   "punctuation, emoji and words; never copy what they say or who they're to):\n"
+                   + "\n".join(f"- {e}" for e in examples) + "\n")
     if mode == "personal":
         prompt += "Facts:\n" + "\n".join(f"- {f['text']}" for f in facts) + "\n"
     prompt += f"They are: {first or 'a group chat'}.\n"
@@ -244,11 +326,12 @@ def suggest(conn, settings: Settings, text: str, contact_id: int, mode: str, tod
     raw = _ask(settings, prompt, temperature=_TEMPERATURE[mode], schema=_SCHEMA if many else None)
     found = [tidy(x) for x in (_versions(raw) if many else [raw])]
     out = []
+    allowed = " ".join([text, first or "", occasion or ""] + [f["text"] for f in facts])
     for s in dict.fromkeys(found):
-        if keep(text, s, first, mode):
+        if keep(text, s, first, mode) and not (examples and copied(examples, allowed, s)):
             out.append({"text": s, "used": used(facts, text, s) if facts else []})
     return {"mode": mode, "model": settings.ollama_model, "suggestions": out[:VERSIONS],
-            "unchanged": mode == "fix" and any(s == text for s in found)}
+            "unchanged": mode == "fix" and any(s == text for s in found), "style": len(examples)}
 
 
 def for_message(conn, settings: Settings, outbox_id: int, mode: str, today: date) -> dict:
