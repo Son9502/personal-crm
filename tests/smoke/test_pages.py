@@ -126,6 +126,7 @@ def test_approving_a_draft_moves_it_to_approved(page):
     approved = page.get_by_role("tab", name=re.compile("^Approved"))
     if approved.count() == 0:
         approved = page.get_by_role("button", name=re.compile("^Approved"))
+    page.wait_for_load_state("networkidle")              # the tab counts are in before reading one
     before = approved.first.inner_text()
     page.get_by_role("button", name="Approve", exact=True).first.click()
     expect(approved.first).not_to_have_text(before)

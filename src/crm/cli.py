@@ -1006,11 +1006,13 @@ def build_parser() -> argparse.ArgumentParser:
     mlist.add_argument("--pool", action="store_true", help="only pool messages")
     madd = _command(
         msub, "add", "write a message for a holiday",
-        "Say who it's for with exactly one of --contact, --tag or --pool. Drafts that "
-        "already exist keep their text; the command lists any that would change, for "
-        "crm redraft.",
+        "Say who it's for with exactly one of --contact, --tag or --pool. A tag can have "
+        "several messages for a holiday: each person with it gets one (the one they've gone "
+        "longest without), like the pool. Drafts that already exist keep their text; the "
+        "command lists any that would change, for crm redraft.",
         ['crm message add Christmas "Merry Christmas Mom!" --contact 4',
          'crm message add Thanksgiving "Happy Thanksgiving, {first}!" --tag family',
+         'crm message add Thanksgiving "Happy Turkey Day, {first} {last}!" --tag family   # a second one',
          'crm message add "New Year" "Happy New Year, {first}! 🥂" --pool',
          'crm message add Christmas "Merry Christmas, congrats on the baby!" --contact 4 '
          '--year 2026'],
@@ -1076,9 +1078,10 @@ def build_parser() -> argparse.ArgumentParser:
     im.add_argument("id", type=int, help="message id (from crm outbox)")
     im.add_argument("--mode", choices=["fix", "versions", "shorter", "warmer", "personal"], default="fix",
                     help="what to do (default: fix)")
-    rr = top("reroll", "swap a pool draft for a different pool message",
-             "Picks the next-best pool message (one they've gone longest without, then one "
-             "their tagmates aren't getting). Only for drafts from the pool.",
+    rr = top("reroll", "swap a pool or tag draft for a different message from the same pool",
+             "Picks the next-best message (one they've gone longest without, then one their "
+             "tagmates aren't getting): from the holiday's pool, or for a tag draft from that "
+             "tag's messages. Only for drafts from a pool or a tag with several messages.",
              ["crm reroll 12", "crm reroll 12 13"])
     rr.add_argument("id", type=int, help="message id (from crm outbox)")
     rr.add_argument("more_ids", type=int, nargs="*", metavar="id", help="more ids")

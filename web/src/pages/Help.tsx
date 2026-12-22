@@ -71,8 +71,9 @@ export default function Help() {
           <li><strong>Occasions</strong>: birthdays, anniversaries, holidays (given to people directly or
             through a <Link to="/tags">tag</Link>) and custom dates.</li>
           <li><strong>Drafts</strong>: a few days before each one (3 by default; each occasion and holiday
-            can change it) a draft is written: your personal message, else a tag's, else one from the
-            holiday's pool, else the default template. Besides {'{first}'} and {'{greeting}'}, messages can say
+            can change it) a draft is written: your personal message, else a tag's (write several for a tag
+            and each person in it gets one, like a pool), else one from the holiday's pool, else the default
+            template. Besides {'{first}'} and {'{greeting}'}, messages can say
             {' {partner}'}, {'{kids}'}, {'{age}'}, {'{nth}'}, {'{years_known}'} and {'{met_at}'}, filled in from their
             family, birthday and how you met; someone without one gets another message, never a blank.</li>
           <li><strong>You approve</strong>: in <Link to="/drafts">Drafts</Link>, by replying to the digest

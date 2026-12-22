@@ -108,6 +108,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M80 | Placeholders from what Carmen knows | None (drafts only; skip them after) |
 | M81 | Improve: suggestions from Ollama | None (drafts only; skip them after) |
 | M82 | Improve: match my style | None (drafts only; skip them after) |
+| M83 | A tag's own pool | None (drafts only; skip them after) |
 
 ### M1. Setup and encryption
 
@@ -1776,6 +1777,25 @@ through Carmen (written by you, not the built-in greeting).
 | 82.6 | Edit someone you've sent a message to, tick "Keep … out of Improve suggestions"; 3 versions again | N is one lower (or the same, if older messages fill in); untick it again | |
 | 82.7 | `crm improve <id> --mode versions` | Ends with "(matching your style from N of your sent messages)" | |
 | 82.8 | Turn Match my style **Off** again if you prefer; skip the drafts you used | Nothing goes out | |
+
+### M83. A tag's own pool
+
+About 10 minutes. Sends nothing. Needs `make restart` (migration 0041). Use a tag with three
+or more people that's given a holiday coming up (or a test holiday a few days away), one of
+them with a nickname, and no personal messages for them for that holiday.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 83.1 | The tag's page → Holidays → **Write one** for that holiday: `Happy holidays, {first}!` | Saved | |
+| 83.2 | Write a second and a third: `Merry everything, {first} {last} 🎄` and `Thinking of you, {first}!` | All three saved (before, the second was refused) | |
+| 83.3 | Write the first one again, word for word | Refused: "… already has that … message for every year (#…)" | |
+| 83.4 | Check for new drafts (or `crm plan`) | Each person in the tag gets one of the three, filled in for them; with three people, **three different ones**; the nicknamed one's `{first}` is the nickname | |
+| 83.5 | A draft from it → **Reroll** | Another of the tag's three (never the holiday's pool) | |
+| 83.6 | Reroll a draft for a tag that has only one message | "No other … message for #…: add more with crm message add …" | |
+| 83.7 | Add a fourth tag message, then open the holiday's page | Existing drafts aren't flagged as out of date; edit one of the messages: the drafts using it are | |
+| 83.8 | Write a personal message for one of them; Redraft theirs | Theirs is the personal one; everyone else keeps a tag one | |
+| 83.9 | `crm help message` and `crm help reroll` | Mention several messages for a tag, and reroll for tag drafts | |
+| 83.10 | Skip the drafts; delete the test messages | Nothing goes out | |
 
 ## 3. When to run what
 

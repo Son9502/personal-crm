@@ -178,7 +178,7 @@ in for 30 days, through restarts. So far it has:
   to approve, edit or skip right there, and reminders due. Beside it: what's on today,
   the coming week, and who it's been longest since.
 - **Drafts:** tabs for To review, Approved, Needs attention (failed / unknown), Sent and
-  Skipped. Each draft can be approved, edited, redrafted, rerolled (pool), switched to
+  Skipped. Each draft can be approved, edited, redrafted, rerolled (pool or tag), switched to
   another tag's message, skipped or unskipped; an unknown send can be marked sent or not.
   Approved messages due today have **Send now**. On a wide window the list is on the
   left and the one you pick opens beside it: ↑↓ (or J K) to move, **A** to approve, **S**
@@ -336,6 +336,18 @@ a pool where nothing fits, falls back to the default greeting, and the draft say
 missing ("…needs {partner}, which isn't known for them"). Add it (Family, the birthday's
 year, How you met) and **Redraft**. All of it comes from what you've put in Carmen, never
 from your messages.
+
+### A tag's own pool
+
+A tag can have **several messages for a holiday**, for variety: write another one for the
+same tag (on the holiday's page, or **Write one** on the tag's page). Each person in the tag
+gets one, picked like the holiday's pool: the one they've gone longest without (so a
+different one each year until they've had them all), then one fewer people in their tags
+are getting this year, so people in the tag mostly get different ones. Placeholders are
+filled in for each person (`{first}` is their nickname if they have one), and a message
+needing something they don't have isn't picked for them. **Reroll** on a tag draft picks
+another of that tag's messages. Messages for a specific year replace the every-year ones
+that year. A personal message still wins over the tag's, and the tag's over the holiday's pool.
 
 ### Improve: suggestions from Ollama
 

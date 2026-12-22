@@ -58,12 +58,13 @@ crm contact list --tag family              # --sort name (default), id, or recen
 # Use single quotes ('Happy Valentine’s, {first}!') or add `setopt no_bang_hist` to ~/.zshrc.
 crm message add Christmas "Merry Christmas Mom, love you!" --contact 1
 crm message add Christmas "Happy holidays, {first}!" --tag coworkers
+crm message add Christmas "Merry Christmas, {first} {last}! 🎄" --tag coworkers   # a second: one each, like a pool
 crm message add Christmas "Merry Christmas, {first}! 🎄" --pool   # add several for variety
 crm message add Christmas "Merry Christmas, {first}, {partner} and {kids}!" --tag family
 #   {partner} {kids} {age} {nth} {years_known} {met_at} come from family, their birthday and how you met;
 #   someone without one gets another pool message or the default (the draft says why)
 crm message import Christmas christmas.txt # a pool from a file, one message per line
-crm reroll 12                              # swap a pool draft for a different pool message
+crm reroll 12                              # swap a pool (or tag) draft for another from the same pool
 crm message list --holiday Christmas
 crm contact edit 4 --wants-personal        # flag their drafts until a personal one is written
 crm redraft 12                             # re-pick after adding or editing messages

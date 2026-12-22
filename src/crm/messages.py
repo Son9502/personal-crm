@@ -4,7 +4,8 @@ For a holiday, the first match wins:
 1. personal - a message written for this contact (or the occasion's own --template)
 2. tag      - a message for one of their tags. If several of their tags have one: the
               tag picked with `crm message choose`, else the alphabetically first, and
-              the draft is flagged so you can pick
+              the draft is flagged so you can pick. A tag can have several messages for
+              a holiday (its own pool): one is picked per person, as for the pool
 3. pool     - one of the holiday's general messages: the one this person has gone
               longest without (never-received first), then one their tagmates
               aren't getting this year, then random (see pick_from_pool)
@@ -42,6 +43,11 @@ def _best(rows, year: int):
     """A message for this year if there is one, else the every-year one."""
     return next((r for r in rows if r["year"] == year), None) or next(
         (r for r in rows if r["year"] is None), None)
+
+
+def _this_year(rows, year: int) -> list:
+    """A tag's messages for this year if it has any, else its every-year ones."""
+    return [r for r in rows if r["year"] == year] or [r for r in rows if r["year"] is None]
 
 
 def _join(*notes) -> str | None:
@@ -120,11 +126,17 @@ def resolve(conn, occasion, year: int, rng=random, *, outbox_id: int | None = No
             if len(names) > 1:
                 tie = (f"several tags have a message ({', '.join(names)}); used {pick}. "
                        f"To switch: crm message choose {ID_HINT} <tag>")
-        m = _best(by_tag[pick], year)
-        if lacking := needs(m["body"]):
-            fallback.note = _join(missing, _cant(f"The {pick} message #{m['id']}", lacking), tie)
+        mine = _this_year(by_tag[pick], year)
+        options = [r for r in mine if r["id"] not in avoid]
+        fits = [r for r in options if not needs(r["body"])]
+        if fits:
+            m = fits[0] if len(fits) == 1 else pick_from_pool(conn, fits, cid, hid, year, rng, outbox_id)
+            return Choice("tag", m["body"], m["id"], _join(missing, tie))
+        if options:
+            lacking = list(dict.fromkeys(n for r in options for n in needs(r["body"])))
+            what = f"The {pick} message #{options[0]['id']}" if len(options) == 1 else f"Every {pick} message"
+            fallback.note = _join(missing, _cant(what, lacking), tie)
             return fallback
-        return Choice("tag", m["body"], m["id"], _join(missing, tie))
 
     pool = [r for r in rows if r["scope"] == "pool" and r["id"] not in avoid]
     fits = [r for r in pool if not needs(r["body"])]
@@ -212,13 +224,18 @@ def redraft(conn, outbox_id: int, settings: Settings, rng=random, *, reroll: boo
         raise UserError(f"#{outbox_id}'s occasion was removed")
     avoid = ()
     if reroll:
-        if msg["source"] != "pool":
-            raise UserError(f"#{outbox_id} isn't from the pool (it's {msg['source'] or 'old'}); "
-                            "reroll only swaps pool messages. Use crm redraft or crm edit")
+        if msg["source"] not in ("pool", "tag"):
+            raise UserError(f"#{outbox_id} isn't from a pool (it's {msg['source'] or 'old'}); "
+                            "reroll only swaps pool and tag messages. Use crm redraft or crm edit")
         avoid = (msg["message_id"],)
     choice, body = compose(conn, occasion, date.fromisoformat(msg["send_on"]), settings, rng,
                            outbox_id=outbox_id, avoid=avoid)
-    if reroll and choice.source != "pool":
+    if reroll and choice.source != msg["source"]:
+        if msg["source"] == "tag":
+            tag = conn.execute("SELECT t.name FROM messages m JOIN tags t ON t.id = m.tag_id WHERE m.id = ?",
+                               (msg["message_id"],)).fetchone()
+            raise UserError(f"No other {tag[0] if tag else 'tag'} message for #{outbox_id}: add more with "
+                            f"crm message add \"{occasion['label']}\" \"...\" --tag {tag[0] if tag else 'NAME'}")
         raise UserError(f"No other pool message for #{outbox_id}: add more with crm message "
                         "add ... --pool or crm message import")
     conn.execute(
@@ -247,12 +264,20 @@ def stale_drafts(conn, holiday_id: int) -> list[int]:
         (holiday_id, *PENDING),
     ).fetchall()
     stale = []
+    def tag_and_year(message_id):
+        return tuple(conn.execute("SELECT tag_id, year FROM messages WHERE id = ?", (message_id,)).fetchone() or ())
+
     for r in rows:
         year = date.fromisoformat(r["send_on"]).year
         if r["source"] == "pool":
             still = conn.execute("SELECT 1 FROM messages WHERE id = ?", (r["message_id"],)).fetchone()
             new = resolve(conn, r, year, random.Random(0))
             if new.source != "pool" or not still or r["edited_since"]:
+                stale.append(r["id"])
+            continue
+        if r["source"] == "tag":      # any of the tag's messages will do, while the same set would be used
+            old, new = tag_and_year(r["message_id"]), resolve(conn, r, year, random.Random(0))
+            if not old or new.source != "tag" or tag_and_year(new.message_id) != old or r["edited_since"]:
                 stale.append(r["id"])
             continue
         new = resolve(conn, r, year)
@@ -304,15 +329,16 @@ def add(conn, holiday_key: str, body: str, *, contact_id: int | None = None,
     except Exception as exc:
         if not manage._is_integrity_error(exc):
             raise
-        who = f"contact #{contact_id}" if contact_id is not None else f"tag {tag}"
         existing = conn.execute(
             """SELECT id FROM messages WHERE holiday_id = ? AND scope = ?
                AND IFNULL(contact_id, 0) = IFNULL(?, 0) AND IFNULL(tag_id, 0) = IFNULL(?, 0)
-               AND IFNULL(year, 0) = IFNULL(?, 0)""",
-            (holiday.id, scope, contact_id, tag_id, year),
+               AND IFNULL(year, 0) = IFNULL(?, 0)""" + (" AND body = ?" if scope == "tag" else ""),
+            (holiday.id, scope, contact_id, tag_id, year, *([body] if scope == "tag" else [])),
         ).fetchone()
         when = f"for {year}" if year else "for every year"
-        raise UserError(f"{who} already has a {holiday.name} message {when} (#{existing[0]}): "
+        if scope == "tag":
+            raise UserError(f"{tag} already has that {holiday.name} message {when} (#{existing[0]})") from None
+        raise UserError(f"contact #{contact_id} already has a {holiday.name} message {when} (#{existing[0]}): "
                         f"change it with crm message edit {existing[0]}") from None
     conn.commit()
     return cur.lastrowid
