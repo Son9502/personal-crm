@@ -19,7 +19,7 @@ interface Props {
 }
 
 const SCOPE_TEXT: Record<Scope, string> = {
-  personal: 'for one person', tag: 'for everyone with a tag', pool: 'pool: one picked per person',
+  personal: 'for one person', tag: 'for everyone with a tag (several: one picked per person)', pool: 'pool: one picked per person',
 }
 
 export default function MessagesSection({ holiday, contactId, tag, allowImport, holidayChoices, noHolidays }: Props) {
@@ -79,7 +79,9 @@ export default function MessagesSection({ holiday, contactId, tag, allowImport, 
       </div>
       <p className="muted small">
         Written ahead of time and used when the holiday's drafts are made. Personal beats tag,
-        tag beats pool, pool beats the default; one for a specific year beats an every-year one.
+        tag beats pool, pool beats the default; one for a specific year beats an every-year one. Write
+        several for a tag and each person in it gets one, like the pool: the one they’ve gone longest
+        without, and different ones for people in the tag where it can.
       </p>
       {holidayChoices?.length === 0 && noHolidays && <p className="note small">{noHolidays}</p>}
       {flash && <p className="ok" role="status">{flash}</p>}

@@ -94,12 +94,18 @@ describe('DraftCard', () => {
       .toEqual(['/outbox/12/redraft', '/outbox/12/skip'])
   })
 
-  test('a written message (no occasion) has no Redraft; a pool one can Reroll', () => {
+  test('a written message (no occasion) has no Redraft; a pool or tag one can Reroll, a personal one can’t', () => {
     show(draft({ occasion_id: null, label: 'Message', source: null }))
     expect(screen.queryByRole('button', { name: 'Redraft' })).toBeNull()
     cleanup()
     show(draft({ source: 'pool' }))
-    expect(screen.getByRole('button', { name: 'Reroll' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Reroll' }).getAttribute('title')).toMatch(/from the pool/)
+    cleanup()
+    show(draft({ source: 'tag' }))
+    expect(screen.getByRole('button', { name: 'Reroll' }).getAttribute('title')).toMatch(/the tag’s messages/)
+    cleanup()
+    show(draft({ source: 'personal' }))
+    expect(screen.queryByRole('button', { name: 'Reroll' })).toBeNull()
   })
 
   test('approved: no Approve; skipped: only Unskip', () => {

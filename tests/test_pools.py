@@ -143,7 +143,7 @@ def test_reroll_refusals(env):
     settings, conn = env
     cid = _person(conn, "Sam", "+1001")
     [default_draft] = _plan(conn, settings, 2026)
-    with pytest.raises(UserError, match="isn't from the pool \\(it's default\\)"):
+    with pytest.raises(UserError, match="isn't from a pool \\(it's default\\)"):
         messages.redraft(conn, default_draft, settings, reroll=True)
 
     conn.execute("DELETE FROM outbox")

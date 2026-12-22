@@ -254,8 +254,9 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
               <button disabled={busy} title="Write it again from its message source"
                 onClick={() => run(() => post(`${path}/redraft`))}>Redraft</button>
             )}
-            {unsent && item.source === 'pool' && (
-              <button disabled={busy} title="Pick a different message from the pool"
+            {unsent && (item.source === 'pool' || item.source === 'tag') && (
+              <button disabled={busy} title={item.source === 'tag' ? 'Pick a different one of the tag’s messages'
+                : 'Pick a different message from the pool'}
                 onClick={() => run(() => post(`${path}/reroll`))}>Reroll</button>
             )}
             {unsent && item.tag_choices.length > 1 && (

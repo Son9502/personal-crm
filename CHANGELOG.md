@@ -85,6 +85,9 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   Suggestions sets what Personalize may use; a contact can be kept private. `crm improve`.
 - **Match my style** (Settings → Suggestions, off to start): Improve's rewordings are shown
   up to five messages you sent through Carmen, names hidden, so they sound like you.
+- **A tag's own pool:** a tag can have several messages for a holiday; each person in it gets
+  one (the one they've gone longest without, different ones for tagmates where it can), with
+  placeholders filled in for them. **Reroll** works on tag drafts.
 - **Changed: default drafts are no longer reworded by themselves** when Ollama is set up.
   Turn **Reword default drafts** on in Settings → Suggestions to get that back.
 
