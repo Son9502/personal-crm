@@ -328,6 +328,7 @@ A holiday message (personal, tag or pool) and an occasion's template can use:
 | `{age}` | 29 | their age that day, from their birthday's year |
 | `{years_known}` | 7 | whole years since you met (How you met: when) |
 | `{met_at}` | UW | where you met (How you met: where, or the event's place) |
+| `{term}` | bro | what you call them (their page → Edit → What you call them, or a tag's page for everyone in it); with several, a different one on different days |
 
 "Merry Christmas, {first}, {partner} and {kids}!" becomes "Merry Christmas, Maya, Sam and
 Ava, Leo and Mia!". **Nobody gets a blank:** a message that needs something they don't have
@@ -336,6 +337,15 @@ a pool where nothing fits, falls back to the default greeting, and the draft say
 missing ("…needs {partner}, which isn't known for them"). Add it (Family, the birthday's
 year, How you met) and **Redraft**. All of it comes from what you've put in Carmen, never
 from your messages.
+
+**What you call them** is set by you, never guessed from a name: up to five words per
+person ("bro", or "sis, queen"), on their page under Edit, or for everyone in a tag on the
+tag's page (**What you call them → Call everyone in …**, or `crm tag call brothers bro`;
+people who already have their own keep it unless you tick **Also change people who have
+their own** / `--replace`). To call only some of them, tick them in Members first: the box
+becomes **Call the N ticked people**, and they get it even if they had their own
+(`crm tag call family sis --only 4 9`). A group chat can have one too ("fam"). Improve's Personalize is
+told it, so its suggestions use your word rather than inventing a nickname.
 
 ### A tag's own pool
 

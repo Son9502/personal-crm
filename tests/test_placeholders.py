@@ -64,7 +64,7 @@ def test_facts_from_family_birthday_and_how_you_met(env):
         "partner": "Sammy",                  # a contact: their nickname, like {first}
         "kids": "Ava, Leo and Mia",          # first names, in the order you added them
         "age": "29",                         # turns 30 on the 30th
-        "years_known": "7", "met_at": "UW"}
+        "years_known": "7", "met_at": "UW", "term": ""}
     assert drafts.facts(conn, maya, date(2026, 12, 30))["age"] == "30"
     assert drafts.facts(conn, maya, date(2026, 9, 22))["years_known"] == "6"   # the day before
     assert drafts.facts(conn, maya, date(2026, 9, 23))["years_known"] == "7"
@@ -75,7 +75,7 @@ def test_what_isnt_known_is_empty(env):
     kofi = manage.add_contact(conn, "Kofi Mensah", "+1002")
     manage.add_occasion(conn, kofi, "birthday", "12-30")              # no year: no age
     assert drafts.facts(conn, kofi, XMAS_EVE_EVE) == dict.fromkeys(
-        ("partner", "kids", "age", "years_known", "met_at"), "")
+        ("partner", "kids", "age", "years_known", "met_at", "term"), "")
     group = manage.add_contact(conn, "Book club", "iMessage;+;chat1", kind="group")
     assert set(drafts.facts(conn, group, XMAS_EVE_EVE).values()) == {""}
     assert drafts.facts(conn, 999, XMAS_EVE_EVE)["partner"] == ""

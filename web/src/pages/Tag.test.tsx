@@ -118,3 +118,39 @@ test('Report: the members table pages, with per page like every list', async () 
   expect(screen.getByRole('link', { name: 'Member 11' })).toBeTruthy()
   expect(localStorage.getItem('pageSize:tag-report')).toBe('10')            // remembered for every tag's report
 })
+
+test('What you call them: sets it for everyone without one, or everyone with “Also change…”', async () => {
+  const user = userEvent.setup()
+  server.on('POST /tags/close-friends/terms', { set: 1, kept: 1, terms: 'bestie' })
+  open()
+  const card = await screen.findByRole('region', { name: 'What you call them' })
+  const set = within(card).getByRole('button', { name: 'Set' }) as HTMLButtonElement
+  expect(set.disabled).toBe(true)                                    // nothing typed yet
+  await user.type(within(card).getByLabelText('Call everyone in close-friends'), 'bestie')
+  await user.click(set)
+  expect(server.calls.find((c: Call) => c.method === 'POST')?.body).toEqual({ terms: 'bestie', replace: false })
+  expect(await screen.findByText(/1 now called bestie; 1 kept their own/)).toBeTruthy()
+  server.on('POST /tags/close-friends/terms', { set: 2, kept: 0, terms: 'bestie' })
+  await user.type(within(card).getByLabelText('Call everyone in close-friends'), 'bestie')
+  await user.click(within(card).getByLabelText('Also change people who have their own'))
+  await user.click(set)
+  expect(server.calls.filter((c: Call) => c.method === 'POST').at(-1)?.body).toEqual({ terms: 'bestie', replace: true })
+  expect(await screen.findByText('2 now called bestie.')).toBeTruthy()
+})
+
+test('What you call them, for only the people ticked in Members', async () => {
+  const user = userEvent.setup()
+  server.on('POST /tags/close-friends/terms', { set: 1, kept: 0, terms: 'sis' })
+  open()
+  const card = await screen.findByRole('region', { name: 'What you call them' })
+  expect(within(card).getByLabelText('Call everyone in close-friends')).toBeTruthy()
+  await user.click(screen.getByRole('checkbox', { name: 'Tick Priya Raman' }))
+  const box = within(card).getByLabelText('Call the 1 ticked person')
+  expect(within(card).queryByLabelText('Also change people who have their own')).toBeNull()   // ticked: always
+  expect(screen.getByRole('button', { name: 'Remove 1 from close-friends' })).toBeTruthy()  // the same ticks
+  await user.type(box, 'sis')
+  await user.click(within(card).getByRole('button', { name: 'Set' }))
+  expect(server.calls.find((c: Call) => c.method === 'POST')?.body).toEqual({ terms: 'sis', contact_ids: [2] })
+  expect(await screen.findByText('1 now called sis.')).toBeTruthy()
+  expect((screen.getByRole('checkbox', { name: 'Tick Priya Raman' }) as HTMLInputElement).checked).toBe(false)
+})

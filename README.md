@@ -30,7 +30,8 @@ Keychain item keep the name personal-crm.</sub>
 
 - **Drafts messages ahead of time** for birthdays, anniversaries, holidays and one-offs,
   from your own written messages, a pool, or a local LLM (optional), with their partner's
-  and kids' names, their age or how long you've known them filled in where you ask for it.
+  and kids' names, their age, how long you've known them or what you call them ("bro",
+  "sis") filled in where you ask for it.
   **Improve** asks Ollama on your Mac to fix typos, shorten, warm up or personalize a draft;
   nothing changes until you pick a suggestion. Nothing sends until you approve it, in the web app, the CLI, or by replying to the daily digest.
 - **Sends through Messages** each morning at your daily run time, at a time you set, at
@@ -67,9 +68,9 @@ Keychain item keep the name personal-crm.</sub>
 
 Python 3.12 · FastAPI · SQLCipher (SQLite, encrypted; key in the macOS Keychain) ·
 React + TypeScript (Vite) · AppleScript for Messages · launchd · rumps (menu bar) ·
-Tailscale (phone access) · Ollama (optional, local). About 1,320 automated tests for the
-Python (pytest), 214 for the web app (Vitest) and 70 browser smoke tests (Playwright), plus
-a written manual test plan; 41 schema migrations, each with an automatic backup.
+Tailscale (phone access) · Ollama (optional, local). About 1,340 automated tests for the
+Python (pytest), 216 for the web app (Vitest) and 70 browser smoke tests (Playwright), plus
+a written manual test plan; 42 schema migrations, each with an automatic backup.
 
 ## Privacy at a glance
 

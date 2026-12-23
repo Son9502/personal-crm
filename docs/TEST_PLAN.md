@@ -109,6 +109,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M81 | Improve: suggestions from Ollama | None (drafts only; skip them after) |
 | M82 | Improve: match my style | None (drafts only; skip them after) |
 | M83 | A tag's own pool | None (drafts only; skip them after) |
+| M84 | What you call them: {term} | None (drafts only; skip them after) |
 
 ### M1. Setup and encryption
 
@@ -1529,8 +1530,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 26 passed`, `Tests 214 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 214 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 26 passed`, `Tests 216 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 216 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1796,6 +1797,27 @@ them with a nickname, and no personal messages for them for that holiday.
 | 83.8 | Write a personal message for one of them; Redraft theirs | Theirs is the personal one; everyone else keeps a tag one | |
 | 83.9 | `crm help message` and `crm help reroll` | Mention several messages for a tag, and reroll for tag drafts | |
 | 83.10 | Skip the drafts; delete the test messages | Nothing goes out | |
+
+### M84. What you call them: {term}
+
+About 10 minutes. Sends nothing. Needs `make restart` (migration 0042). Use a tag given a
+holiday coming up, with three people in it, and no personal messages for them that holiday.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 84.1 | Person A → Edit → **What you call them**: `bro`, Save | The page shows "You call them bro" | |
+| 84.2 | Person B → Edit → `sis, queen`, Save | "You call them sis, queen" | |
+| 84.3 | Person C → Edit → `a, b, c, d, e, f`, Save | Refused: "At most 5 words…"; nothing changes | |
+| 84.4 | The tag's page → Holidays → Write one: `Merry Christmas, {term}! 🎄` (and remove other tag messages for it) | The placeholder list shows `{term}` | |
+| 84.5 | Check for new drafts | A: "Merry Christmas, bro! 🎄"; B: sis or queen; **C (none set): never "Merry Christmas, !"**: the pool or default, with a note about `{term}` | |
+| 84.6 | The tag's page → Members → **What you call them**: `fam`, Set | "1 now called fam; 2 kept their own…" (only C changed) | |
+| 84.7 | Tick **Also change people who have their own**, `fam`, Set | "3 now called fam." | |
+| 84.8 | Redraft C's draft | Now "Merry Christmas, fam! 🎄" | |
+| 84.8a | In Members, tick A and B | The box says **Call the 2 ticked people** and "Also change…" is gone; **Remove 2 from …** shows too | |
+| 84.8b | Type `sis`, Set | "2 now called sis."; the ticks clear; A and B's pages say "You call them sis"; C still fam | |
+| 84.9 | `crm contact edit <A> --call "lil bro"`, then `crm tag call <tag> bro` (and `crm tag call <tag> bro --only <C>`: "1 now called bro") | The second says "0 now called bro; 3 kept their own (--replace to change them)" | |
+| 84.10 | With Ollama set up: a draft for A → Improve → Personalize | One suggestion may say "Used: calling them lil bro"; none invents another nickname | |
+| 84.11 | Clear them (Edit → empty the box, Save); skip the drafts; delete the test message | Nothing goes out | |
 
 ## 3. When to run what
 

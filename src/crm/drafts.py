@@ -19,10 +19,44 @@ DEFAULT_TEMPLATES = {
 
 
 PLACEHOLDERS = ("first", "last", "name", "label", "greeting", "years",
-                "partner", "kids", "age", "nth", "years_known", "met_at")
+                "partner", "kids", "age", "nth", "years_known", "met_at", "term")
 # Placeholders that some people have no value for. A message that needs one they don't
 # have isn't used for them (see messages.compose): never "Merry Christmas, Kofi,  and !".
-MAY_BE_EMPTY = ("years", "partner", "kids", "age", "nth", "years_known", "met_at")
+MAY_BE_EMPTY = ("years", "partner", "kids", "age", "nth", "years_known", "met_at", "term")
+MAX_TERMS = 5
+MAX_TERM_LENGTH = 30
+
+
+def split_terms(text: str | None) -> list[str]:
+    """What you call them, from "bro, king": the words in order, no repeats or blanks."""
+    return list(dict.fromkeys(t for t in (" ".join(x.split()) for x in (text or "").split(",")) if t))
+
+
+def check_terms(text: str) -> str | None:
+    """The terms as stored ("bro, king"), or None for none; ValueError if they won't do."""
+    terms = split_terms(text)
+    if len(terms) > MAX_TERMS:
+        raise ValueError(f"At most {MAX_TERMS} words for what you call them")
+    for t in terms:
+        if len(t) > MAX_TERM_LENGTH:
+            raise ValueError(f"{t[:20]}… is too long: a word or two each")
+        if "{" in t or "}" in t:
+            raise ValueError("What you call them can't have { or }")
+    return ", ".join(terms) or None
+
+
+def check_terms_or_error(text: str) -> str | None:
+    """check_terms, as a UserError."""
+    from .errors import UserError
+    try:
+        return check_terms(text)
+    except ValueError as exc:
+        raise UserError(str(exc)) from None
+
+
+def pick_term(terms: list[str], occ_date: date) -> str:
+    """One of them for this date: a different one on different dates, the same on redraft."""
+    return terms[occ_date.toordinal() % len(terms)] if terms else ""
 
 
 class _SafeDict(dict):
@@ -76,12 +110,15 @@ def _whole_years(since: date, on: date) -> int:
 
 
 def facts(conn, contact_id: int, occ_date: date) -> dict[str, str]:
-    """What {partner}, {kids}, {age}, {years_known} and {met_at} become for this person on
-    this day, from what Carmen already knows (family, their birthday, how you met). Empty
-    when it isn't known. Never anything from messages."""
+    """What {partner}, {kids}, {age}, {years_known}, {met_at} and {term} become for this
+    person on this day, from what Carmen already knows (family, their birthday, how you met,
+    what you call them). Empty when it isn't known. Never anything from messages."""
     c = conn.execute("SELECT * FROM contacts WHERE id = ?", (contact_id,)).fetchone()
-    out = dict.fromkeys(("partner", "kids", "age", "years_known", "met_at"), "")
-    if c is None or c["kind"] != "person":
+    out = dict.fromkeys(("partner", "kids", "age", "years_known", "met_at", "term"), "")
+    if c is None:
+        return out
+    out["term"] = pick_term(split_terms(c["terms"]), occ_date)      # a group chat can have one too ("fam")
+    if c["kind"] != "person":
         return out
     people: dict[str, list[str]] = {"partner": [], "child": []}
     for r in conn.execute("""SELECT r.relation, r.name, o.name AS o_name, o.nickname, o.first_name, o.kind
@@ -134,7 +171,7 @@ def values(contact, occasion, occ_date: date, known: dict[str, str] | None = Non
         "greeting": greeting or f"Happy {occasion['label']}",
         "years": years,
         "nth": ordinal(years) if isinstance(years, int) and years > 0 else "",
-        **dict.fromkeys(("partner", "kids", "age", "years_known", "met_at"), ""),
+        **dict.fromkeys(("partner", "kids", "age", "years_known", "met_at", "term"), ""),
         **(known or {}),
     }
 

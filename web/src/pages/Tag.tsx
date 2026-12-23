@@ -204,7 +204,7 @@ export default function Tag() {
               <ul className="plain chips">
                 {pagedMembers.rows.map((c) => (
                   <li key={c.id} className="chip">
-                    <input type="checkbox" aria-label={`Tick ${c.name} to remove`} checked={dropping.includes(c.id)}
+                    <input type="checkbox" aria-label={`Tick ${c.name}`} checked={dropping.includes(c.id)}
                       onChange={(e) => setDropping(e.target.checked ? [...dropping, c.id] : dropping.filter((i) => i !== c.id))} />
                     <Link to={`/contacts/${c.id}`}>{c.name}</Link>
                     <button className="link" disabled={act.busy} aria-label={`Remove ${c.name}`}
@@ -214,6 +214,10 @@ export default function Tag() {
               </ul>
               <Pager paged={pagedMembers} noun="members" />
             </section>
+            {members.length > 0 && (
+              <TagTerms tag={tag.name} ticked={dropping.filter((i) => memberIds.has(i))}
+                onSaved={(m) => { setDropping([]); changed(m) }} />
+            )}
           </>
         )}
 
@@ -285,6 +289,50 @@ function TagHolidays({ tag, given, others, members, onChanged }: {
       )}
       <p className="muted small">Everyone in {tag} gets the holidays it gives: drafts on the day, with its messages
         below (or the default). Exclude one person from a holiday on the holiday's page.</p>
+      {act.error && <p className="error">{act.error}</p>}
+    </section>
+  )
+}
+
+/** What you call everyone in it ("bro"), for {term}: only people with none yet, unless replace;
+ * or, with people ticked in Members, just them (always). */
+function TagTerms({ tag, ticked, onSaved }: { tag: string; ticked: number[]; onSaved: (m: string) => void }) {
+  const [words, setWords] = useState('')
+  const [replace, setReplace] = useState(false)
+  const act = useAction()
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    const r = await act.run(() => post<{ set: number; kept: number; terms: string | null }>(
+      `/tags/${enc(tag)}/terms`, ticked.length ? { terms: words, contact_ids: ticked } : { terms: words, replace }))
+    if (r) {
+      setWords('')
+      onSaved(`${r.set} now called ${r.terms ?? 'nothing'}`
+        + (r.kept ? `; ${r.kept} kept their own (tick “Also change…” to change them)` : '') + '.')
+    }
+  }
+
+  return (
+    <section className="card stack" aria-label="What you call them">
+      <h2>What you call them</h2>
+      <form className="filters" onSubmit={save}>
+        <div className="field">
+          <label htmlFor="tag-terms">{ticked.length
+            ? `Call the ${ticked.length} ticked ${ticked.length === 1 ? 'person' : 'people'}` : `Call everyone in ${tag}`}</label>
+          <input id="tag-terms" value={words} placeholder="bro · or several: sis, queen"
+            onChange={(e) => setWords(e.target.value)} />
+        </div>
+        {ticked.length === 0 && (
+          <label className="check small">
+            <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+            Also change people who have their own
+          </label>
+        )}
+        <button className="primary" disabled={act.busy || !words.trim()}>Set</button>
+      </form>
+      <p className="muted small">For {'{term}'} in messages (“Merry Christmas, {'{term}'}!”): each person gets one of
+        these words. To call only some of them this, tick them in Members above (they get it even if they had their
+        own). Change one person’s on their page.</p>
       {act.error && <p className="error">{act.error}</p>}
     </section>
   )

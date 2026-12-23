@@ -38,6 +38,9 @@ crm occasion add 1 custom 06-01 --label Graduation --template "Congrats, {first}
 crm contact list / crm occasion list --contact 1
 crm contact edit 1 --handle +12065550100   # same contact, history kept
 crm contact edit 1 --nickname Rob           # {first} in messages becomes "Rob"
+crm contact edit 1 --call "bro, king"       # {term}: one of these (a different one on different days)
+crm tag call brothers bro                   # everyone in a tag without one (--replace: everyone)
+crm tag call family sis --only 4 9          # just these people in it
 crm occasion edit 2 --date 06-03           # pending messages for the old date are skipped
 crm contact remove 1                        # asks first; deletes their messages too
 crm contact me                              # which contact is you (found from CRM_MY_HANDLE)
@@ -61,7 +64,8 @@ crm message add Christmas "Happy holidays, {first}!" --tag coworkers
 crm message add Christmas "Merry Christmas, {first} {last}! 🎄" --tag coworkers   # a second: one each, like a pool
 crm message add Christmas "Merry Christmas, {first}! 🎄" --pool   # add several for variety
 crm message add Christmas "Merry Christmas, {first}, {partner} and {kids}!" --tag family
-#   {partner} {kids} {age} {nth} {years_known} {met_at} come from family, their birthday and how you met;
+#   {partner} {kids} {age} {nth} {years_known} {met_at} {term} come from family, their birthday, how you met
+#   and what you call them;
 #   someone without one gets another pool message or the default (the draft says why)
 crm message import Christmas christmas.txt # a pool from a file, one message per line
 crm reroll 12                              # swap a pool (or tag) draft for another from the same pool
