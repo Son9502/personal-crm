@@ -87,7 +87,8 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   up to five messages you sent through Carmen, names hidden, so they sound like you.
 - **A tag's own pool:** a tag can have several messages for a holiday; each person in it gets
   one (the one they've gone longest without, different ones for tagmates where it can), with
-  placeholders filled in for them. **Reroll** works on tag drafts.
+  placeholders filled in for them. **Reroll** works on tag drafts, and **Import several** adds a
+  tag's messages one per line (`crm message import … --tag`).
 - **What you call them:** a `{term}` placeholder from a few words you set per person ("bro", "sis,
   queen"), for everyone in a tag, or for the people you tick in it (`crm tag call`). Never guessed; someone without one never
   gets a message that needs it. Personalize uses it too.

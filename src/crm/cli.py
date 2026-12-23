@@ -1049,15 +1049,18 @@ def build_parser() -> argparse.ArgumentParser:
                    ["crm message remove 3"])
     mrm.add_argument("id", type=int, help="message id (from crm message list)")
     mimp = _command(
-        msub, "import", "add pool messages from a text file, one per line",
+        msub, "import", "add pool messages (or a tag's) from a text file, one per line",
         "Blank lines and lines starting with # are skipped, as are messages already in the "
         "pool. Every line is checked first, so one bad line adds nothing. Use - to type or "
-        "paste them instead (end with Ctrl+D); no shell quoting needed.",
+        "paste them instead (end with Ctrl+D); no shell quoting needed. --tag: they become "
+        "that tag's messages for the holiday (each person in it gets one).",
         ["crm message import Christmas christmas.txt",
+         "crm message import Christmas family-xmas.txt --tag family",
          "crm message import \"New Year\" - < new-year.txt"],
     )
     mimp.add_argument("holiday", help="holiday name or id")
     mimp.add_argument("file", help="text file, or - to read what you type or paste")
+    mimp.add_argument("--tag", help="add them as this tag's messages instead of the holiday's pool")
     mch = _command(
         msub, "choose", "pick which tag's message a draft uses",
         "For someone with several tags that each have a message for the holiday. The "
@@ -2035,10 +2038,11 @@ def _message(args, conn, settings) -> int:
                 text = Path(args.file).read_text(encoding="utf-8")
             except OSError as exc:
                 raise manage.UserError(f"Can't read {args.file}: {exc.strerror}") from None
-        result = messages.import_pool(conn, args.holiday, text)
-        skipped = f" ({result['skipped']} already in the pool)" if result["skipped"] else ""
+        result = messages.import_pool(conn, args.holiday, text, tag=args.tag)
+        where = f"{result['tag']} message(s) for" if result["tag"] else "pool message(s) to"
+        skipped = f" ({result['skipped']} already there)" if result["skipped"] else ""
         added = result["added"]
-        print(f"Added {len(added)} pool message(s) to {result['holiday']}{skipped}"
+        print(f"Added {len(added)} {where} {result['holiday']}{skipped}"
               + (":" if added else ""))
         for message_id, body in added:
             print(f"  #{message_id}  {body}")

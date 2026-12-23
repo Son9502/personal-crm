@@ -433,11 +433,13 @@ def choose(conn, outbox_id: int, tag_name: str, settings: Settings) -> str:
     return redraft(conn, outbox_id, settings)
 
 
-def import_pool(conn, holiday_key: str, text: str) -> dict:
+def import_pool(conn, holiday_key: str, text: str, *, tag: str | None = None) -> dict:
     """Add pool messages from text: one per line; blank lines and lines starting with
     # are ignored. All lines are checked first, so a bad line adds nothing. Messages
-    already in the pool are skipped."""
+    already in the pool are skipped. With `tag`: that tag's every-year messages for the
+    holiday instead (its own pool)."""
     holiday = manage.get_holiday(conn, holiday_key)
+    tag_id = tags.get(conn, tag)["id"] if tag is not None else None
     bodies = []
     for number, line in enumerate(text.splitlines(), 1):
         line = line.strip()
@@ -450,17 +452,19 @@ def import_pool(conn, holiday_key: str, text: str) -> dict:
     if not bodies:
         raise UserError("No messages found: write one per line")
     have = {r[0] for r in conn.execute(
-        "SELECT body FROM messages WHERE scope = 'pool' AND holiday_id = ?", (holiday.id,))}
+        "SELECT body FROM messages WHERE scope = 'pool' AND holiday_id = ?", (holiday.id,))} if tag_id is None \
+        else {r[0] for r in conn.execute("""SELECT body FROM messages WHERE scope = 'tag' AND holiday_id = ?
+                                            AND tag_id = ? AND year IS NULL""", (holiday.id, tag_id))}
     added: list[tuple[int, str]] = []
     skipped = 0
     for body in bodies:
         if body in have:
             skipped += 1
             continue
-        cur = conn.execute("INSERT INTO messages (holiday_id, scope, body) VALUES (?, 'pool', ?)",
-                           (holiday.id, body))
+        cur = conn.execute("INSERT INTO messages (holiday_id, scope, tag_id, body) VALUES (?, ?, ?, ?)",
+                           (holiday.id, "pool" if tag_id is None else "tag", tag_id, body))
         have.add(body)
         added.append((cur.lastrowid, body))
     conn.commit()
     return {"holiday": holiday.name, "holiday_id": holiday.id, "added": added,
-            "skipped": skipped}
+            "skipped": skipped, "tag": tags.get(conn, tag)["name"] if tag is not None else None}

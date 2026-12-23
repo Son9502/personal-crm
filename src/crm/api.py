@@ -456,6 +456,7 @@ class MessageIn(BaseModel):
 class PoolImport(BaseModel):
     holiday: str
     text: str
+    tag: str | None = None        # that tag's messages instead of the holiday's pool
 
 
 class Resolve(BaseModel):
@@ -1863,8 +1864,8 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
 
     @app.post("/messages/import", dependencies=guarded)
     def message_import(payload: PoolImport, conn=Depends(get_conn)):
-        result = messages.import_pool(conn, payload.holiday, payload.text)
-        return {"holiday": result["holiday"], "skipped": result["skipped"],
+        result = messages.import_pool(conn, payload.holiday, payload.text, tag=payload.tag)
+        return {"holiday": result["holiday"], "tag": result["tag"], "skipped": result["skipped"],
                 "added": [{"id": i, "body": b} for i, b in result["added"]],
                 "stale_drafts": messages.stale_drafts(conn, result["holiday_id"])}
 
