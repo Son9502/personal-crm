@@ -158,3 +158,26 @@ def test_personalize_is_told_what_you_call_them(env, monkeypatch):
                       "markers": ["sis", "queen"]}]
     assert improve.used(facts, "Merry Christmas, Ngozi!", "Merry Christmas, queen Ngozi!") == [
         {"key": "term", "label": "calling them sis or queen"}]
+
+
+def test_some_people_in_a_tag(env, capsys):
+    settings, conn = env
+    a = manage.add_contact(conn, "Ngozi Obi", "+1001")
+    b = manage.add_contact(conn, "Ada Obi", "+1002")
+    c = manage.add_contact(conn, "Chidi Obi", "+1003")
+    outsider = manage.add_contact(conn, "Tomi Ade", "+1004")
+    tags.tag_contacts(conn, "family", [a, b, c])
+    manage.edit_contact(conn, b, terms="cuz")
+    r = tags.set_terms(conn, "family", "sis, queen", contact_ids=[a, b])
+    assert r == {"set": 2, "kept": 0, "terms": "sis, queen"}          # picked: set even over their own
+    assert [_terms(conn, x) for x in (a, b, c)] == ["sis, queen", "sis, queen", None]
+    with pytest.raises(UserError, match=f"#{outsider} isn't in family"):
+        tags.set_terms(conn, "family", "x", contact_ids=[a, outsider])
+    assert _terms(conn, a) == "sis, queen"                              # nothing changed
+    with pytest.raises(UserError, match="Tick who"):
+        tags.set_terms(conn, "family", "x", contact_ids=[])
+    cli.main(["tag", "call", "family", "bro", "--only", str(c)])
+    assert "family: 1 now called bro" in capsys.readouterr().out
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    r = client.post("/tags/family/terms", json={"terms": "fam", "contact_ids": [b]}, headers=H)
+    assert r.json()["set"] == 1 and [_terms(conn, x) for x in (a, b, c)] == ["sis, queen", "fam", "bro"]

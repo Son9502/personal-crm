@@ -1530,8 +1530,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 26 passed`, `Tests 215 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 215 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 26 passed`, `Tests 216 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 216 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1813,7 +1813,9 @@ holiday coming up, with three people in it, and no personal messages for them th
 | 84.6 | The tag's page → Members → **What you call them**: `fam`, Set | "1 now called fam; 2 kept their own…" (only C changed) | |
 | 84.7 | Tick **Also change people who have their own**, `fam`, Set | "3 now called fam." | |
 | 84.8 | Redraft C's draft | Now "Merry Christmas, fam! 🎄" | |
-| 84.9 | `crm contact edit <A> --call "lil bro"`, then `crm tag call <tag> bro` | The second says "0 now called bro; 3 kept their own (--replace to change them)" | |
+| 84.8a | In Members, tick A and B | The box says **Call the 2 ticked people** and "Also change…" is gone; **Remove 2 from …** shows too | |
+| 84.8b | Type `sis`, Set | "2 now called sis."; the ticks clear; A and B's pages say "You call them sis"; C still fam | |
+| 84.9 | `crm contact edit <A> --call "lil bro"`, then `crm tag call <tag> bro` (and `crm tag call <tag> bro --only <C>`: "1 now called bro") | The second says "0 now called bro; 3 kept their own (--replace to change them)" | |
 | 84.10 | With Ollama set up: a draft for A → Improve → Personalize | One suggestion may say "Used: calling them lil bro"; none invents another nickname | |
 | 84.11 | Clear them (Edit → empty the box, Save); skip the drafts; delete the test message | Nothing goes out | |
 

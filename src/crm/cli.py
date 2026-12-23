@@ -597,14 +597,16 @@ def build_parser() -> argparse.ArgumentParser:
                      help="--no-reach-out: no 'it's been a while' reminders for its people (unless they "
                           "have their own interval); --reach-out turns them back on")
     tcall = _command(tsub, "call", "set what you call everyone with a tag, for {term}",
-                     "Only people with nothing set yet, unless --replace. Several words, comma-"
+                     "Only people with nothing set yet, unless --replace; --only for some of them "
+                     "(always set). Several words, comma-"
                      "separated: one is picked for each message. Each person's own (crm contact "
                      "edit --call) can be changed after.",
                      ['crm tag call brothers bro', 'crm tag call girls "queen, sis"',
-                      'crm tag call family fam --replace'])
+                      'crm tag call family fam --replace', 'crm tag call family sis --only 4 9'])
     tcall.add_argument("tag")
     tcall.add_argument("words", help='"bro", or several: "sis, queen"')
     tcall.add_argument("--replace", action="store_true", help="also change people who already have their own")
+    tcall.add_argument("--only", type=int, nargs="+", metavar="ID", help="only these people in it (contact ids)")
     td = _command(tsub, "delete", "delete a tag from every contact",
                   "Holidays it gave are taken back; unsent messages for them are skipped.",
                   ["crm tag delete gym"])
@@ -2460,7 +2462,7 @@ def _tag(args, conn) -> int:
             print(f"{tags.get(conn, args.tag)['name']}: reach out {reminders.describe_every(days)}"
                   if days else f"{args.tag}: no reach-out interval")
     elif args.action == "call":
-        r = tags.set_terms(conn, args.tag, args.words, replace=args.replace)
+        r = tags.set_terms(conn, args.tag, args.words, replace=args.replace, contact_ids=args.only)
         kept = f"; {r['kept']} kept their own (--replace to change them)" if r["kept"] else ""
         print(f"{args.tag}: {r['set']} now called {r['terms'] or 'nothing'}{kept}")
     elif args.action == "delete":

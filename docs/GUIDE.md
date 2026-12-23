@@ -342,7 +342,9 @@ from your messages.
 person ("bro", or "sis, queen"), on their page under Edit, or for everyone in a tag on the
 tag's page (**What you call them → Call everyone in …**, or `crm tag call brothers bro`;
 people who already have their own keep it unless you tick **Also change people who have
-their own** / `--replace`). A group chat can have one too ("fam"). Improve's Personalize is
+their own** / `--replace`). To call only some of them, tick them in Members first: the box
+becomes **Call the N ticked people**, and they get it even if they had their own
+(`crm tag call family sis --only 4 9`). A group chat can have one too ("fam"). Improve's Personalize is
 told it, so its suggestions use your word rather than inventing a nickname.
 
 ### A tag's own pool

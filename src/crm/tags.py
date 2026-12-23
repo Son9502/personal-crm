@@ -74,11 +74,19 @@ def members(conn, name: str):
     ).fetchall()
 
 
-def set_terms(conn, name: str, terms: str, *, replace: bool = False) -> dict:
+def set_terms(conn, name: str, terms: str, *, replace: bool = False, contact_ids=None) -> dict:
     """Set what you call everyone with this tag ("bro, king"): only people with none yet,
-    unless `replace`. Returns how many were set and how many kept their own."""
+    unless `replace`. `contact_ids`: only these members, and always (you picked them).
+    Returns how many were set and how many kept their own."""
     stored = drafts.check_terms_or_error(terms)
     people = members(conn, name)
+    if contact_ids is not None:
+        ids = set(contact_ids)
+        if not ids:
+            raise UserError("Tick who to call it first")
+        if missing := ids - {c["id"] for c in people}:
+            raise UserError(f"#{min(missing)} isn't in {get(conn, name)['name']}")
+        people, replace = [c for c in people if c["id"] in ids], True
     changed = kept = 0
     for c in people:
         if c["terms"] and not replace:

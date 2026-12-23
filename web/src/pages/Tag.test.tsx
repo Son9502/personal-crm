@@ -137,3 +137,20 @@ test('What you call them: sets it for everyone without one, or everyone with “
   expect(server.calls.filter((c: Call) => c.method === 'POST').at(-1)?.body).toEqual({ terms: 'bestie', replace: true })
   expect(await screen.findByText('2 now called bestie.')).toBeTruthy()
 })
+
+test('What you call them, for only the people ticked in Members', async () => {
+  const user = userEvent.setup()
+  server.on('POST /tags/close-friends/terms', { set: 1, kept: 0, terms: 'sis' })
+  open()
+  const card = await screen.findByRole('region', { name: 'What you call them' })
+  expect(within(card).getByLabelText('Call everyone in close-friends')).toBeTruthy()
+  await user.click(screen.getByRole('checkbox', { name: 'Tick Priya Raman' }))
+  const box = within(card).getByLabelText('Call the 1 ticked person')
+  expect(within(card).queryByLabelText('Also change people who have their own')).toBeNull()   // ticked: always
+  expect(screen.getByRole('button', { name: 'Remove 1 from close-friends' })).toBeTruthy()  // the same ticks
+  await user.type(box, 'sis')
+  await user.click(within(card).getByRole('button', { name: 'Set' }))
+  expect(server.calls.find((c: Call) => c.method === 'POST')?.body).toEqual({ terms: 'sis', contact_ids: [2] })
+  expect(await screen.findByText('1 now called sis.')).toBeTruthy()
+  expect((screen.getByRole('checkbox', { name: 'Tick Priya Raman' }) as HTMLInputElement).checked).toBe(false)
+})

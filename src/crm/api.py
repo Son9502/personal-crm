@@ -104,6 +104,7 @@ class ContactIn(BaseModel):
 class TagTerms(BaseModel):
     terms: str = Field(max_length=200)
     replace: bool = False
+    contact_ids: list[int] | None = None     # only these members (always set)
 
 
 class ContactEdit(BaseModel):
@@ -1820,7 +1821,7 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     @app.post("/tags/{tag}/terms", dependencies=guarded)
     def tag_terms(tag: str, payload: TagTerms, conn=Depends(get_conn)):
         """What you call everyone with the tag; only people with none yet, unless replace."""
-        return tags.set_terms(conn, tag, payload.terms, replace=payload.replace)
+        return tags.set_terms(conn, tag, payload.terms, replace=payload.replace, contact_ids=payload.contact_ids)
 
     @app.patch("/tags/{tag}", dependencies=guarded)
     def tag_rename(tag: str, payload: TagRename, conn=Depends(get_conn)):
