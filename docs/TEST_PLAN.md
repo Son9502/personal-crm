@@ -110,6 +110,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M82 | Improve: match my style | None (drafts only; skip them after) |
 | M83 | A tag's own pool | None (drafts only; skip them after) |
 | M84 | What you call them: {term} | None (drafts only; skip them after) |
+| M85 | Importing a tag's messages | None |
 
 ### M1. Setup and encryption
 
@@ -334,7 +335,7 @@ three throwaway contacts and the tag `crmpool`.
 |---|---|---|---|
 | 8.42 | Make `~/halloween.txt` with these 4 lines (the first is a comment): `# test pool` / `Happy Halloween, {first}! 🎃` / `Spooky greetings, {first}!` / `Have a hauntingly good night, {first}` | File saved | |
 | 8.43 | `crm message import Halloween ~/halloween.txt` | `Added 3 pool message(s) to Halloween:` and each one listed with its id | |
-| 8.44 | Run 8.43 again | `Added 0 pool message(s) to Halloween (3 already in the pool)` | |
+| 8.44 | Run 8.43 again | `Added 0 pool message(s) to Halloween (3 already there)` | |
 | 8.45 | `crm message import Halloween -`, paste `Boo, {frist}!`, Ctrl+D | `Error: Line 1: Unknown placeholder {frist} …`; nothing added | |
 | 8.46 | Three contacts tagged `crmpool` (`crm contact add "Pool Test A" +12065550171 --tag crmpool`, B `…172`, C `…173`), then `crm holiday assign Halloween --tag crmpool` | `given to 3 contact(s)` | |
 | 8.47 | `crm --today 2027-10-29 plan` | Three `[pool]` drafts, **each a different message** | |
@@ -449,7 +450,7 @@ and restart `crm serve`.
 | 13.7 | P's **×** (Exclude), confirm | `P no longer gets Test Fest`; P listed under Excluded | |
 | 13.8 | **Include** | P is back under Through a tag | |
 | 13.9 | Written messages → **Write one**: pool, `Happy Test Fest, {first}!` | `Added message #…` | |
-| 13.10 | **Import pool**: two lines plus a `# comment` line | `Added 2 pool message(s).` | |
+| 13.10 | **Import several** (For: The pool): two lines plus a `# comment` line | `Added 2 pool message(s).` | |
 | 13.11 | Write one with `Hi {frist}` | Error about the unknown placeholder; nothing added | |
 | 13.12 | In Terminal: `crm --today 2028-03-03 plan` | A Test Fest draft for P | |
 | 13.13 | On Test Fest's page, edit the pool message whose wording matches P's draft (the draft is in **Drafts → To review**), Save | `1 unsent draft(s) were made before this change` with **Redraft them** | |
@@ -1530,8 +1531,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 26 passed`, `Tests 216 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 216 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 27 passed`, `Tests 218 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 218 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1818,6 +1819,21 @@ holiday coming up, with three people in it, and no personal messages for them th
 | 84.9 | `crm contact edit <A> --call "lil bro"`, then `crm tag call <tag> bro` (and `crm tag call <tag> bro --only <C>`: "1 now called bro") | The second says "0 now called bro; 3 kept their own (--replace to change them)" | |
 | 84.10 | With Ollama set up: a draft for A → Improve → Personalize | One suggestion may say "Used: calling them lil bro"; none invents another nickname | |
 | 84.11 | Clear them (Edit → empty the box, Save); skip the drafts; delete the test message | Nothing goes out | |
+
+### M85. Importing a tag's messages
+
+About 5 minutes. Sends nothing. Use a tag that gives a holiday (Christmas below).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 85.1 | Holidays → Christmas → **Import several** | A **For** list: "The pool (anyone)" and "Everyone with …" for each tag | |
+| 85.2 | For: Everyone with the tag; paste three lines, one a `# comment`, one repeated | "They become …’s messages for Christmas…"; Import: "Added 2 … message(s) for Christmas (1 already there)." | |
+| 85.3 | Look at the list | The two are **tag** messages for that tag, not pool ones | |
+| 85.4 | The tag's page → Holidays → **Import several** | No For list; a **Holiday** list with only the holidays it gives; Import stays off until you pick one | |
+| 85.5 | Pick Christmas, paste `{frist}` on line 2 of two lines, Import | "Line 2: Unknown placeholder {frist}…"; nothing added | |
+| 85.6 | A file with two lines → `crm message import Christmas file.txt --tag <tag>` | "Added 2 <tag> message(s) for Christmas:" and each listed | |
+| 85.7 | A tag that gives no holidays → its page → Holidays | **Import several** is off, like Write one | |
+| 85.8 | Delete the test messages | Gone | |
 
 ## 3. When to run what
 

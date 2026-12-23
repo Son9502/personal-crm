@@ -10,7 +10,8 @@ interface Props {
   holiday?: { id: number; name: string }
   contactId?: number
   tag?: string
-  /** Pool import box (holiday page only). */
+  /** Import box: several at once, one per line (a holiday's page: its pool or a tag's;
+   *  a tag's page: its messages for one of the holidays it gives). */
   allowImport?: boolean
   /** Only these holidays to write for (a tag's page: the ones it gives). Empty: none to
    *  write for yet, and `noHolidays` says why. */
@@ -68,8 +69,9 @@ export default function MessagesSection({ holiday, contactId, tag, allowImport, 
         <h2>{title}</h2>
         <div className="actions">
           {allowImport && (
-            <button onClick={() => { setImporting((v) => !v); setAdding(false) }}>
-              {importing ? 'Cancel' : 'Import pool'}
+            <button disabled={!holiday && holidayChoices?.length === 0}
+              onClick={() => { setImporting((v) => !v); setAdding(false) }}>
+              {importing ? 'Cancel' : 'Import several'}
             </button>
           )}
           <button disabled={holidayChoices?.length === 0} onClick={() => { setAdding((v) => !v); setImporting(false) }}>
@@ -94,7 +96,7 @@ export default function MessagesSection({ holiday, contactId, tag, allowImport, 
       )}
       {adding && <AddMessage holiday={holiday} contactId={contactId} tag={tag} choices={holidayChoices}
         onDone={(id, s) => changed(`Added message #${id}.`, s)} />}
-      {importing && holiday && <ImportPool holiday={holiday} onDone={changed} />}
+      {importing && <ImportPool holiday={holiday} tag={tag} choices={holidayChoices} onDone={changed} />}
 
       {rows === null ? <p className="muted">Loading…</p>
         : rows.length === 0 ? <p className="muted">None yet: drafts use the default text.</p>
@@ -256,31 +258,65 @@ function AddMessage({ holiday, contactId, tag, choices, onDone }: {
   )
 }
 
-function ImportPool({ holiday, onDone }: {
-  holiday: { id: number; name: string }; onDone: (msg: string, stale: number[]) => void
+/** Several messages at once, one per line: for a holiday's pool or a tag's own messages.
+ * On a holiday's page, `holiday` is fixed and you pick the pool or a tag; on a tag's page,
+ * `tag` is fixed and you pick one of the holidays it gives (`choices`). */
+function ImportPool({ holiday, tag, choices, onDone }: {
+  holiday?: { id: number; name: string }; tag?: string; choices?: { id: number; name: string }[]
+  onDone: (msg: string, stale: number[]) => void
 }) {
   const { run, busy, error } = useAction()
   const [text, setText] = useState('')
+  const [forTag, setForTag] = useState('')          // holiday page: '' = the pool
+  const [holidayId, setHolidayId] = useState('')    // tag page
+  const [tags, setTags] = useState<Tag[]>([])
+  useEffect(() => {
+    if (holiday && !tag) get<Tag[]>('/tags').then(setTags).catch(() => {})
+  }, [holiday, tag])
+
+  const onHoliday = holiday ?? choices?.find((h) => String(h.id) === holidayId)
+  const who = tag ?? (forTag || null)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (!onHoliday) return
     const r = await run(() => post<{ added: { id: number }[]; skipped: number; stale_drafts: number[] }>(
-      '/messages/import', { holiday: holiday.name, text }))
+      '/messages/import', { holiday: onHoliday.name, text, ...(who ? { tag: who } : {}) }))
     if (r) {
-      onDone(`Added ${r.added.length} pool message(s)` +
-        (r.skipped ? ` (${r.skipped} already in the pool).` : '.'), r.stale_drafts)
+      onDone(`Added ${r.added.length} ${who ? `${who} message(s) for ${onHoliday.name}` : 'pool message(s)'}` +
+        (r.skipped ? ` (${r.skipped} already there).` : '.'), r.stale_drafts)
     }
   }
 
   return (
     <form className="stack edit-box" onSubmit={submit}>
+      {holiday && !tag && (
+        <div className="field">
+          <label htmlFor="import-for">For</label>
+          <select id="import-for" value={forTag} onChange={(e) => setForTag(e.target.value)}>
+            <option value="">The pool (anyone)</option>
+            {tags.map((t) => <option key={t.id} value={t.name}>Everyone with {t.name}</option>)}
+          </select>
+        </div>
+      )}
+      {!holiday && (
+        <div className="field">
+          <label htmlFor="import-holiday">Holiday</label>
+          <select id="import-holiday" required value={holidayId} onChange={(e) => setHolidayId(e.target.value)}>
+            <option value="">Choose…</option>
+            {(choices ?? []).map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+          </select>
+        </div>
+      )}
       <div className="field">
         <label htmlFor="pool-text">One message per line. Lines starting with # are ignored.</label>
         <textarea id="pool-text" rows={5} value={text} onChange={(e) => setText(e.target.value)}
           placeholder={'# Halloween pool\nHappy Halloween, {first}! 🎃\nSpooky greetings, {first}!'} />
       </div>
       {error && <p className="error">{error}</p>}
-      <div className="actions"><button className="primary" disabled={busy || !text.trim()}>Import</button></div>
+      {who && <p className="muted small">They become {who}’s messages{onHoliday ? ` for ${onHoliday.name}` : ''}: each
+        person in it gets one, as with the pool.</p>}
+      <div className="actions"><button className="primary" disabled={busy || !text.trim() || !onHoliday}>Import</button></div>
     </form>
   )
 }

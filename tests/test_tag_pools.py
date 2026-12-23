@@ -182,3 +182,47 @@ def test_cli_adds_a_second_and_rerolls(env, capsys):
     cli.main(["reroll", str(i)])
     after = conn.execute("SELECT body FROM outbox WHERE id = ?", (i,)).fetchone()[0]
     assert {before, after} == {"One, Sam", "Two, Sam"}
+
+
+def test_import_a_tags_messages_in_bulk(env, tmp_path, capsys):
+    settings, conn = env
+    existing = messages.add(conn, "Christmas", "Merry Christmas, {first}!", tag="family")
+    pool = messages.add(conn, "Christmas", "Happy holidays, {first}!", pool=True)
+    text = """# family, one per line
+Merry Christmas, {first}!
+
+Happy holidays, {first}!
+Love you, {term}! 🎄
+Love you, {term}! 🎄"""
+    r = messages.import_pool(conn, "Christmas", text, tag="family")
+    assert r["tag"] == "family" and r["skipped"] == 2          # already the tag's; a repeat in the paste
+    assert [b for _, b in r["added"]] == ["Happy holidays, {first}!", "Love you, {term}! 🎄"]
+    rows = messages.list_messages(conn, tag="family")
+    assert {m["scope"] for m in rows} == {"tag"} and len(rows) == 3 and existing in [m["id"] for m in rows]
+    assert [m["id"] for m in messages.list_messages(conn, scope="pool")] == [pool]   # the pool untouched
+    with pytest.raises(UserError, match="Line 2"):
+        messages.import_pool(conn, "Christmas", "fine\n{nope}", tag="family")
+    assert len(messages.list_messages(conn, tag="family")) == 3                     # all or nothing
+    with pytest.raises(UserError, match="No tag 'nobody'"):
+        messages.import_pool(conn, "Christmas", "hi", tag="nobody")
+
+    f = tmp_path / "coworkers.txt"
+    f.write_text("Happy holidays, {first}!\nEnjoy the break, {first}!\n", encoding="utf-8")
+    cli.main(["message", "import", "Christmas", str(f), "--tag", "coworkers"])
+    out = capsys.readouterr().out
+    assert "Added 2 coworkers message(s) for Christmas:" in out
+    assert len(messages.list_messages(conn, tag="coworkers")) == 2
+
+
+def test_import_api_with_a_tag(env):
+    from fastapi.testclient import TestClient
+
+    from crm import api
+    settings, conn = env
+    client = TestClient(api.create_app(settings, "t"), base_url="http://127.0.0.1:8765")
+    r = client.post("/messages/import", json={"holiday": "Christmas", "text": "One, {first}\nTwo, {first}",
+                                              "tag": "family"}, headers={"X-CRM-Token": "t"})
+    assert r.status_code == 200 and r.json()["tag"] == "family" and len(r.json()["added"]) == 2
+    assert {m["scope"] for m in messages.list_messages(conn, tag="family")} == {"tag"}
+    r = client.post("/messages/import", json={"holiday": "Christmas", "text": "Pool one"}, headers={"X-CRM-Token": "t"})
+    assert r.json()["tag"] is None and messages.list_messages(conn, scope="pool")[0]["body"] == "Pool one"

@@ -66,11 +66,32 @@ test('Write one: only the holidays the tag gives', async () => {
   expect([...pick.options].map((o) => o.text)).toEqual(['Choose…', 'Christmas', 'New Year'])
 })
 
+test('Import several: its messages for one of the holidays it gives, one per line', async () => {
+  const user = userEvent.setup()
+  server.on('POST /messages/import', { holiday: 'Christmas', tag: 'close-friends', added: [{ id: 7 }, { id: 8 }],
+    skipped: 1, stale_drafts: [] })
+  open('?tab=holidays')
+  await user.click(await screen.findByRole('button', { name: 'Import several' }))
+  expect(screen.queryByLabelText('For')).toBeNull()                  // the tag is fixed here
+  const pick = screen.getByLabelText('Holiday') as HTMLSelectElement
+  expect([...pick.options].map((o) => o.text)).toEqual(['Choose…', 'Christmas', 'New Year'])
+  await user.type(screen.getByRole('textbox'), 'One, {{first}\nTwo, {{first}')
+  const go = screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement
+  expect(go.disabled).toBe(true)                                     // no holiday chosen yet
+  await user.selectOptions(pick, '10')
+  expect(screen.getByText(/They become close-friends’s messages for Christmas/)).toBeTruthy()
+  await user.click(go)
+  expect(server.calls.find((c: Call) => c.method === 'POST')?.body).toEqual(
+    { holiday: 'Christmas', text: 'One, {first}\nTwo, {first}', tag: 'close-friends' })
+  expect(await screen.findByText('Added 2 close-friends message(s) for Christmas (1 already there).')).toBeTruthy()
+})
+
 test('no holidays yet: nothing to write for, and it says why', async () => {
   server.on('GET /holidays', [hol(11, 'Easter', [])])
   open('?tab=holidays')
   expect(await screen.findByText(/gives no holidays yet, so there's nothing to write for/)).toBeTruthy()
   expect((screen.getByRole('button', { name: 'Write one' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'Import several' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
 function reportFixtures() {

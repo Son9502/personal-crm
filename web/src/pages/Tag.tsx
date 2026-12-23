@@ -225,7 +225,7 @@ export default function Tag() {
           <>
             <TagHolidays tag={tag.name} given={given} others={holidays.filter((h) => !given.includes(h))}
               members={members.length} onChanged={changed} />
-            <MessagesSection tag={tag.name} holidayChoices={given}
+            <MessagesSection tag={tag.name} holidayChoices={given} allowImport
               noHolidays={`${tag.name} gives no holidays yet, so there's nothing to write for: give it one above.`} />
           </>
         )}
