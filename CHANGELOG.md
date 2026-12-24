@@ -92,6 +92,9 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 - **What you call them:** a `{term}` placeholder from a few words you set per person ("bro", "sis,
   queen"), for everyone in a tag, or for the people you tick in it (`crm tag call`). Never guessed; someone without one never
   gets a message that needs it. Personalize uses it too.
+- **Time zones in bulk:** tick people on Contacts → Set time zone; a tag's page sets one for
+  everyone in it (or the people ticked); countries with several zones are grouped so you
+  pick once for all their people. `crm contact zone`, `crm tag zone`.
 - **Changed: default drafts are no longer reworded by themselves** when Ollama is set up.
   Turn **Reword default drafts** on in Settings → Suggestions to get that back.
 

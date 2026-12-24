@@ -9,6 +9,7 @@ there share your time, and the app doesn't guess between, say, US Eastern and Pa
 from __future__ import annotations
 
 from .chatdb import default_country, normalize_handle
+from .errors import UserError
 
 # Calling code -> its time zones, most populous first, with a short readable name.
 COUNTRY_ZONES: dict[str, tuple[str, list[tuple[str, str]]]] = {
@@ -147,8 +148,56 @@ def fill_plan(conn) -> dict:
         if len(zones) == 1:
             fill.append({**row, "zone": zones[0][0], "label": zones[0][1]})
         else:
-            choose.append(row)
-    return {"fill": fill, "choose": choose}
+            choose.append({**row, "code": cc})
+    # The same people by country, with its zones: pick one for a group at once.
+    countries: dict[str, dict] = {}
+    for r in choose:
+        c = countries.setdefault(r["code"], {
+            "code": r["code"], "country": r["country"], "people": [],
+            "zones": [{"zone": z, "label": label} for z, label in COUNTRY_ZONES[r["code"]][1]]})
+        c["people"].append({"id": r["id"], "name": r["name"], "handle": r["handle"]})
+    return {"fill": fill, "choose": choose,
+            "countries": sorted(countries.values(), key=lambda c: (-len(c["people"]), c["country"]))}
+
+
+def common() -> list[dict]:
+    """The short list of zones, west to east, for a time zone box."""
+    return [{"zone": z, "label": label} for z, label in COMMON]
+
+
+def set_zone(conn, ids, zone: str, *, replace: bool = True) -> dict:
+    """One time zone ("" = none: your daily run time) for these contacts. People who
+    already have one keep it unless `replace` (picking people by hand replaces).
+    Unknown ids and zones are refused before anything changes. Returns {set, kept, zone}."""
+    from . import manage
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        raise UserError("Pick who first")
+    stored = manage._check_timezone(zone or "")
+    rows = [manage.get_contact(conn, i) for i in ids]
+    changed = kept = 0
+    for c in rows:
+        if c["timezone"] and not replace:
+            kept += 1
+        elif c["timezone"] != stored:
+            conn.execute("UPDATE contacts SET timezone = ? WHERE id = ?", (stored, c["id"]))
+            changed += 1
+    conn.commit()
+    return {"set": changed, "kept": kept, "zone": stored}
+
+
+def set_zone_for_tag(conn, tag: str, zone: str, *, replace: bool = False, contact_ids=None) -> dict:
+    """set_zone for everyone with a tag (keeping their own unless `replace`), or only the
+    members in `contact_ids` (always set: you picked them)."""
+    from . import tags
+    people = [c["id"] for c in tags.members(conn, tag)]
+    if contact_ids is not None:
+        if missing := set(contact_ids) - set(people):
+            raise UserError(f"#{min(missing)} isn't in {tags.get(conn, tag)['name']}")
+        return set_zone(conn, contact_ids, zone, replace=True)
+    if not people:
+        raise UserError(f"Nobody has the tag {tags.get(conn, tag)['name']}")
+    return set_zone(conn, people, zone, replace=replace)
 
 
 def fill(conn, ids=None) -> int:

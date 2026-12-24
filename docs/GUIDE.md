@@ -521,6 +521,25 @@ more than on Messages, are suggested for one-tap WhatsApp sends (below): on thei
 import (**Review** lists them all to tick), and in `crm contact whatsapp`. Nothing switches
 until you say so, and **Keep on Messages** stops suggesting them.
 
+### Time zones
+
+Someone with a time zone gets their messages at your daily run time **there**; without one,
+at your time, which can be the middle of the night if they're abroad. To set many at once:
+
+- **People abroad with none:** Contacts shows them. Where their number's country has one
+  zone (Nigeria → Lagos, UK → London), **Review and set** does them all. Where it has
+  several (US, Canada, Australia, Brazil, Mexico), each country gets its own box: pick the
+  zone once for its people, untick anyone it doesn't fit, **Set for N**. `crm contact zones`
+  lists them, with a command for each country.
+- **Anyone you pick:** tick them on Contacts → **Set time zone** (or None: your daily run
+  time). It replaces what they had. `crm contact zone America/Chicago 4 9 12`.
+- **Everyone in a tag:** the tag's page → **Time zone**. People who already have one keep it
+  unless you tick **Also change people who have their own**; tick people in Members first to
+  set it for just them. `crm tag zone uk-friends Europe/London` (`--replace`, `--only 4 9`).
+
+The box lists common zones (or a country's own) and **Other…** for any name, like
+Europe/Lisbon. One person's is on their page under Edit.
+
 ### Which number or email messages go to
 
 Someone with several numbers or emails (their page → Edit → Other numbers and emails) gets

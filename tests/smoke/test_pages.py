@@ -278,3 +278,19 @@ def test_improve_in_the_demo_says_it_has_no_ollama_and_settings_has_suggestions(
     expect(page.get_by_role("heading", name="Suggestions (Improve)")).to_be_visible()
     expect(page.get_by_text("Ollama isn’t set up yet")).to_be_visible()
     assert page.problems.items == []
+
+
+def test_one_time_zone_for_the_people_picked(page):
+    """Changes the shared demo (Tomi gets Tokyo): nothing else looks at his time zone."""
+    page.app("/contacts")
+    page.get_by_role("checkbox", name="Select Tomi Adeyemi").check()
+    bar = page.get_by_role("form", name="With the people picked")
+    bar.get_by_label("What to do").select_option("zone")
+    zone = bar.get_by_label("Time zone", exact=True)
+    expect(zone.locator("option", has_text="Tokyo")).to_have_count(1)
+    zone.select_option("Asia/Tokyo")
+    bar.get_by_role("button", name="Apply").click()
+    expect(page.get_by_text("Tomi Adeyemi: messages go at their time in Asia/Tokyo.")).to_be_visible()
+    page.get_by_role("link", name="Tomi Adeyemi").first.click()
+    expect(page.get_by_text(re.compile(r"Time zone\s*Asia/Tokyo"))).to_be_visible()
+    assert page.problems.items == []

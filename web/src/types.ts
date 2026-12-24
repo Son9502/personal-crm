@@ -590,8 +590,11 @@ export interface WhatsAppSuggestion {
 export interface ZoneFillPlan {
   /** Their country has one time zone: safe to set. */
   fill: { id: number; name: string; handle: string; country: string; zone: string; label: string }[]
-  /** Several time zones: set it on their page. */
-  choose: { id: number; name: string; handle: string; country: string }[]
+  /** Several time zones: pick one. */
+  choose: { id: number; name: string; handle: string; country: string; code: string }[]
+  /** The same people by country, most first, with the country's zones. */
+  countries: { code: string; country: string; zones: { zone: string; label: string }[]
+    people: { id: number; name: string; handle: string }[] }[]
 }
 
 /** An event in the list (GET /events). */

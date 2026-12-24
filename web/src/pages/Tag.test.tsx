@@ -175,3 +175,23 @@ test('What you call them, for only the people ticked in Members', async () => {
   expect(await screen.findByText('1 now called sis.')).toBeTruthy()
   expect((screen.getByRole('checkbox', { name: 'Tick Priya Raman' }) as HTMLInputElement).checked).toBe(false)
 })
+
+test('Time zone: everyone in it (keeping their own), or only the people ticked', async () => {
+  const user = userEvent.setup()
+  server.on('GET /time-zones/common', [{ zone: 'Europe/London', label: 'London' }])
+    .on('POST /tags/close-friends/time-zone', { set: 1, kept: 1, zone: 'Europe/London' })
+  open()
+  const card = await screen.findByRole('region', { name: 'Time zone' })
+  const box = within(card).getByLabelText('For everyone in close-friends') as HTMLSelectElement
+  await within(card).findByRole('option', { name: 'London' })
+  await user.selectOptions(box, 'Europe/London')
+  await user.click(within(card).getByRole('button', { name: 'Set' }))
+  expect(server.calls.filter((c: Call) => c.method === 'POST').at(-1)?.body).toEqual({ zone: 'Europe/London', replace: false })
+  expect(await screen.findByText(/1 now on Europe\/London; 1 kept their own/)).toBeTruthy()
+  server.on('POST /tags/close-friends/time-zone', { set: 1, kept: 0, zone: 'Europe/London' })
+  await user.click(screen.getByRole('checkbox', { name: 'Tick Maya Chen' }))
+  expect(within(card).queryByLabelText('Also change people who have their own')).toBeNull()
+  await user.selectOptions(within(card).getByLabelText('For the 1 ticked person'), 'Europe/London')
+  await user.click(within(card).getByRole('button', { name: 'Set' }))
+  expect(server.calls.filter((c: Call) => c.method === 'POST').at(-1)?.body).toEqual({ zone: 'Europe/London', contact_ids: [1] })
+})

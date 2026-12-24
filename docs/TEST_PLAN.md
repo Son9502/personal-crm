@@ -111,6 +111,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M83 | A tag's own pool | None (drafts only; skip them after) |
 | M84 | What you call them: {term} | None (drafts only; skip them after) |
 | M85 | Importing a tag's messages | None |
+| M86 | Time zones in bulk | None |
 
 ### M1. Setup and encryption
 
@@ -1531,8 +1532,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 27 passed`, `Tests 218 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 218 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 28 passed`, `Tests 221 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 221 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1569,8 +1570,8 @@ About 5 minutes. Needs `uv pip install -e ".[smoke]"` and `.venv/bin/playwright 
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 71.1 | `pytest` | `… passed, 70 deselected`: the smoke tests are left out of the everyday run | |
-| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `70 passed` in under a minute; no browser window opens | |
+| 71.1 | `pytest` | `… passed, 71 deselected`: the smoke tests are left out of the everyday run | |
+| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `71 passed` in under a minute; no browser window opens | |
 | 71.3 | While `crm demo` (or `crm serve`) is running, `pytest -m smoke` again | Still passes: it uses its own port and folder; your demo's data is unchanged afterwards | |
 | 71.4 | In `web/src/pages/Tags.tsx`, add `throw new Error('test')` as the first line of `Tags()`; `cd web && npx vite build`, then `pytest -m smoke -k tags` | The two `/tags` tests fail with "page error: … test"; `smoke-failures/` has their screenshots. Undo the change, rebuild, delete `smoke-failures/` | |
 | 71.5 | Rename `web/dist` for a moment, `pytest -m smoke -rs` | All skipped: "build the web app first". Rename it back | |
@@ -1834,6 +1835,27 @@ About 5 minutes. Sends nothing. Use a tag that gives a holiday (Christmas below)
 | 85.6 | A file with two lines → `crm message import Christmas file.txt --tag <tag>` | "Added 2 <tag> message(s) for Christmas:" and each listed | |
 | 85.7 | A tag that gives no holidays → its page → Holidays | **Import several** is off, like Write one | |
 | 85.8 | Delete the test messages | Gone | |
+
+### M86. Time zones in bulk
+
+About 10 minutes. Sends nothing. Note the time zones you change, to put them back after
+(or use people whose zone you don't mind changing). Needs `make restart`.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 86.1 | Contacts: tick two people → What to do: **Set time zone** | A Time zone box: None, the common ones, Other… | |
+| 86.2 | Pick Chicago (US Central), Apply | "… messages go at their time in America/Chicago."; each page shows "Time zone America/Chicago (… there)" | |
+| 86.3 | Tick them again → Set time zone → **Other…**, type `Europe/Lisbon`, Apply | Both on Europe/Lisbon | |
+| 86.4 | Tick them → Set time zone → **None**, Apply | "no time zone, so your daily run time"; their pages show no time zone | |
+| 86.5 | A tag's page → Members → **Time zone**: pick one, Set | "N now on …; M kept their own…" (people with a zone keep it) | |
+| 86.6 | Tick **Also change people who have their own**, Set | Everyone in it now on that zone | |
+| 86.7 | Tick one person in Members | The box says **For the 1 ticked person**, no Also change…; Set changes only them | |
+| 86.8 | Someone with a number from a country with several zones (e.g. +61, +55, +52) and no time zone → Contacts | A box "N people in Australia: it has several time zones…" with them ticked and only that country's zones | |
+| 86.9 | Pick a zone, untick one person, **Set for N** | "Set N in Australia to …"; the unticked one is still listed | |
+| 86.10 | `crm contact zones` | That country listed with its zones and "crm contact zone <zone> <ids>" | |
+| 86.11 | `crm contact zone Asia/Tokyo <id>`, then `crm contact zone none <id>` | "1 now on Asia/Tokyo", then "1 now on your daily run time (no time zone)" | |
+| 86.12 | `crm tag zone <tag> Europe/London`, then with `--only <id>` | Keeps people's own (says how many); `--only` changes just that one | |
+| 86.13 | Put back the zones you changed | As before | |
 
 ## 3. When to run what
 

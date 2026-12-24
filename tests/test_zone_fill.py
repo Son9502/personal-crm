@@ -5,7 +5,8 @@ country with one time zone; several-zone countries are listed for you to pick.""
 import pytest
 from fastapi.testclient import TestClient
 
-from crm import api, cli, config, db, manage, tidy, zones
+from crm import api, cli, config, db, manage, tags, tidy, zones
+from crm.errors import UserError
 
 TOKEN = "test-token"
 H = {"X-CRM-Token": TOKEN}
@@ -91,4 +92,84 @@ def test_cli(env, capsys, monkeypatch):
     assert cli.main(["contact", "zones", "--yes"]) == 0
     assert "Set 2 time zone(s)" in capsys.readouterr().out
     assert cli.main(["contact", "zones"]) == 0
-    assert "Several time zones" in capsys.readouterr().out                # only Brazil is left
+    out = capsys.readouterr().out                                          # only Brazil is left
+    assert "Brazil has several time zones: pick one for them, e.g. crm contact zone America/Sao_Paulo" in out
+    assert "America/Manaus (Manaus)" in out
+
+
+# ---------- one zone for many ----------
+
+def test_several_zone_countries_are_grouped_with_their_zones(env):
+    _, conn = env
+    ids = _people(conn)
+    cy2 = manage.add_contact(conn, "Rui Lima", "+5521998765432")          # Brazil too
+    au = manage.add_contact(conn, "Mia Ross", "+61412345678")             # Australia
+    [brazil, australia] = zones.fill_plan(conn)["countries"]               # most people first
+    assert (brazil["country"], [p["id"] for p in brazil["people"]]) == ("Brazil", [ids["cy"], cy2])
+    assert [z["zone"] for z in brazil["zones"]] == ["America/Sao_Paulo", "America/Manaus"]
+    assert (australia["code"], [p["id"] for p in australia["people"]]) == ("61", [au])
+
+
+def test_set_one_zone_for_the_people_picked(env):
+    _, conn = env
+    ids = _people(conn)
+    tz = lambda i: manage.get_contact(conn, i)["timezone"]   # noqa: E731
+    r = zones.set_zone(conn, [ids["cy"], ids["fay"], ids["cy"]], "America/Manaus")
+    assert r == {"set": 2, "kept": 0, "zone": "America/Manaus"}           # picked: replaces Fay's too
+    assert tz(ids["cy"]) == tz(ids["fay"]) == "America/Manaus"
+    assert zones.set_zone(conn, [ids["di"], ids["fay"]], "Europe/Paris", replace=False) == {
+        "set": 1, "kept": 1, "zone": "Europe/Paris"}
+    with pytest.raises(UserError, match="Unknown time zone 'Mars/Base'"):
+        zones.set_zone(conn, [ids["ada"]], "Mars/Base")
+    with pytest.raises(UserError, match="No contact #999"):
+        zones.set_zone(conn, [ids["ada"], 999], "Europe/London")
+    assert tz(ids["ada"]) is None                                          # nothing changed
+    with pytest.raises(UserError, match="Pick who"):
+        zones.set_zone(conn, [], "Europe/London")
+    assert zones.set_zone(conn, [ids["cy"]], "")["zone"] is None and tz(ids["cy"]) is None   # cleared
+
+
+def test_everyone_in_a_tag_or_some_of_them(env, capsys):
+    settings, conn = env
+    ids = _people(conn)
+    tags.tag_contacts(conn, "uk", [ids["ben"], ids["fay"], ids["hal"]])
+    tz = lambda i: manage.get_contact(conn, i)["timezone"]   # noqa: E731
+    manage.edit_contact(conn, ids["fay"], timezone="Europe/Dublin")
+    assert zones.set_zone_for_tag(conn, "uk", "Europe/London") == {"set": 2, "kept": 1, "zone": "Europe/London"}
+    assert tz(ids["fay"]) == "Europe/Dublin"                               # her own kept
+    assert zones.set_zone_for_tag(conn, "uk", "Europe/London", replace=True)["set"] == 1
+    assert zones.set_zone_for_tag(conn, "uk", "Europe/Lisbon", contact_ids=[ids["hal"]])["set"] == 1
+    assert [tz(i) for i in (ids["ben"], ids["fay"], ids["hal"])] == ["Europe/London", "Europe/London", "Europe/Lisbon"]
+    with pytest.raises(UserError, match=f"#{ids['ada']} isn't in uk"):
+        zones.set_zone_for_tag(conn, "uk", "Europe/London", contact_ids=[ids["ada"]])
+    tags._get_or_create(conn, "empty")
+    conn.commit()
+    with pytest.raises(UserError, match="Nobody has the tag empty"):
+        zones.set_zone_for_tag(conn, "empty", "Europe/London")
+
+    cli.main(["tag", "zone", "uk", "America/New_York", "--only", str(ids["ben"])])
+    assert "uk: 1 now on America/New_York" in capsys.readouterr().out
+    cli.main(["tag", "zone", "uk", "Europe/Paris"])
+    assert "uk: 0 now on Europe/Paris; 3 kept their own (--replace to change them)" in capsys.readouterr().out
+    cli.main(["contact", "zone", "Asia/Tokyo", str(ids["ada"]), str(ids["di"])])
+    assert "2 now on Asia/Tokyo" in capsys.readouterr().out
+    cli.main(["contact", "zone", "none", str(ids["ada"])])
+    assert "1 now on your daily run time (no time zone)" in capsys.readouterr().out and tz(ids["ada"]) is None
+
+
+def test_bulk_api(env):
+    settings, conn = env
+    ids = _people(conn)
+    tags.tag_contacts(conn, "uk", [ids["ben"]])
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    assert [z["zone"] for z in client.get("/time-zones/common", headers=H).json()][:2] == [
+        "Pacific/Honolulu", "America/Anchorage"]
+    r = client.post("/contacts/time-zone", json={"ids": [ids["cy"], ids["ada"]], "zone": "America/Sao_Paulo"},
+                    headers=H)
+    assert r.json() == {"set": 2, "kept": 0, "zone": "America/Sao_Paulo"}
+    bad = client.post("/contacts/time-zone", json={"ids": [ids["cy"]], "zone": "Nope/Nope"}, headers=H)
+    assert bad.status_code == 400
+    r = client.post("/tags/uk/time-zone", json={"zone": "Europe/London"}, headers=H)
+    assert r.json()["set"] == 1
+    assert client.post("/tags/uk/time-zone", json={"zone": "Europe/London"}).status_code == 401
+    assert client.get("/time-zones/fill", headers=H).json()["countries"] == []    # Cy has one now
