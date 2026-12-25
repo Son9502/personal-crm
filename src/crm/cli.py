@@ -605,15 +605,20 @@ def build_parser() -> argparse.ArgumentParser:
                      help="--no-reach-out: no 'it's been a while' reminders for its people (unless they "
                           "have their own interval); --reach-out turns them back on")
     tcall = _command(tsub, "call", "set what you call everyone with a tag, for {term}",
-                     "Only people with nothing set yet, unless --replace; --only for some of them "
-                     "(always set). Several words, comma-"
+                     "Only people with nothing set yet, unless --replace (theirs swapped for these) "
+                     "or --add (these added after theirs, no repeats); --only for some of them "
+                     "(always set, or added to with --add). Several words, comma-"
                      "separated: one is picked for each message. Each person's own (crm contact "
                      "edit --call) can be changed after.",
                      ['crm tag call brothers bro', 'crm tag call girls "queen, sis"',
-                      'crm tag call family fam --replace', 'crm tag call family sis --only 4 9'])
+                      'crm tag call family fam --replace', 'crm tag call family fam --add',
+                      'crm tag call family sis --only 4 9'])
     tcall.add_argument("tag")
     tcall.add_argument("words", help='"bro", or several: "sis, queen"')
-    tcall.add_argument("--replace", action="store_true", help="also change people who already have their own")
+    tcall_how = tcall.add_mutually_exclusive_group()
+    tcall_how.add_argument("--replace", action="store_true",
+                           help="swap theirs for these, for people who have their own")
+    tcall_how.add_argument("--add", action="store_true", help="add these after theirs (no repeats, up to 5 in all)")
     tcall.add_argument("--only", type=int, nargs="+", metavar="ID", help="only these people in it (contact ids)")
     tz = _command(tsub, "zone", "set one time zone for everyone with a tag",
                   "Only people with no time zone yet, unless --replace; --only for some of them "
@@ -2489,9 +2494,12 @@ def _tag(args, conn) -> int:
             print(f"{tags.get(conn, args.tag)['name']}: reach out {reminders.describe_every(days)}"
                   if days else f"{args.tag}: no reach-out interval")
     elif args.action == "call":
-        r = tags.set_terms(conn, args.tag, args.words, replace=args.replace, contact_ids=args.only)
-        kept = f"; {r['kept']} kept their own (--replace to change them)" if r["kept"] else ""
-        print(f"{args.tag}: {r['set']} now called {r['terms'] or 'nothing'}{kept}")
+        r = tags.set_terms(conn, args.tag, args.words, replace=args.replace, add=args.add, contact_ids=args.only)
+        kept = f"; {r['kept']} kept their own (--add or --replace to change them)" if r["kept"] else ""
+        over = (f"; over 5 words with these, so left as they are: {', '.join(r['too_many'])}"
+                if r["too_many"] else "")
+        verb = "now also called" if args.add else "now called"
+        print(f"{args.tag}: {r['set']} {verb} {r['terms'] or 'nothing'}{kept}{over}")
     elif args.action == "zone":
         zone = "" if args.zone.strip().lower() in ("", "none") else args.zone
         r = zones.set_zone_for_tag(conn, args.tag, zone, replace=args.replace, contact_ids=args.only)

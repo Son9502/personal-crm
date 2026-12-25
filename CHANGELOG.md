@@ -96,6 +96,10 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   everyone in it (or the people ticked); countries with several zones are grouped so you
   pick once for all their people. `crm contact zone`, `crm tag zone`. Zones show their UTC
   offset and the time there ("America/New_York UTC-5 (12:31 PM there)").
+- **What you call them, added to theirs:** setting words for a tag can now **Add to theirs**
+  ("bro, king" + "fam" = "bro, king, fam", no repeats) instead of only keeping or replacing
+  people's own; anyone it would take past 5 words is left as they are and named
+  (`crm tag call family fam --add`).
 - **Changed: default drafts are no longer reworded by themselves** when Ollama is set up.
   Turn **Reword default drafts** on in Settings → Suggestions to get that back.
 

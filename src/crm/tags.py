@@ -74,11 +74,18 @@ def members(conn, name: str):
     ).fetchall()
 
 
-def set_terms(conn, name: str, terms: str, *, replace: bool = False, contact_ids=None) -> dict:
-    """Set what you call everyone with this tag ("bro, king"): only people with none yet,
-    unless `replace`. `contact_ids`: only these members, and always (you picked them).
-    Returns how many were set and how many kept their own."""
+def set_terms(conn, name: str, terms: str, *, replace: bool = False, add: bool = False,
+              contact_ids=None) -> dict:
+    """Set what you call everyone with this tag ("bro, king"). People who already have
+    their own keep them, unless `replace` (theirs are swapped for these) or `add` (these are
+    added after theirs, no repeats). `contact_ids`: only these members, and theirs are
+    always replaced (or added to, with `add`). Someone `add` would take past the limit is
+    left as they are and named in too_many. Returns {set, kept, too_many, terms}."""
     stored = drafts.check_terms_or_error(terms)
+    if replace and add:
+        raise UserError("Replace theirs or add to theirs: not both")
+    if add and stored is None:
+        raise UserError("Write the words to add")
     people = members(conn, name)
     if contact_ids is not None:
         ids = set(contact_ids)
@@ -86,16 +93,25 @@ def set_terms(conn, name: str, terms: str, *, replace: bool = False, contact_ids
             raise UserError("Tick who to call it first")
         if missing := ids - {c["id"] for c in people}:
             raise UserError(f"#{min(missing)} isn't in {get(conn, name)['name']}")
-        people, replace = [c for c in people if c["id"] in ids], True
+        people, replace = [c for c in people if c["id"] in ids], not add
     changed = kept = 0
+    too_many: list[str] = []
     for c in people:
-        if c["terms"] and not replace:
+        new = stored
+        if c["terms"] and add:
+            merged = drafts.split_terms(f"{c['terms']}, {stored}")
+            if len(merged) > drafts.MAX_TERMS:
+                too_many.append(c["name"])
+                continue
+            new = ", ".join(merged)
+        elif c["terms"] and not replace:
             kept += 1
-        elif c["terms"] != stored:
-            conn.execute("UPDATE contacts SET terms = ? WHERE id = ?", (stored, c["id"]))
+            continue
+        if c["terms"] != new:
+            conn.execute("UPDATE contacts SET terms = ? WHERE id = ?", (new, c["id"]))
             changed += 1
     conn.commit()
-    return {"set": changed, "kept": kept, "terms": stored}
+    return {"set": changed, "kept": kept, "too_many": too_many, "terms": stored}
 
 
 def tags_by_contact(conn) -> dict[int, list[str]]:
