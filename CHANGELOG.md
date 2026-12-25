@@ -96,6 +96,8 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   everyone in it (or the people ticked); countries with several zones are grouped so you
   pick once for all their people. `crm contact zone`, `crm tag zone`. Zones show their UTC
   offset and the time there ("America/New_York UTC-5 (12:31 PM there)").
+- **Fixed: rerolling a tag or pool draft over and over showed only two messages,** taking
+  turns. It now goes through every message that fits them, in order, then starts again.
 - **Changed: default drafts are no longer reworded by themselves** when Ollama is set up.
   Turn **Reword default drafts** on in Settings → Suggestions to get that back.
 

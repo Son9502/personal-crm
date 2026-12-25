@@ -61,10 +61,13 @@ def _cant(what: str, needs: list[str]) -> str:
 
 
 def resolve(conn, occasion, year: int, rng=random, *, outbox_id: int | None = None,
-            avoid=(), needs=lambda template: []) -> Choice:
+            after: int | None = None, tag: str | None = None, needs=lambda template: []) -> Choice:
     """Which text a holiday occasion gets in `year`. `occasion` needs contact_id,
     holiday_id and template. When re-picking for an existing message, pass its
-    `outbox_id` (so it doesn't count as history) and pool message ids to `avoid`.
+    `outbox_id` (so it doesn't count as history). `after`: rerolling away from that pool or
+    tag message, so take the next one that fits (by id, wrapping round): rerolling again and
+    again goes through every one, rather than the usual best pick, which can bounce between two.
+    `tag`: stay in this tag's messages (a reroll of a tag draft), whichever tag would win now.
     `needs(template)`: the placeholders it uses that this person has no value for. A pool
     message that needs any isn't picked for them; a personal or tag one falls back to the
     default, with a note saying why."""
@@ -119,7 +122,9 @@ def resolve(conn, occasion, year: int, rng=random, *, outbox_id: int | None = No
             (cid, hid),
         ).fetchone()
         tie = None
-        if chosen and chosen[0] in by_tag:
+        if tag in by_tag:
+            pick = tag
+        elif chosen and chosen[0] in by_tag:
             pick = chosen[0]
         else:
             pick = names[0]
@@ -127,10 +132,11 @@ def resolve(conn, occasion, year: int, rng=random, *, outbox_id: int | None = No
                 tie = (f"several tags have a message ({', '.join(names)}); used {pick}. "
                        f"To switch: crm message choose {ID_HINT} <tag>")
         mine = _this_year(by_tag[pick], year)
-        options = [r for r in mine if r["id"] not in avoid]
+        options = [r for r in mine if r["id"] != after]
         fits = [r for r in options if not needs(r["body"])]
         if fits:
-            m = fits[0] if len(fits) == 1 else pick_from_pool(conn, fits, cid, hid, year, rng, outbox_id)
+            m = (_next(fits, after) if after is not None else fits[0] if len(fits) == 1
+                 else pick_from_pool(conn, fits, cid, hid, year, rng, outbox_id))
             return Choice("tag", m["body"], m["id"], _join(missing, tie))
         if options:
             lacking = list(dict.fromkeys(n for r in options for n in needs(r["body"])))
@@ -138,10 +144,10 @@ def resolve(conn, occasion, year: int, rng=random, *, outbox_id: int | None = No
             fallback.note = _join(missing, _cant(what, lacking), tie)
             return fallback
 
-    pool = [r for r in rows if r["scope"] == "pool" and r["id"] not in avoid]
+    pool = [r for r in rows if r["scope"] == "pool" and r["id"] != after]
     fits = [r for r in pool if not needs(r["body"])]
     if fits:
-        m = pick_from_pool(conn, fits, cid, hid, year, rng, outbox_id)
+        m = _next(fits, after) if after is not None else pick_from_pool(conn, fits, cid, hid, year, rng, outbox_id)
         return Choice("pool", m["body"], m["id"], missing)
     if pool:      # every pool message needs something they don't have
         lacking = list(dict.fromkeys(n for r in pool for n in needs(r["body"])))
@@ -149,6 +155,17 @@ def resolve(conn, occasion, year: int, rng=random, *, outbox_id: int | None = No
         return fallback
     fallback.note = missing
     return fallback
+
+
+def _tag_of(conn, message_id: int | None) -> str | None:
+    row = conn.execute("SELECT t.name FROM messages m JOIN tags t ON t.id = m.tag_id WHERE m.id = ?",
+                       (message_id,)).fetchone()
+    return row[0] if row else None
+
+
+def _next(rows, after: int):
+    """The first of `rows` (in id order) after message `after`, else the first: a reroll's pick."""
+    return next((r for r in rows if r["id"] > after), rows[0])
 
 
 _COUNTS = "x.status NOT IN ('skipped', 'failed')"  # messages that went (or will go) out
@@ -184,14 +201,15 @@ def pick_from_pool(conn, pool, contact_id: int, holiday_id: int, year: int, rng=
 
 
 def compose(conn, occasion, when, settings: Settings, rng=random, *,
-            outbox_id: int | None = None, avoid=()) -> tuple[Choice, str]:
+            outbox_id: int | None = None, after: int | None = None,
+            tag: str | None = None) -> tuple[Choice, str]:
     """The Choice and the finished text for an occasion on date `when`."""
     contact = {"name": occasion["name"], "kind": occasion["contact_kind"],
                "notes": occasion["notes"], "nickname": occasion["nickname"],
                "first_name": occasion["first_name"], "last_name": occasion["last_name"]}
     known = drafts.facts(conn, occasion["contact_id"], when)
     vals = drafts.values(contact, occasion, when, known)
-    choice = resolve(conn, occasion, when.year, rng, outbox_id=outbox_id, avoid=avoid,
+    choice = resolve(conn, occasion, when.year, rng, outbox_id=outbox_id, after=after, tag=tag,
                      needs=lambda template: drafts.needs(template, vals))
     body = drafts.fill(choice.template, contact, occasion, when, known)
     if choice.source == "default" and settings.ollama_model and prefs.load(conn)["reword_drafts"] == "on":
@@ -211,7 +229,8 @@ OCCASION_SQL = """SELECT o.*, c.name, c.nickname, c.first_name, c.last_name, c.k
 
 def redraft(conn, outbox_id: int, settings: Settings, rng=random, *, reroll: bool = False) -> str:
     """Re-pick and re-write an unsent message (back to draft). Returns the new text.
-    reroll=True: only for pool messages, and always a different one."""
+    reroll=True: only for pool and tag messages, and always a different one: the next in the
+    same pool (a tag draft stays in its tag), for the same holiday and year."""
     msg = conn.execute("SELECT * FROM outbox WHERE id = ?", (outbox_id,)).fetchone()
     if msg is None:
         raise UserError(f"No message #{outbox_id}")
@@ -222,20 +241,25 @@ def redraft(conn, outbox_id: int, settings: Settings, rng=random, *, reroll: boo
         if msg["occasion_id"] is None and msg["label"]:
             raise UserError(f"#{outbox_id} is a message you wrote: change it with crm edit")
         raise UserError(f"#{outbox_id}'s occasion was removed")
-    avoid = ()
+    after = tag = None
     if reroll:
         if msg["source"] not in ("pool", "tag"):
             raise UserError(f"#{outbox_id} isn't from a pool (it's {msg['source'] or 'old'}); "
                             "reroll only swaps pool and tag messages. Use crm redraft or crm edit")
-        avoid = (msg["message_id"],)
+        after = msg["message_id"]
+        if msg["source"] == "tag":     # stay in the draft's own tag, even if another would win now
+            tag = _tag_of(conn, after)
+            if tag and not conn.execute(
+                    """SELECT 1 FROM contact_tags ct JOIN tags t ON t.id = ct.tag_id
+                       WHERE ct.contact_id = ? AND t.name = ?""", (msg["contact_id"], tag)).fetchone():
+                raise UserError(f"They're no longer in {tag}: use Redraft (crm redraft {outbox_id}) for "
+                                "a message from the tag that wins now, or Choose to pick one")
     choice, body = compose(conn, occasion, date.fromisoformat(msg["send_on"]), settings, rng,
-                           outbox_id=outbox_id, avoid=avoid)
-    if reroll and choice.source != msg["source"]:
+                           outbox_id=outbox_id, after=after, tag=tag)
+    if reroll and (choice.source != msg["source"] or (tag and _tag_of(conn, choice.message_id) != tag)):
         if msg["source"] == "tag":
-            tag = conn.execute("SELECT t.name FROM messages m JOIN tags t ON t.id = m.tag_id WHERE m.id = ?",
-                               (msg["message_id"],)).fetchone()
-            raise UserError(f"No other {tag[0] if tag else 'tag'} message for #{outbox_id}: add more with "
-                            f"crm message add \"{occasion['label']}\" \"...\" --tag {tag[0] if tag else 'NAME'}")
+            raise UserError(f"No other {tag or 'tag'} message for #{outbox_id}: add more with "
+                            f"crm message add \"{occasion['label']}\" \"...\" --tag {tag or 'NAME'}")
         raise UserError(f"No other pool message for #{outbox_id}: add more with crm message "
                         "add ... --pool or crm message import")
     conn.execute(

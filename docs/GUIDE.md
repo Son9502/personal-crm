@@ -356,7 +356,10 @@ different one each year until they've had them all), then one fewer people in th
 are getting this year, so people in the tag mostly get different ones. Placeholders are
 filled in for each person (`{first}` is their nickname if they have one), and a message
 needing something they don't have isn't picked for them. **Reroll** on a tag draft picks
-another of that tag's messages. To add several at once, **Import several** (on the tag's page, or
+another of that tag's messages; rerolling again goes through them in order (wrapping round), so
+you see every one that fits them before any comes back. It stays in that tag and that holiday's
+messages for that year, even if they've since joined another tag (switch tags with **Choose**).
+The same goes for the holiday's pool. To add several at once, **Import several** (on the tag's page, or
 on the holiday's page with **For: Everyone with …**) takes one per line, like the pool's import
 (`crm message import Christmas fam.txt --tag family`). Messages for a specific year replace the every-year ones
 that year. A personal message still wins over the tag's, and the tag's over the holiday's pool.

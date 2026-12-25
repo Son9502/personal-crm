@@ -112,6 +112,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M84 | What you call them: {term} | None (drafts only; skip them after) |
 | M85 | Importing a tag's messages | None |
 | M86 | Time zones in bulk | None |
+| M87 | Rerolling through every message | None (drafts only; skip them after) |
 
 ### M1. Setup and encryption
 
@@ -1858,6 +1859,23 @@ About 10 minutes. Sends nothing. Note the time zones you change, to put them bac
 | 86.11a | On a phone (or a narrow window): a tag's page → Time zone | The box fits the screen (long names are cut off inside the box, the page doesn't scroll sideways) | |
 | 86.12 | `crm tag zone <tag> Europe/London`, then with `--only <id>` | Keeps people's own (says how many); `--only` changes just that one | |
 | 86.13 | Put back the zones you changed | As before | |
+
+### M87. Rerolling through every message
+
+About 5 minutes. Sends nothing. Needs `make restart`. Use a tag given a holiday coming up,
+with at least three people in it.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 87.1 | The tag's page → Holidays → write four messages for it (`One, {first}`, `Two, {first}`, `Three, {first}`, `Four, {first}`), then check for new drafts | Each person in the tag gets one of them | |
+| 87.2 | Drafts: on one person's draft, **Reroll** four times, noting each | Four different messages, in order (after Four comes One), then back to the first: never just two taking turns | |
+| 87.3 | Add `Five, {first} and {partner}` for someone with no partner set; reroll five times | Five never shows for them; the other four still go round | |
+| 87.4 | `crm reroll <id>` twice | "#<id>: " with the next message each time | |
+| 87.4a | Give the tag a message for another holiday, and one for next year only (Year: next year); reroll a few more times | Neither ever shows: only this holiday's messages for this year | |
+| 87.4b | Put the person in a second tag that also has messages for this holiday; reroll | Still that first tag's messages (use **Choose** to switch tags) | |
+| 87.4c | Take the person out of that first tag; Reroll | "They're no longer in <tag>: use Redraft…"; the draft is unchanged. **Redraft** then gives the other tag's message | |
+| 87.5 | The holiday's pool (a person not in the tag, three pool messages): reroll three times | All three, then back to the first | |
+| 87.6 | Skip the test drafts; delete the test messages | Nothing goes out | |
 
 ## 3. When to run what
 

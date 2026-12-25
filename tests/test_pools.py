@@ -139,6 +139,18 @@ def test_reroll_swaps_for_a_different_pool_message(env):
     assert {first, row["message_id"]} <= {a, b, c}
 
 
+def test_rerolling_again_and_again_goes_through_every_pool_message(env):
+    settings, conn = env
+    ids = _pool(conn, "A {first}", "B {first}", "C {first}")
+    _person(conn, "Sam", "+1001")
+    [draft] = _plan(conn, settings, 2026)
+    seen = [service.get_message(conn, draft)["message_id"]]
+    for _ in range(3):
+        messages.redraft(conn, draft, settings, reroll=True)
+        seen.append(service.get_message(conn, draft)["message_id"])
+    assert sorted(seen[:3]) == sorted(ids) and seen[3] == seen[0]
+
+
 def test_reroll_refusals(env):
     settings, conn = env
     cid = _person(conn, "Sam", "+1001")
