@@ -40,6 +40,7 @@ crm contact edit 1 --handle +12065550100   # same contact, history kept
 crm contact edit 1 --nickname Rob           # {first} in messages becomes "Rob"
 crm contact edit 1 --call "bro, king"       # {term}: one of these (a different one on different days)
 crm tag call brothers bro                   # everyone in a tag without one (--replace: everyone)
+crm tag call family fam --add               # added to people's own words ("bro" → "bro, fam"; over 5 skipped)
 crm tag call family sis --only 4 9          # just these people in it
 crm occasion edit 2 --date 06-03           # pending messages for the old date are skipped
 crm contact remove 1                        # asks first; deletes their messages too

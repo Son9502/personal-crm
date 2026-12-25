@@ -303,17 +303,22 @@ function TagHolidays({ tag, given, others, members, onChanged }: {
  * or, with people ticked in Members, just them (always). */
 function TagTerms({ tag, ticked, onSaved }: { tag: string; ticked: number[]; onSaved: (m: string) => void }) {
   const [words, setWords] = useState('')
-  const [replace, setReplace] = useState(false)
+  // People who already have their own words: keep them, add these after them, or replace them.
+  // Ticked people always change, so for them it's add or replace.
+  const [how, setHow] = useState<'keep' | 'add' | 'replace'>('keep')
   const act = useAction()
+  const mode = ticked.length && how === 'keep' ? 'replace' : how
 
   async function save(e: FormEvent) {
     e.preventDefault()
-    const r = await act.run(() => post<{ set: number; kept: number; terms: string | null }>(
-      `/tags/${enc(tag)}/terms`, ticked.length ? { terms: words, contact_ids: ticked } : { terms: words, replace }))
+    const r = await act.run(() => post<{ set: number; kept: number; too_many: string[]; terms: string | null }>(
+      `/tags/${enc(tag)}/terms`, { terms: words, add: mode === 'add', replace: mode === 'replace',
+        ...(ticked.length ? { contact_ids: ticked } : {}) }))
     if (r) {
       setWords('')
-      onSaved(`${r.set} now called ${r.terms ?? 'nothing'}`
-        + (r.kept ? `; ${r.kept} kept their own (tick “Also change…” to change them)` : '') + '.')
+      onSaved(`${r.set} now ${mode === 'add' ? 'also ' : ''}called ${r.terms ?? 'nothing'}`
+        + (r.kept ? `; ${r.kept} kept their own (choose Add to theirs or Replace theirs to change them)` : '')
+        + (r.too_many.length ? `; over 5 words with these, so left as they are: ${r.too_many.join(', ')}` : '') + '.')
     }
   }
 
@@ -327,17 +332,20 @@ function TagTerms({ tag, ticked, onSaved }: { tag: string; ticked: number[]; onS
           <input id="tag-terms" value={words} placeholder="bro · or several: sis, queen"
             onChange={(e) => setWords(e.target.value)} />
         </div>
-        {ticked.length === 0 && (
-          <label className="check small">
-            <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
-            Also change people who have their own
-          </label>
-        )}
+        <div className="field">
+          <label htmlFor="tag-terms-how">If they have their own</label>
+          <select id="tag-terms-how" value={mode} onChange={(e) => setHow(e.target.value as typeof how)}>
+            {ticked.length === 0 && <option value="keep">Keep theirs</option>}
+            <option value="add">Add to theirs</option>
+            <option value="replace">Replace theirs</option>
+          </select>
+        </div>
         <button className="primary" disabled={act.busy || !words.trim()}>Set</button>
       </form>
       <p className="muted small">For {'{term}'} in messages (“Merry Christmas, {'{term}'}!”): each person gets one of
-        these words. To call only some of them this, tick them in Members above (they get it even if they had their
-        own). Change one person’s on their page.</p>
+        these words. <strong>Add to theirs</strong> keeps their words and adds these after them, no repeats (“bro, king”
+        + “fam” = “bro, king, fam”); anyone it would take past 5 is left as they are. To call only some of them this,
+        tick them in Members above. Change one person’s on their page.</p>
       {act.error && <p className="error">{act.error}</p>}
     </section>
   )
