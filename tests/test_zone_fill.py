@@ -2,6 +2,9 @@
 /time-zones/fill): only people with no time zone whose main number is from another
 country with one time zone; several-zone countries are listed for you to pick."""
 
+import re
+from datetime import UTC, datetime
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -94,7 +97,7 @@ def test_cli(env, capsys, monkeypatch):
     assert cli.main(["contact", "zones"]) == 0
     out = capsys.readouterr().out                                          # only Brazil is left
     assert "Brazil has several time zones: pick one for them, e.g. crm contact zone America/Sao_Paulo" in out
-    assert "America/Manaus (Manaus)" in out
+    assert re.search(r"Manaus: America/Manaus UTC-4 \(\d\d:\d\d there\)", out)
 
 
 # ---------- one zone for many ----------
@@ -152,7 +155,7 @@ def test_everyone_in_a_tag_or_some_of_them(env, capsys):
     cli.main(["tag", "zone", "uk", "Europe/Paris"])
     assert "uk: 0 now on Europe/Paris; 3 kept their own (--replace to change them)" in capsys.readouterr().out
     cli.main(["contact", "zone", "Asia/Tokyo", str(ids["ada"]), str(ids["di"])])
-    assert "2 now on Asia/Tokyo" in capsys.readouterr().out
+    assert re.search(r"2 now on Asia/Tokyo UTC\+9 \(\d\d:\d\d there\)", capsys.readouterr().out)
     cli.main(["contact", "zone", "none", str(ids["ada"])])
     assert "1 now on your daily run time (no time zone)" in capsys.readouterr().out and tz(ids["ada"]) is None
 
@@ -173,3 +176,16 @@ def test_bulk_api(env):
     assert r.json()["set"] == 1
     assert client.post("/tags/uk/time-zone", json={"zone": "Europe/London"}).status_code == 401
     assert client.get("/time-zones/fill", headers=H).json()["countries"] == []    # Cy has one now
+
+
+@pytest.mark.parametrize("zone,when,expected", [
+    ("America/New_York", "2026-07-15T21:31:00", "America/New_York UTC-4 (17:31 there)"),     # summer time
+    ("America/New_York", "2026-12-15T17:31:00", "America/New_York UTC-5 (12:31 there)"),
+    ("Europe/London", "2026-12-15T17:31:00", "Europe/London UTC (17:31 there)"),
+    ("Asia/Kolkata", "2026-12-15T17:31:00", "Asia/Kolkata UTC+5:30 (23:01 there)"),
+    ("America/St_Johns", "2026-12-15T17:31:00", "America/St_Johns UTC-3:30 (14:01 there)"),
+    ("Mars/Base", "2026-12-15T17:31:00", "Mars/Base"),
+])
+def test_describe_says_the_offset_and_the_time_there(zone, when, expected):
+    now = datetime.fromisoformat(when).replace(tzinfo=UTC)
+    assert zones.describe(zone, now) == expected

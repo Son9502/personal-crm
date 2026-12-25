@@ -538,7 +538,8 @@ at your time, which can be the middle of the night if they're abroad. To set man
   set it for just them. `crm tag zone uk-friends Europe/London` (`--replace`, `--only 4 9`).
 
 The box lists common zones (or a country's own) and **Other…** for any name, like
-Europe/Lisbon. One person's is on their page under Edit.
+Europe/Lisbon. Each says its offset from UTC right now and the time there ("New York (US
+Eastern) — America/New_York UTC-5 (12:31 PM there)"), and so does their page. One person's is on their page under Edit.
 
 ### Which number or email messages go to
 

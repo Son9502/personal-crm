@@ -20,7 +20,7 @@ import { enc, splitTags } from '../format.ts'
 import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm, TimezoneChoices } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import { fmtUtcDay } from '../prefs.ts'
-import { theirClock } from '../sendTimes.ts'
+import { utcOffset, zoneOption, zoneText } from '../sendTimes.ts'
 import { serviceText } from '../channels.ts'
 
 const UNSENT = ['draft', 'approved', 'failed', 'unknown']
@@ -224,7 +224,7 @@ export default function Contact() {
                 <span className="muted block">The others still count as being in touch.</span>
               </div>
             )}
-            {contact.timezone && <div><span className="muted">Time zone</span> {contact.timezone} ({theirClock(contact.timezone)} there)</div>}
+            {contact.timezone && <div><span className="muted">Time zone</span> {zoneText(contact.timezone)}</div>}
             <div><span className="muted">Last sent</span> {day(contact.last_sent_at)}
               <span className="muted"> · heard from</span> {day(contact.last_received_at)}</div>
             {(contact.whatsapp_last_sent_at || contact.whatsapp_last_received_at) && (
@@ -387,7 +387,8 @@ function TimezoneHint({ contactId, suggested, onChanged }: {
         messages go out at your daily run time here. Use their time instead?</span>
       <span className="actions">
         {suggested.zones.slice(0, 4).map((z) => (
-          <button key={z.zone} disabled={act.busy} onClick={() => use(z.zone, z.label)}>{z.label}</button>
+          <button key={z.zone} disabled={act.busy} title={zoneText(z.zone)} onClick={() => use(z.zone, z.label)}>
+            {z.label} <span className="muted small">{utcOffset(z.zone)}</span></button>
         ))}
       </span>
       {act.error && <span className="error">{act.error}</span>}
@@ -500,7 +501,7 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
             )}
           </div>
         )}
-        <div className="field">
+        <div className="field zone-field">
           <label htmlFor="ed-tz">Time zone</label>
           <select id="ed-tz" value={otherTz ? '__other' : timezone} onChange={(e) => {
             if (e.target.value === '__other') { setOtherTz(true) } else { setOtherTz(false); setTimezone(e.target.value) }
@@ -508,11 +509,11 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
             <option value="">None: send at my daily run time</option>
             {tzChoices?.suggested && (
               <optgroup label={`From their number (+${tzChoices.suggested.code}, ${tzChoices.suggested.country})`}>
-                {tzChoices.suggested.zones.map((z) => <option key={z.zone} value={z.zone}>{z.label}</option>)}
+                {tzChoices.suggested.zones.map((z) => <option key={z.zone} value={z.zone}>{zoneOption(z.label, z.zone)}</option>)}
               </optgroup>
             )}
             <optgroup label="Common">
-              {(tzChoices?.common ?? []).map((z) => <option key={z.zone} value={z.zone}>{z.label}</option>)}
+              {(tzChoices?.common ?? []).map((z) => <option key={z.zone} value={z.zone}>{zoneOption(z.label, z.zone)}</option>)}
             </optgroup>
             <option value="__other">Other…</option>
           </select>
@@ -520,7 +521,7 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
             <>
               <input aria-label="Time zone name" value={timezone} onChange={(e) => setTimezone(e.target.value)}
                 placeholder="Start typing a city, e.g. Europe/Lisbon" list="tz-names" />
-              <datalist id="tz-names">{TIME_ZONES.map((z) => <option key={z} value={z} />)}</datalist>
+              <datalist id="tz-names">{TIME_ZONES.map((z) => <option key={z} value={z} label={zoneText(z)} />)}</datalist>
             </>
           )}
           <span className="muted small">Their messages go out at your daily run time there.</span>

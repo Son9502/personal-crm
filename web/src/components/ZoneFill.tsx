@@ -4,6 +4,7 @@ import { get, post } from '../api.ts'
 import type { ZoneFillPlan } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import ZonePicker from './ZonePicker.tsx'
+import { zoneText } from '../sendTimes.ts'
 
 /** People abroad with no time zone get messages at your time, which can be the middle of
  *  the night there. Where their number's country has one time zone, offer to set it for
@@ -67,7 +68,7 @@ export default function ZoneFill() {
                   <input type="checkbox" checked={picked.has(r.id)} disabled={act.busy}
                     onChange={() => toggle(r.id)} />
                   <Link to={`/contacts/${r.id}`}>{r.name}</Link>
-                  <span className="muted small"> · {r.handle} · {r.country} → {r.label}</span>
+                  <span className="muted small"> · {r.handle} · {r.country} → {r.label}, {zoneText(r.zone)}</span>
                 </label>
               </li>
             ))}

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { applyPrefs, DEFAULT_PREFS, type Prefs } from './prefs.ts'
-import { holidaySendText, localSendText, localWhen, sendTimeText, spreadOf, theirClock } from './sendTimes.ts'
+import { holidaySendText, localSendText, localWhen, sendTimeText, spreadOf, theirClock, utcOffset, zoneOption, zoneText } from './sendTimes.ts'
 
 // "Here" is New York for this file, whatever zone the machine or CI is in, so "the same
 // moment here" has one right answer. (Each test file runs in its own process.)
@@ -123,5 +123,31 @@ describe("a holiday's send time (its page)", () => {
       .toBe('at 12:00 AM on the day, all at once (their time, for people with a time zone)')
     use({ send_spread: '0' })
     expect(holidaySendText({ send_at: '18:00' })).toMatch(/^at 6:00 PM on the day, all at once/)
+  })
+})
+
+describe('utcOffset and zoneText (zone boxes and their page)', () => {
+  test.each([
+    ['America/New_York', '2026-12-15T14:30:00Z', 'UTC-5'],      // winter
+    ['America/New_York', '2026-07-15T14:30:00Z', 'UTC-4'],      // summer time
+    ['Europe/London', '2026-12-15T14:30:00Z', 'UTC'],
+    ['Europe/London', '2026-07-15T14:30:00Z', 'UTC+1'],
+    ['Asia/Kolkata', '2026-12-15T14:30:00Z', 'UTC+5:30'],
+    ['Asia/Kathmandu', '2026-12-15T14:30:00Z', 'UTC+5:45'],
+    ['America/St_Johns', '2026-12-15T14:30:00Z', 'UTC-3:30'],
+    ['Pacific/Kiritimati', '2026-12-15T14:30:00Z', 'UTC+14'],
+    ['Pacific/Pago_Pago', '2026-12-15T14:30:00Z', 'UTC-11'],
+  ])('%s at %s', (zone, now, expected) => {
+    expect(utcOffset(zone, at(now))).toBe(expected)
+  })
+
+  test('the zone, its offset and the time there; a label in front for a box; unknown zones plain', () => {
+    use({ time_format: '24h' })
+    expect(zoneText('America/New_York', at('2026-07-15T21:31:00Z'))).toBe('America/New_York UTC-4 (17:31 there)')
+    use({ time_format: '12h' })
+    expect(zoneOption('New York (US Eastern)', 'America/New_York', at('2026-12-15T17:31:00Z')))
+      .toBe('New York (US Eastern) — America/New_York UTC-5 (12:31 PM there)')
+    expect(utcOffset('Mars/Base')).toBe('')
+    expect(zoneText('Mars/Base')).toBe('Mars/Base')
   })
 })

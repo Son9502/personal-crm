@@ -160,6 +160,21 @@ def fill_plan(conn) -> dict:
             "countries": sorted(countries.values(), key=lambda c: (-len(c["people"]), c["country"]))}
 
 
+def describe(zone: str, now=None) -> str:
+    """"America/New_York UTC-5 (12:31 there)": the zone, its offset now (summer time
+    included) and the time there, 24-hour. Just the name for a zone we can't find."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    try:
+        there = (now or datetime.now().astimezone()).astimezone(ZoneInfo(zone))
+    except (ZoneInfoNotFoundError, ValueError):
+        return zone
+    minutes = int(there.utcoffset().total_seconds() // 60)
+    sign, minutes = ("-" if minutes < 0 else "+"), abs(minutes)
+    offset = "UTC" if not minutes else f"UTC{sign}{minutes // 60}" + (f":{minutes % 60:02d}" if minutes % 60 else "")
+    return f"{zone} {offset} ({there:%H:%M} there)"
+
+
 def common() -> list[dict]:
     """The short list of zones, west to east, for a time zone box."""
     return [{"zone": z, "label": label} for z, label in COMMON]

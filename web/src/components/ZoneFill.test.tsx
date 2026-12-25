@@ -27,7 +27,8 @@ test('a country with several zones: pick one for its people at once, unticking a
   const group = await screen.findByRole('group', { name: 'People in Brazil' })
   expect(within(group).getByText('2 people in Brazil')).toBeTruthy()
   const zone = within(group).getByLabelText('Time zone in Brazil') as HTMLSelectElement
-  expect([...zone.options].map((o) => o.text)).toEqual(['Choose…', 'São Paulo', 'Manaus', 'Other…'])   // its own zones
+  expect([...zone.options].map((o) => o.text.split(' — ')[0])).toEqual(['Choose…', 'São Paulo', 'Manaus', 'Other…'])   // its own zones
+  expect(zone.options[1].text).toMatch(/^São Paulo — America\/Sao_Paulo UTC-3 \(.+ there\)$/)   // offset and time there
   const set = within(group).getByRole('button', { name: 'Set for 2' }) as HTMLButtonElement
   expect(set.disabled).toBe(true)                                    // no zone yet
   await user.selectOptions(zone, 'America/Manaus')
@@ -44,8 +45,9 @@ test('the zone box: the common ones, None when allowed, and Other… for any nam
   const { rerender } = render(<ZonePicker id="z" label="Time zone" value={value} allowNone
     onChange={(z) => { value = z }} />)
   const box = screen.getByLabelText('Time zone') as HTMLSelectElement
-  await screen.findByRole('option', { name: 'London' })
-  expect([...box.options].map((o) => o.text)).toEqual(['None: my daily run time', 'London', 'Tokyo', 'Other…'])
+  await screen.findByRole('option', { name: /^London — Europe\/London UTC/ })
+  expect([...box.options].map((o) => o.text.split(' — ')[0])).toEqual(['None: my daily run time', 'London', 'Tokyo', 'Other…'])
+  expect(box.options[2].text).toMatch(/^Tokyo — Asia\/Tokyo UTC\+9 \(.+ there\)$/)
   await user.selectOptions(box, 'Asia/Tokyo')
   expect(value).toBe('Asia/Tokyo')
   await user.selectOptions(box, '__other')

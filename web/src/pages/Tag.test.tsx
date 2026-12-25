@@ -183,7 +183,7 @@ test('Time zone: everyone in it (keeping their own), or only the people ticked',
   open()
   const card = await screen.findByRole('region', { name: 'Time zone' })
   const box = within(card).getByLabelText('For everyone in close-friends') as HTMLSelectElement
-  await within(card).findByRole('option', { name: 'London' })
+  await within(card).findByRole('option', { name: /^London — Europe\/London/ })
   await user.selectOptions(box, 'Europe/London')
   await user.click(within(card).getByRole('button', { name: 'Set' }))
   expect(server.calls.filter((c: Call) => c.method === 'POST').at(-1)?.body).toEqual({ zone: 'Europe/London', replace: false })

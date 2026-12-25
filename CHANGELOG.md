@@ -94,7 +94,8 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   gets a message that needs it. Personalize uses it too.
 - **Time zones in bulk:** tick people on Contacts → Set time zone; a tag's page sets one for
   everyone in it (or the people ticked); countries with several zones are grouped so you
-  pick once for all their people. `crm contact zone`, `crm tag zone`.
+  pick once for all their people. `crm contact zone`, `crm tag zone`. Zones show their UTC
+  offset and the time there ("America/New_York UTC-5 (12:31 PM there)").
 - **Changed: default drafts are no longer reworded by themselves** when Ollama is set up.
   Turn **Reword default drafts** on in Settings → Suggestions to get that back.
 

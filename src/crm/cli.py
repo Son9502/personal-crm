@@ -1797,16 +1797,16 @@ def _contact(args, conn, settings, today) -> int:
     elif args.action == "zone":
         zone = "" if args.zone.strip().lower() in ("", "none") else args.zone
         r = zones.set_zone(conn, args.ids, zone)
-        print(f"{r['set']} now on {r['zone'] or 'your daily run time (no time zone)'}"
+        print(f"{r['set']} now on {zones.describe(r['zone']) if r['zone'] else 'your daily run time (no time zone)'}"
               + (f"; {len(args.ids) - r['set']} already were" if len(args.ids) > r["set"] else ""))
     elif args.action == "zones":
         plan = zones.fill_plan(conn)
         for r in plan["fill"]:
-            print(f"#{r['id']:<4} {r['name']:<28} {r['handle']:<16} {r['country']} -> {r['zone']}")
+            print(f"#{r['id']:<4} {r['name']:<28} {r['handle']:<16} {r['country']} -> {zones.describe(r['zone'])}")
         for g in plan["countries"]:
             print(f"\n{g['country']} has several time zones: pick one for them, e.g. "
                   f"crm contact zone {g['zones'][0]['zone']} {' '.join(str(p['id']) for p in g['people'])}")
-            print("  zones: " + ", ".join(f"{z['zone']} ({z['label']})" for z in g["zones"]))
+            print("  zones: " + "; ".join(f"{z['label']}: {zones.describe(z['zone'])}" for z in g["zones"]))
             for p in g["people"]:
                 print(f"  #{p['id']:<4} {p['name']:<28} {p['handle']}")
         if not plan["fill"]:

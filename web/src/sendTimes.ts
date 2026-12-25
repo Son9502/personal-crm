@@ -13,6 +13,32 @@ export function theirClock(zone: string, now: Date = new Date()): string {
   } catch { return '?' }
 }
 
+/** A zone's offset from UTC right now (summer time included): "UTC-5", "UTC+5:30", "UTC";
+ *  "" for a zone the browser doesn't know. */
+export function utcOffset(zone: string, now: Date = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric',
+      month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(now)
+    const n = (t: string) => Number(parts.find((p) => p.type === t)?.value)
+    const there = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'))
+    const minutes = Math.round((there - Math.floor(now.getTime() / 60000) * 60000) / 60000)
+    if (minutes === 0) return 'UTC'
+    const abs = Math.abs(minutes)
+    return `UTC${minutes < 0 ? '-' : '+'}${Math.floor(abs / 60)}${abs % 60 ? `:${String(abs % 60).padStart(2, '0')}` : ''}`
+  } catch { return '' }
+}
+
+/** "America/New_York UTC-5 (12:31 PM there)": a zone with its offset and the time there now. */
+export function zoneText(zone: string, now: Date = new Date()): string {
+  const offset = utcOffset(zone, now)
+  return offset ? `${zone} ${offset} (${theirClock(zone, now)} there)` : zone
+}
+
+/** A zone box option: "New York (US Eastern) — America/New_York UTC-5 (12:31 PM there)". */
+export function zoneOption(label: string, zone: string, now: Date = new Date()): string {
+  return `${label} — ${zoneText(zone, now)}`
+}
+
 /** "Dec 9, 4:05 PM" in this Mac's time zone, from an ISO time with an offset. */
 export function localWhen(iso: string): string {
   const t = new Date(iso)

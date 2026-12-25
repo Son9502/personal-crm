@@ -1532,8 +1532,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 28 passed`, `Tests 221 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 221 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 28 passed`, `Tests 231 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 231 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1844,7 +1844,8 @@ About 10 minutes. Sends nothing. Note the time zones you change, to put them bac
 | # | Step | Expected | ✓ |
 |---|---|---|---|
 | 86.1 | Contacts: tick two people → What to do: **Set time zone** | A Time zone box: None, the common ones, Other… | |
-| 86.2 | Pick Chicago (US Central), Apply | "… messages go at their time in America/Chicago."; each page shows "Time zone America/Chicago (… there)" | |
+| 86.1a | Open the box | Each reads like "New York (US Eastern) — America/New_York UTC-5 (12:31 PM there)": the offset right now (UTC-4 in summer) and the time there, in your time format | |
+| 86.2 | Pick Chicago (US Central), Apply | "… messages go at their time in America/Chicago."; each page shows "Time zone America/Chicago UTC-6 (… there)" | |
 | 86.3 | Tick them again → Set time zone → **Other…**, type `Europe/Lisbon`, Apply | Both on Europe/Lisbon | |
 | 86.4 | Tick them → Set time zone → **None**, Apply | "no time zone, so your daily run time"; their pages show no time zone | |
 | 86.5 | A tag's page → Members → **Time zone**: pick one, Set | "N now on …; M kept their own…" (people with a zone keep it) | |
@@ -1852,8 +1853,9 @@ About 10 minutes. Sends nothing. Note the time zones you change, to put them bac
 | 86.7 | Tick one person in Members | The box says **For the 1 ticked person**, no Also change…; Set changes only them | |
 | 86.8 | Someone with a number from a country with several zones (e.g. +61, +55, +52) and no time zone → Contacts | A box "N people in Australia: it has several time zones…" with them ticked and only that country's zones | |
 | 86.9 | Pick a zone, untick one person, **Set for N** | "Set N in Australia to …"; the unticked one is still listed | |
-| 86.10 | `crm contact zones` | That country listed with its zones and "crm contact zone <zone> <ids>" | |
+| 86.10 | `crm contact zones` | That country listed with its zones, each with its offset and the time there ("Perth: Australia/Perth UTC+8 (01:31 there)"), and "crm contact zone <zone> <ids>" | |
 | 86.11 | `crm contact zone Asia/Tokyo <id>`, then `crm contact zone none <id>` | "1 now on Asia/Tokyo", then "1 now on your daily run time (no time zone)" | |
+| 86.11a | On a phone (or a narrow window): a tag's page → Time zone | The box fits the screen (long names are cut off inside the box, the page doesn't scroll sideways) | |
 | 86.12 | `crm tag zone <tag> Europe/London`, then with `--only <id>` | Keeps people's own (says how many); `--only` changes just that one | |
 | 86.13 | Put back the zones you changed | As before | |
 

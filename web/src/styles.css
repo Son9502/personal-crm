@@ -984,3 +984,8 @@ a.tile.zero .tile-n { color: var(--muted); font-weight: 500; }
 .improve-suggestion p { margin: 0; }
 .improve ins { background: color-mix(in srgb, var(--accent) 22%, transparent); text-decoration: none; border-radius: 3px; }
 .improve del { color: var(--muted); text-decoration: line-through; }
+
+/* Zone boxes: options carry "— America/New_York UTC-5 (12:31 PM there)", so the box would
+   grow past a phone's width; let it shrink to the space it has (the text is cut, not the page). */
+.zone-field { min-width: 0; max-width: 100%; }
+.zone-field select, .zone-field input { max-width: 100%; text-overflow: ellipsis; }
