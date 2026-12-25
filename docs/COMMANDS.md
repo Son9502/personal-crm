@@ -118,6 +118,8 @@ crm contact whatsapp         # people you mostly WhatsApp who still go through M
 crm contact whatsapp --keep 4 9   # keep those on Messages and stop suggesting them
 crm contact edit 4 --send-to maya@example.com   # which of their numbers/emails messages go to
 crm contact zones            # time zones for people abroad, from their number's country (asks first)
+crm contact zone America/Chicago 4 9 12      # one zone for these people (none: clear it)
+crm tag zone uk-friends Europe/London        # everyone in a tag without one (--replace, --only 4 9)
 crm whatsapp                 # what to send today, each with a link that opens WhatsApp
 crm whatsapp sent 12         # you sent it; crm whatsapp undo 12 if not
 crm send-test                # really texts you (CRM_MY_HANDLE) to check Messages works

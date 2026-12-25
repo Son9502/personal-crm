@@ -8,6 +8,7 @@ import { enc, gapText, INTERVALS, splitTags } from '../format.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import ZoneFill from '../components/ZoneFill.tsx'
+import ZonePicker from '../components/ZonePicker.tsx'
 import WhatsAppSwitch from '../components/WhatsAppSwitch.tsx'
 import { usePaged } from '../usePaged.ts'
 import { fmtUtcDay } from '../prefs.ts'
@@ -203,7 +204,7 @@ export default function Contacts() {
           </table>
         </div>
         <Pager paged={paged} noun="contacts" />
-        <p className="muted small">Pick people to tag them, set how often to reach out, or put them in a circle.</p>
+        <p className="muted small">Pick people to tag them, set how often to reach out, put them in a circle or set their time zone.</p>
       </>}
 
       {picked.size > 0 && contacts && (
@@ -216,11 +217,12 @@ export default function Contacts() {
 }
 
 /** The bar along the bottom once people are picked: tag them (or take a tag off), set how
- *  often to reach out, or put them in a circle. */
+ *  often to reach out, put them in a circle, or give them all one time zone. */
 function BulkBar({ contacts, tags, onClear, onDone }: {
   contacts: Contact[]; tags: string[]; onClear: () => void; onDone: (m: string) => void
 }) {
-  const [what, setWhat] = useState<'' | 'tag' | 'untag' | 'rhythm' | 'circle'>('')
+  const [what, setWhat] = useState<'' | 'tag' | 'untag' | 'rhythm' | 'circle' | 'zone'>('')
+  const [zone, setZone] = useState('')
   const [tagName, setTagName] = useState('')
   const [every, setEvery] = useState('tags')
   const [circle, setCircle] = useState('')
@@ -249,6 +251,9 @@ function BulkBar({ contacts, tags, onClear, onDone }: {
         for (const id of ids) await patch(`/contacts/${id}/keep-in-touch`, { every_days: days })
         msg = days === null ? `${them}: going by their tags.` : days === 0 ? `No reach-out reminders for ${them}.`
           : `Reach out to ${them} ${INTERVALS.find(([d]) => d === days)?.[1].toLowerCase()}.`
+      } else if (what === 'zone') {
+        const r = await post<{ set: number; zone: string | null }>('/contacts/time-zone', { ids, zone })
+        msg = r.zone ? `${them}: messages go at their time in ${r.zone}.` : `${them}: no time zone, so your daily run time.`
       } else if (what === 'circle') {
         const pids = people.map((c) => c.id)
         if (circle === 'new') await post('/circles', { name: circleName, contact_ids: pids })
@@ -262,7 +267,7 @@ function BulkBar({ contacts, tags, onClear, onDone }: {
   }
 
   const ready = what === 'tag' ? Boolean(tagName.trim()) : what === 'untag' ? Boolean(tagName)
-    : what === 'rhythm' ? true : what === 'circle' ? people.length > 0 && (circle === 'new' ? Boolean(circleName.trim()) : Boolean(circle))
+    : what === 'rhythm' || what === 'zone' ? true : what === 'circle' ? people.length > 0 && (circle === 'new' ? Boolean(circleName.trim()) : Boolean(circle))
       : false
 
   return (
@@ -274,7 +279,9 @@ function BulkBar({ contacts, tags, onClear, onDone }: {
         {theirTags.length > 0 && <option value="untag">Take a tag off</option>}
         <option value="rhythm">Set how often to reach out</option>
         <option value="circle">Put in a circle</option>
+        <option value="zone">Set time zone</option>
       </select>
+      {what === 'zone' && <ZonePicker id="bulk-zone" label="Time zone" value={zone} onChange={setZone} allowNone />}
       {what === 'tag' && <>
         <input aria-label="Tag" list="bulk-tags" value={tagName} placeholder="family" onChange={(e) => setTagName(e.target.value)} />
         <datalist id="bulk-tags">{tags.map((t) => <option key={t} value={t} />)}</datalist>

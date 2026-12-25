@@ -4,6 +4,7 @@ import { ApiError, del, get, patch, post } from '../api.ts'
 import PeopleChooser from '../components/PeopleChooser.tsx'
 import MessagesSection from '../components/MessagesSection.tsx'
 import TagStats from '../components/TagStats.tsx'
+import ZonePicker from '../components/ZonePicker.tsx'
 import { describeChanges, enc, INTERVALS, whenText } from '../format.ts'
 import type { Contact, DueRow, Holiday, Tag as TagRow } from '../types.ts'
 import { useAction } from '../useAction.ts'
@@ -218,6 +219,10 @@ export default function Tag() {
               <TagTerms tag={tag.name} ticked={dropping.filter((i) => memberIds.has(i))}
                 onSaved={(m) => { setDropping([]); changed(m) }} />
             )}
+            {members.length > 0 && (
+              <TagZone tag={tag.name} ticked={dropping.filter((i) => memberIds.has(i))}
+                onSaved={(m) => { setDropping([]); changed(m) }} />
+            )}
           </>
         )}
 
@@ -333,6 +338,46 @@ function TagTerms({ tag, ticked, onSaved }: { tag: string; ticked: number[]; onS
       <p className="muted small">For {'{term}'} in messages (“Merry Christmas, {'{term}'}!”): each person gets one of
         these words. To call only some of them this, tick them in Members above (they get it even if they had their
         own). Change one person’s on their page.</p>
+      {act.error && <p className="error">{act.error}</p>}
+    </section>
+  )
+}
+
+/** One time zone for everyone in it: only people with none yet, unless replace; or, with
+ *  people ticked in Members, just them (always). */
+function TagZone({ tag, ticked, onSaved }: { tag: string; ticked: number[]; onSaved: (m: string) => void }) {
+  const [zone, setZone] = useState('')
+  const [replace, setReplace] = useState(false)
+  const act = useAction()
+  const n = ticked.length
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    const r = await act.run(() => post<{ set: number; kept: number; zone: string | null }>(
+      `/tags/${enc(tag)}/time-zone`, n ? { zone, contact_ids: ticked } : { zone, replace }))
+    if (r) {
+      setZone('')
+      onSaved(`${r.set} now on ${r.zone ?? 'no time zone'}`
+        + (r.kept ? `; ${r.kept} kept their own (tick “Also change…” to change them)` : '') + '.')
+    }
+  }
+
+  return (
+    <section className="card stack" aria-label="Time zone">
+      <h2>Time zone</h2>
+      <form className="filters" onSubmit={save}>
+        <ZonePicker id="tag-zone" value={zone} onChange={setZone}
+          label={n ? `For the ${n} ticked ${n === 1 ? 'person' : 'people'}` : `For everyone in ${tag}`} />
+        {n === 0 && (
+          <label className="check small">
+            <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+            Also change people who have their own
+          </label>
+        )}
+        <button className="primary" disabled={act.busy || !zone.trim()}>Set</button>
+      </form>
+      <p className="muted small">Their messages go at your daily run time in their time zone. Tick people in Members
+        above to set it for just them. Change one person’s on their page.</p>
       {act.error && <p className="error">{act.error}</p>}
     </section>
   )

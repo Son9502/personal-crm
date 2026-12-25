@@ -135,8 +135,10 @@ export default function Help() {
             only once.</dd>
           <dt><Link to="/contacts">Contacts</Link></dt>
           <dd>Everyone in a table: photo, tags, last in touch, rhythm (slipping or on rhythm) and messages; click a
-            column to sort. Tick people to tag them, set how often to reach out, or put them in a circle, all at
-            once. Each has their photo (or initials). Click the photo
+            column to sort. Tick people to tag them, set how often to reach out, put them in a circle or give them
+            one time zone, all at once (a tag’s page can do the time zone for everyone in it too). People abroad
+            without one are offered theirs from their number’s country; where it has several (US, Australia,
+            Brazil…), pick one for that country’s people at once. Each has their photo (or initials). Click the photo
             on someone’s page (or drop a picture on the top of it) to add or change it, choosing which part shows;
             photos also show on drafts and Today; <Link to="/contacts/import">Import</Link> → Photos from the
             Contacts app brings in the pictures you have there (never over one you chose). Photos are kept small

@@ -209,6 +209,17 @@ class ZoneFill(BaseModel):
     ids: list[int]    # who to set, from GET /time-zones/fill
 
 
+class ZoneSet(BaseModel):
+    ids: list[int]
+    zone: str         # "" = none (your daily run time)
+
+
+class TagZone(BaseModel):
+    zone: str
+    replace: bool = False
+    contact_ids: list[int] | None = None     # only these members (always set)
+
+
 class WhatsAppPick(BaseModel):
     ids: list[int]    # from GET /whatsapp/suggestions
 
@@ -1047,6 +1058,23 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     def zone_fill(payload: ZoneFill, conn=Depends(get_conn)):
         """Set the suggested time zone for these people (only those still in the plan)."""
         return {"set": zones.fill(conn, payload.ids)}
+
+    @app.get("/time-zones/common", dependencies=guarded)
+    def zone_common():
+        """The short list for a time zone box (any other IANA name works too)."""
+        return zones.common()
+
+    @app.post("/contacts/time-zone", dependencies=guarded)
+    def zone_set(payload: ZoneSet, conn=Depends(get_conn)):
+        """One time zone for the people picked (replacing theirs)."""
+        return zones.set_zone(conn, payload.ids, payload.zone)
+
+    @app.post("/tags/{tag}/time-zone", dependencies=guarded)
+    def tag_zone(tag: str, payload: TagZone, conn=Depends(get_conn)):
+        """One time zone for everyone with the tag (keeping their own unless replace), or
+        only contact_ids."""
+        return zones.set_zone_for_tag(conn, tag, payload.zone, replace=payload.replace,
+                                      contact_ids=payload.contact_ids)
 
     @app.get("/whatsapp/suggestions", dependencies=guarded)
     def whatsapp_suggestions(today: date | None = None, conn=Depends(get_conn)):

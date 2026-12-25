@@ -402,9 +402,17 @@ def build_parser() -> argparse.ArgumentParser:
                   "one time zone (Nigeria: Lagos, UK: London, ...). Without a time zone they get "
                   "messages at your time, which can be the middle of the night there. Shows who "
                   "and asks first, unless --yes. Countries with several time zones (Australia, "
-                  "Brazil, Mexico, ...) are listed for you to set on their page.",
+                  "Brazil, Mexico, ...) are listed by country, with their zones and a crm contact "
+                  "zone command to set one for all of them.",
                   ["crm contact zones", "crm contact zones --yes"])
     cz.add_argument("--yes", action="store_true", help="don't ask for confirmation")
+    czs = _command(csub, "zone", "set one time zone for several people at once",
+                   "Replaces any time zone they had. \"\" (or none) clears it: their messages go at "
+                   "your daily run time. For everyone in a tag: crm tag zone.",
+                   ["crm contact zone America/Chicago 4 9 12", "crm contact zone Europe/London 7",
+                    "crm contact zone none 4"])
+    czs.add_argument("zone", help='a name like America/Chicago or Europe/London; "none" clears it')
+    czs.add_argument("ids", type=int, nargs="+", metavar="ID", help="contact ids")
     cw = _command(csub, "whatsapp", "people you mostly talk to on WhatsApp: send to them there",
                   "Lists people most of whose messages with you in the last 12 months were on "
                   "WhatsApp (at least 5) but who are still sent to through Messages, with the "
@@ -607,6 +615,15 @@ def build_parser() -> argparse.ArgumentParser:
     tcall.add_argument("words", help='"bro", or several: "sis, queen"')
     tcall.add_argument("--replace", action="store_true", help="also change people who already have their own")
     tcall.add_argument("--only", type=int, nargs="+", metavar="ID", help="only these people in it (contact ids)")
+    tz = _command(tsub, "zone", "set one time zone for everyone with a tag",
+                  "Only people with no time zone yet, unless --replace; --only for some of them "
+                  "(always set). \"none\" clears it (with --replace or --only).",
+                  ["crm tag zone uk-friends Europe/London", "crm tag zone family America/Chicago --replace",
+                   "crm tag zone family America/Denver --only 4 9"])
+    tz.add_argument("tag")
+    tz.add_argument("zone", help='a name like Europe/London; "none" clears it')
+    tz.add_argument("--replace", action="store_true", help="also change people who already have one")
+    tz.add_argument("--only", type=int, nargs="+", metavar="ID", help="only these people in it (contact ids)")
     td = _command(tsub, "delete", "delete a tag from every contact",
                   "Holidays it gave are taken back; unsent messages for them are skipped.",
                   ["crm tag delete gym"])
@@ -1777,15 +1794,21 @@ def _contact(args, conn, settings, today) -> int:
         print(f"Merged into #{args.keep} {p['keep']['name']}")
         if note := service.refresh_messages(conn, settings, today):
             print(f"Note: {note}", file=sys.stderr)
+    elif args.action == "zone":
+        zone = "" if args.zone.strip().lower() in ("", "none") else args.zone
+        r = zones.set_zone(conn, args.ids, zone)
+        print(f"{r['set']} now on {zones.describe(r['zone']) if r['zone'] else 'your daily run time (no time zone)'}"
+              + (f"; {len(args.ids) - r['set']} already were" if len(args.ids) > r["set"] else ""))
     elif args.action == "zones":
         plan = zones.fill_plan(conn)
         for r in plan["fill"]:
-            print(f"#{r['id']:<4} {r['name']:<28} {r['handle']:<16} {r['country']} -> {r['zone']}")
-        if plan["choose"]:
-            print("\nSeveral time zones, so set these on their page "
-                  "(crm contact edit <id> --timezone ...):")
-            for r in plan["choose"]:
-                print(f"#{r['id']:<4} {r['name']:<28} {r['handle']:<16} {r['country']}")
+            print(f"#{r['id']:<4} {r['name']:<28} {r['handle']:<16} {r['country']} -> {zones.describe(r['zone'])}")
+        for g in plan["countries"]:
+            print(f"\n{g['country']} has several time zones: pick one for them, e.g. "
+                  f"crm contact zone {g['zones'][0]['zone']} {' '.join(str(p['id']) for p in g['people'])}")
+            print("  zones: " + "; ".join(f"{z['label']}: {zones.describe(z['zone'])}" for z in g["zones"]))
+            for p in g["people"]:
+                print(f"  #{p['id']:<4} {p['name']:<28} {p['handle']}")
         if not plan["fill"]:
             if not plan["choose"]:
                 print("Everyone abroad has a time zone.")
@@ -2469,6 +2492,11 @@ def _tag(args, conn) -> int:
         r = tags.set_terms(conn, args.tag, args.words, replace=args.replace, contact_ids=args.only)
         kept = f"; {r['kept']} kept their own (--replace to change them)" if r["kept"] else ""
         print(f"{args.tag}: {r['set']} now called {r['terms'] or 'nothing'}{kept}")
+    elif args.action == "zone":
+        zone = "" if args.zone.strip().lower() in ("", "none") else args.zone
+        r = zones.set_zone_for_tag(conn, args.tag, zone, replace=args.replace, contact_ids=args.only)
+        kept = f"; {r['kept']} kept their own (--replace to change them)" if r["kept"] else ""
+        print(f"{args.tag}: {r['set']} now on {r['zone'] or 'no time zone'}{kept}")
     elif args.action == "delete":
         result = tags.delete(conn, args.tag)
         extra = f"; holidays {_changes(result)}" if result["removed"] else ""
