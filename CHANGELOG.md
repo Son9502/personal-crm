@@ -100,6 +100,8 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   ("bro, king" + "fam" = "bro, king, fam", no repeats) instead of only keeping or replacing
   people's own; anyone it would take past 5 words is left as they are and named
   (`crm tag call family fam --add`).
+- **Fixed: rerolling a tag or pool draft over and over showed only two messages,** taking
+  turns. It now goes through every message that fits them, in order, then starts again.
 - **Changed: default drafts are no longer reworded by themselves** when Ollama is set up.
   Turn **Reword default drafts** on in Settings → Suggestions to get that back.
 

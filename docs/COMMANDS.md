@@ -70,7 +70,7 @@ crm message add Christmas "Merry Christmas, {first}, {partner} and {kids}!" --ta
 #   someone without one gets another pool message or the default (the draft says why)
 crm message import Christmas christmas.txt # a pool from a file, one message per line
 crm message import Christmas fam.txt --tag family   # or that tag's own messages
-crm reroll 12                              # swap a pool (or tag) draft for another from the same pool
+crm reroll 12                              # swap a pool (or tag) draft for the next in the same pool (again: the one after)
 crm message list --holiday Christmas
 crm contact edit 4 --wants-personal        # flag their drafts until a personal one is written
 crm redraft 12                             # re-pick after adding or editing messages

@@ -143,6 +143,55 @@ def test_reroll_swaps_within_the_tag(env):
     assert _drafts(conn, 2026)[cid][:2] == ("tag", b if first == a else a)   # never the pool
 
 
+def test_rerolling_again_and_again_goes_through_every_tag_message(env):
+    # It used to bounce between the two tagmates weren't getting: 4, 3, 4, 3 and never 1 or 2
+    settings, conn = env
+    ids = [messages.add(conn, "Christmas", f"M{n}, {{first}}", tag="family") for n in range(4)]
+    needs_partner = messages.add(conn, "Christmas", "M4, {first} and {partner}", tag="family")
+    ada = _person(conn, "Ada Obi", "+1001", "family")
+    _person(conn, "Chidi Obi", "+1002", "family")
+    _person(conn, "Ngozi Obi", "+1003", "family")
+    _plan(conn, settings, 2026)
+    draft = conn.execute("SELECT id FROM outbox WHERE contact_id = ?", (ada,)).fetchone()[0]
+    seen = [_drafts(conn, 2026)[ada][1]]
+    for _ in range(4):
+        messages.redraft(conn, draft, settings, reroll=True)
+        seen.append(_drafts(conn, 2026)[ada][1])
+    start = ids.index(seen[0])
+    assert seen == [ids[(start + n) % 4] for n in range(5)]      # in order, wrapping round, back to the first
+    assert needs_partner not in seen                               # still only ones that fit them
+
+
+def test_reroll_stays_in_the_drafts_holiday_year_and_tag(env):
+    settings, conn = env
+    fam = [messages.add(conn, "Christmas", f"F{n}, {{first}}", tag="family") for n in range(3)]
+    messages.add(conn, "Thanksgiving", "Thanks, {first}", tag="family")            # another holiday
+    messages.add(conn, "Christmas", "F2027, {first}", tag="family", year=2027)     # another year
+    messages.add(conn, "Christmas", "Pool, {first}", pool=True)                    # the holiday's pool
+    cid = _person(conn, "Ada Obi", "+1001", "family")
+    _plan(conn, settings, 2026)
+    draft = conn.execute("SELECT id FROM outbox WHERE contact_id = ?", (cid,)).fetchone()[0]
+    seen = {_drafts(conn, 2026)[cid][1]}
+    for _ in range(6):
+        messages.redraft(conn, draft, settings, reroll=True)
+        seen.add(_drafts(conn, 2026)[cid][1])
+    assert seen == set(fam)                       # only family's Christmas messages for 2026
+
+    # Now also in coworkers (which would win: first by name): the family draft stays family
+    messages.add(conn, "Christmas", "Co, {first}", tag="coworkers")
+    tags.tag_contacts(conn, "coworkers", [cid])
+    for _ in range(3):
+        messages.redraft(conn, draft, settings, reroll=True)
+        assert _drafts(conn, 2026)[cid][1] in fam
+    # No longer in family: refused, not switched to coworkers (crm redraft or choose does that)
+    tags.untag_contacts(conn, "family", [cid])
+    before = _drafts(conn, 2026)[cid]
+    with pytest.raises(UserError, match="They're no longer in family: use Redraft \\(crm redraft \\d+\\)"):
+        messages.redraft(conn, draft, settings, reroll=True)
+    assert _drafts(conn, 2026)[cid] == before
+    assert messages.redraft(conn, draft, settings) == "Co, Ada"
+
+
 def test_reroll_with_one_tag_message_says_to_add_more(env):
     settings, conn = env
     messages.add(conn, "Christmas", "Only one, {first}", tag="family")
