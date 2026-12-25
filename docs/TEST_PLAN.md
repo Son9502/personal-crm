@@ -1813,11 +1813,13 @@ holiday coming up, with three people in it, and no personal messages for them th
 | 84.4 | The tag's page → Holidays → Write one: `Merry Christmas, {term}! 🎄` (and remove other tag messages for it) | The placeholder list shows `{term}` | |
 | 84.5 | Check for new drafts | A: "Merry Christmas, bro! 🎄"; B: sis or queen; **C (none set): never "Merry Christmas, !"**: the pool or default, with a note about `{term}` | |
 | 84.6 | The tag's page → Members → **What you call them**: `fam`, Set | "1 now called fam; 2 kept their own…" (only C changed) | |
-| 84.7 | Tick **Also change people who have their own**, `fam`, Set | "3 now called fam." | |
+| 84.7 | **If they have their own** → **Replace theirs**, `fam`, Set | "3 now called fam." | |
+| 84.7a | Set A back to `bro` on their page; then the tag's box: **Add to theirs**, `king`, Set | "3 now also called king"; A's page says "You call them bro, king", C "fam, king"; Set it again: "0 now also called king" (no repeats) | |
+| 84.7b | Give B five words (`a, b, c, d, e`); **Add to theirs**, `fam`, Set | "…; over 5 words with these, so left as they are: B"; B still has their five | |
 | 84.8 | Redraft C's draft | Now "Merry Christmas, fam! 🎄" | |
-| 84.8a | In Members, tick A and B | The box says **Call the 2 ticked people** and "Also change…" is gone; **Remove 2 from …** shows too | |
+| 84.8a | In Members, tick A and B | The box says **Call the 2 ticked people**; If they have their own offers only Add to theirs and Replace theirs (Replace picked); **Remove 2 from …** shows too | |
 | 84.8b | Type `sis`, Set | "2 now called sis."; the ticks clear; A and B's pages say "You call them sis"; C still fam | |
-| 84.9 | `crm contact edit <A> --call "lil bro"`, then `crm tag call <tag> bro` (and `crm tag call <tag> bro --only <C>`: "1 now called bro") | The second says "0 now called bro; 3 kept their own (--replace to change them)" | |
+| 84.9 | `crm contact edit <A> --call "lil bro"`, then `crm tag call <tag> bro` (and `crm tag call <tag> bro --only <C>`: "1 now called bro") | The second says "0 now called bro; 3 kept their own (--add or --replace to change them)"; `crm tag call <tag> fam --add` says "… now also called fam" | |
 | 84.10 | With Ollama set up: a draft for A → Improve → Personalize | One suggestion may say "Used: calling them lil bro"; none invents another nickname | |
 | 84.11 | Clear them (Edit → empty the box, Save); skip the drafts; delete the test message | Nothing goes out | |
 

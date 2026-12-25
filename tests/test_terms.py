@@ -120,7 +120,7 @@ def test_everyone_with_a_tag_at_once(env, capsys):
     c = manage.add_contact(conn, "Tunde Obi", "+1003")
     tags.tag_contacts(conn, "brothers", [a, b, c])
     manage.edit_contact(conn, c, terms="big bro")
-    assert tags.set_terms(conn, "brothers", "bro") == {"set": 2, "kept": 1, "terms": "bro"}
+    assert tags.set_terms(conn, "brothers", "bro") == {"set": 2, "kept": 1, "too_many": [], "terms": "bro"}
     assert [_terms(conn, x) for x in (a, b, c)] == ["bro", "bro", "big bro"]   # their own kept
     assert tags.set_terms(conn, "brothers", "bro, king", replace=True)["set"] == 3
     with pytest.raises(UserError, match="At most 5"):
@@ -128,7 +128,7 @@ def test_everyone_with_a_tag_at_once(env, capsys):
     cli.main(["tag", "call", "brothers", "fam", "--replace"])
     assert "brothers: 3 now called fam" in capsys.readouterr().out
     cli.main(["tag", "call", "brothers", "bro"])
-    assert "0 now called bro; 3 kept their own (--replace to change them)" in capsys.readouterr().out
+    assert "0 now called bro; 3 kept their own (--add or --replace to change them)" in capsys.readouterr().out
     cli.main(["contact", "edit", str(a), "--call", "lil bro"])
     assert _terms(conn, a) == "lil bro"
 
@@ -142,7 +142,7 @@ def test_api(env):
     assert r.status_code == 200 and _terms(conn, cid) == "sis, queen"
     assert client.patch(f"/contacts/{cid}", json={"terms": "{x}"}, headers=H).status_code == 400
     r = client.post("/tags/sisters/terms", json={"terms": "sis"}, headers=H)
-    assert r.json() == {"set": 0, "kept": 1, "terms": "sis"}
+    assert r.json() == {"set": 0, "kept": 1, "too_many": [], "terms": "sis"}
     r = client.post("/tags/sisters/terms", json={"terms": "sis", "replace": True}, headers=H)
     assert r.json()["set"] == 1 and _terms(conn, cid) == "sis"
     assert client.post("/tags/sisters/terms", json={"terms": "sis"}).status_code == 401
@@ -169,7 +169,7 @@ def test_some_people_in_a_tag(env, capsys):
     tags.tag_contacts(conn, "family", [a, b, c])
     manage.edit_contact(conn, b, terms="cuz")
     r = tags.set_terms(conn, "family", "sis, queen", contact_ids=[a, b])
-    assert r == {"set": 2, "kept": 0, "terms": "sis, queen"}          # picked: set even over their own
+    assert r == {"set": 2, "kept": 0, "too_many": [], "terms": "sis, queen"}          # picked: set even over their own
     assert [_terms(conn, x) for x in (a, b, c)] == ["sis, queen", "sis, queen", None]
     with pytest.raises(UserError, match=f"#{outsider} isn't in family"):
         tags.set_terms(conn, "family", "x", contact_ids=[a, outsider])
@@ -181,3 +181,42 @@ def test_some_people_in_a_tag(env, capsys):
     client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
     r = client.post("/tags/family/terms", json={"terms": "fam", "contact_ids": [b]}, headers=H)
     assert r.json()["set"] == 1 and [_terms(conn, x) for x in (a, b, c)] == ["sis, queen", "fam", "bro"]
+
+
+
+def test_add_to_theirs(env, capsys):
+    settings, conn = env
+    a = manage.add_contact(conn, "Chidi Obi", "+1001")
+    b = manage.add_contact(conn, "Emeka Obi", "+1002")
+    c = manage.add_contact(conn, "Tunde Obi", "+1003")
+    d = manage.add_contact(conn, "Ike Obi", "+1004")
+    tags.tag_contacts(conn, "brothers", [a, b, c, d])
+    manage.edit_contact(conn, a, terms="bro, king")
+    manage.edit_contact(conn, b, terms="fam")
+    manage.edit_contact(conn, c, terms="a1, a2, a3, a4")
+    r = tags.set_terms(conn, "brothers", "fam, G", add=True)
+    assert r == {"set": 3, "kept": 0, "too_many": ["Tunde Obi"], "terms": "fam, G"}
+    assert [_terms(conn, x) for x in (a, b, c, d)] == [
+        "bro, king, fam, G",      # theirs first, then the new ones
+        "fam, G",                 # no repeats
+        "a1, a2, a3, a4",         # would be 6: left as they are, and named
+        "fam, G"]                 # had none: just these
+    assert tags.set_terms(conn, "brothers", "fam", add=True)["set"] == 1     # only Tunde lacked it: 5 is fine
+    assert _terms(conn, c) == "a1, a2, a3, a4, fam"
+    assert tags.set_terms(conn, "brothers", "lil bro", add=True, contact_ids=[d]) == {
+        "set": 1, "kept": 0, "too_many": [], "terms": "lil bro"}
+    assert _terms(conn, d) == "fam, G, lil bro" and _terms(conn, b) == "fam, G"   # only the one ticked
+    with pytest.raises(UserError, match="not both"):
+        tags.set_terms(conn, "brothers", "x", add=True, replace=True)
+    with pytest.raises(UserError, match="Write the words"):
+        tags.set_terms(conn, "brothers", " , ", add=True)
+
+    cli.main(["tag", "call", "brothers", "king", "--add"])
+    out = capsys.readouterr().out
+    assert "brothers: 2 now also called king; over 5 words with these, so left as they are: Tunde Obi" in out
+    with pytest.raises(SystemExit):                                     # not both
+        cli.main(["tag", "call", "brothers", "x", "--add", "--replace"])
+    capsys.readouterr()
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    r = client.post("/tags/brothers/terms", json={"terms": "champ", "add": True, "contact_ids": [b]}, headers=H)
+    assert r.json()["set"] == 1 and _terms(conn, b) == "fam, G, king, champ"
