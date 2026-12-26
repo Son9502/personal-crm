@@ -90,6 +90,8 @@ crm holiday edit "New Year" --send-at midnight --exact   # everyone at exactly m
 crm plan                     # draft anything coming up within each occasion's lead_days
 crm outbox --status draft    # review
 crm edit 4 "Merry Christmas, Alex! Miss you"
+crm ask "who should I reach out to?"   # a question, answered by Ollama on this Mac looking things up
+crm ask "what's coming up next week?" --show   # also say what it looked up; it never sends or changes anything
 crm improve 4                # suggestions from Ollama on this Mac: fix typos (the default)
 crm improve 4 --mode versions   # or shorter, warmer, personal; nothing changes until you crm edit
 crm contact edit 4 --private    # keep their about line, reminders and catch-ups out of Personalize

@@ -6,6 +6,7 @@ import Sidebar from './components/Sidebar.tsx'
 import StatusPills from './components/StatusPills.tsx'
 import TabBar from './components/TabBar.tsx'
 import type { Counts } from './nav.ts'
+import Ask from './pages/Ask.tsx'
 import Calendar from './pages/Calendar.tsx'
 import EventPage from './pages/Event.tsx'
 import Events from './pages/Events.tsx'
@@ -126,6 +127,7 @@ export default function App() {
         <Route path="/tags" element={<Tags />} />
         <Route path="/tags/:name" element={<Tag />} />
         <Route path="/report" element={<Report />} />
+        <Route path="/ask" element={<Ask />} />
         <Route path="/reach-out" element={<ReachOut />} />
         <Route path="/suggestions" element={<Suggestions />} />
         <Route path="/calendar" element={<Calendar />} />

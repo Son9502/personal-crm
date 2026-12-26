@@ -398,6 +398,35 @@ Setup: install [Ollama](https://ollama.com), `ollama pull llama3.2:3b`, put
 `CRM_OLLAMA_MODEL=llama3.2:3b` in `.env`, then `make restart`. The demo has no Ollama, so
 Improve says so there. From the terminal: `crm improve 12 --mode personal`.
 
+### Ask: questions about your people
+
+**Ask** (sidebar → Insight; on a phone, More) takes a question in your own words and the
+model on this Mac answers it by looking things up in Carmen: "Who should I reach out to?",
+"What's coming up this week?", "Who haven't I talked to in two months?", "What should I get
+Maya for her birthday?", "Who's in my family tag?". Each answer links to the people it
+names and says what it checked. Follow-ups work ("and her husband?": it's told the last
+few questions and answers); **Start over** forgets them. Nothing you ask is saved. From the
+terminal: `crm ask "who should I reach out to?"` (`--show` also says what it looked up).
+
+It has seven read-only look-ups: find someone, one person's page, who's due, what's coming
+up (up to 90 days), a tag's people, who you've lost touch with, and your tags. **It can't
+send, write, draft or change anything**: a request like "text Maya happy birthday" gets a
+fixed answer pointing to her page, without going to the model. **It never sees what your
+messages say**, only when you were in touch, so it can't say what you talked about.
+
+What it can see: names, nicknames, tags, family, how you met, what you call them, dates,
+when you were last in touch and how often you mean to be. For people not kept out of
+Improve, and unless Settings → Suggestions says "Only family and how you met", also their
+about line, open reminders, gift ideas and latest note. Same rules as Improve: only to
+Ollama on this Mac, never a cloud model or another machine, never in the demo.
+
+Setup: Ask needs a model that can use tools. `ollama pull qwen3:8b` (about 5 GB) and put
+`CRM_OLLAMA_ASK_MODEL=qwen3:8b` in `.env`, then `make restart`. It answers in about 5 to 20
+seconds (longer when it looks up several people) and gets dates, lists and "not recorded"
+right. Without it Ask uses `CRM_OLLAMA_MODEL`: llama3.2:3b answers in a second or two and
+picks the right look-up, but often gets dates and details wrong, or guesses to fill a gap. A model with no tools (gemma3) is refused with a message
+saying so. It can be wrong whatever the model: check their page before acting on it.
+
 ### Photos
 
 Click the circle at the top of someone's page to give them a photo (a JPEG, PNG, HEIC, GIF
@@ -696,6 +725,7 @@ an unknown id or name.
 | Holidays | `GET /holidays`, `GET /holidays/{name or id}`, `POST /holidays`, `PATCH` / `DELETE /holidays/{name or id}`, `POST /holidays/{h}/tags`, `DELETE /holidays/{h}/tags/{tag}`, `POST /holidays/{h}/exclusions`, `DELETE /holidays/{h}/exclusions/{contact id}` |
 | Tags | `GET /tags`, `GET` / `POST /tags/{tag}/contacts`, `DELETE /tags/{tag}/contacts/{contact id}`, `PATCH` / `DELETE /tags/{tag}` |
 | Messages | `GET /messages`, `POST /messages`, `POST /messages/import`, `PATCH` / `DELETE /messages/{id}`; changes return `stale_drafts` to redraft |
+| Ask | `POST /ask` (`{"question", "history": [{"question", "answer"}]}`): `{answer, looked_up, people, model}`; reads only. `GET /status` says whether it's set up (`ask`, `ask_model`) |
 
 ## Backups and key loss
 

@@ -34,10 +34,12 @@ PAGES = [
     ("/holidays/{christmas}", "Christmas"),
     ("/report", "Report"),
     ("/report?view=tags", "Report"),
+    ("/ask", "Ask"),
     ("/suggestions", "Suggestions"),
     ("/settings", "Settings"),
     ("/help", "Help"),
     ("/help?section=privacy", "Help"),
+    ("/help?section=ask", "Help"),
 ]
 
 
@@ -59,6 +61,15 @@ def test_page_opens_on_a_phone(phone, demo_server, path, heading):
     _check(phone, demo_server, path, heading)
     width = phone.evaluate("document.documentElement.scrollWidth")
     assert width <= 390, f"the page is {width}px wide on a 390px phone: something sticks out sideways"
+
+
+def test_ask_in_the_demo_says_it_needs_your_own_carmen(page):
+    page.app("/today")
+    page.get_by_role("link", name="Ask", exact=True).first.click()
+    expect(page.locator("h1").first).to_have_text("Ask")
+    expect(page.get_by_role("note")).to_contain_text("The demo has no model")
+    expect(page.get_by_label("Ask Carmen")).to_be_disabled()
+    assert page.problems.items == []
 
 
 def test_an_unknown_page_says_so(page):

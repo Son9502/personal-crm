@@ -989,3 +989,13 @@ a.tile.zero .tile-n { color: var(--muted); font-weight: 500; }
    grow past a phone's width; let it shrink to the space it has (the text is cut, not the page). */
 .zone-field { min-width: 0; max-width: 100%; }
 .zone-field select, .zone-field input { max-width: 100%; text-overflow: ellipsis; }
+
+/* Ask Carmen */
+.ask-thread { margin: 1rem 0; }
+.ask-turn { display: flex; flex-direction: column; gap: 0.4rem; }
+.ask-turn p { margin: 0; }
+.ask-a { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-form { display: flex; gap: 0.6rem; align-items: flex-end; flex-wrap: wrap; }
+.ask-form .field { flex: 1 1 16rem; min-width: 0; }
+.ask-form + .chips { margin-top: 0.75rem; }
+button.chip { padding: 0.25rem 0.75rem; background: none; cursor: pointer; }

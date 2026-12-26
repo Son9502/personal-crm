@@ -140,6 +140,9 @@ export interface SendStatus {
   demo?: boolean
   /** A local Ollama model is set up (plain-words summaries, Improve). */
   llm?: boolean
+  /** Ask Carmen can be used (a local model, not the demo), and with which model. */
+  ask?: boolean
+  ask_model?: string | null
 }
 
 export interface Contact {

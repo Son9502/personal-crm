@@ -15,6 +15,7 @@ from . import (
     __version__,
     activity,
     agenda,
+    ask,
     calls,
     chatdb,
     chats,
@@ -62,7 +63,8 @@ _GROUPS = [
     ("Setup", ["init", "import", "import-vcard", "export", "chats", "cleanup", "reset"]),
     ("People and dates", ["contact", "connect", "circle", "family", "gift", "tag", "occasion", "holiday", "report",
                           "patterns", "stale", "sync-stats"]),
-    ("Keeping in touch", ["due", "calendar", "note", "event", "timeline", "remind", "touched", "snooze", "tidy"]),
+    ("Keeping in touch", ["ask", "due", "calendar", "note", "event", "timeline", "remind", "touched", "snooze",
+                          "tidy"]),
     ("Messages", ["message", "plan", "write", "outbox", "edit", "improve", "send-at", "attach", "redraft", "reroll",
                   "approve",
                   "skip", "unskip", "send-due", "send-now", "whatsapp"]),
@@ -1117,9 +1119,18 @@ def build_parser() -> argparse.ArgumentParser:
     im.add_argument("id", type=int, help="message id (from crm outbox)")
     im.add_argument("--mode", choices=["fix", "versions", "shorter", "warmer", "personal"], default="fix",
                     help="what to do (default: fix)")
+    ak = top("ask", "ask a question about your people, answered by the local model (Ollama)",
+             "It looks things up with read-only tools (who's due, what's coming up, one person, a tag, "
+             "who you've lost touch with) and answers in a sentence or two. Only to Ollama on this Mac "
+             "(CRM_OLLAMA_ASK_MODEL, else CRM_OLLAMA_MODEL; it needs a model with tools, like qwen3:8b), "
+             "never anything your messages say. It can't send or change anything.",
+             ["crm ask \"who should I reach out to?\"", "crm ask \"what's coming up next week?\"",
+              "crm ask \"what should I get Maya for her birthday?\""])
+    ak.add_argument("question", nargs="+", help="your question (quotes optional)")
+    ak.add_argument("--show", action="store_true", help="also say what it looked up")
     rr = top("reroll", "swap a pool or tag draft for a different message from the same pool",
-             "Picks the next-best message (one they've gone longest without, then one their "
-             "tagmates aren't getting): from the holiday's pool, or for a tag draft from that "
+             "Picks the next message in order (again: the one after, wrapping round, so you see "
+             "every one that fits them): from the holiday's pool, or for a tag draft from that "
              "tag's messages. Only for drafts from a pool or a tag with several messages.",
              ["crm reroll 12", "crm reroll 12 13"])
     rr.add_argument("id", type=int, help="message id (from crm outbox)")
@@ -1557,6 +1568,13 @@ def _dispatch(args, conn, settings, today) -> int:
             print(f"Use one: crm edit {args.id} \"...\"")
             if r.get("style"):
                 print(f"(matching your style from {r['style']} of your sent messages)")
+    elif args.cmd == "ask":
+        r = ask.ask(conn, settings, " ".join(args.question), today)
+        print(r["answer"])
+        if args.show:
+            looked = ", ".join(f"{x['tool']}({', '.join(f'{k}={v}' for k, v in x['args'].items())})"
+                               for x in r["looked_up"]) or "nothing"
+            print(f"(looked up: {looked}; {r['model']})")
     elif args.cmd in ("redraft", "reroll"):
         for i in (args.id, *args.more_ids):
             text = messages.redraft(conn, i, settings, reroll=args.cmd == "reroll")

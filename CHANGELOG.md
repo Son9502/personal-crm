@@ -102,6 +102,10 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   (`crm tag call family fam --add`).
 - **Fixed: rerolling a tag or pool draft over and over showed only two messages,** taking
   turns. It now goes through every message that fits them, in order, then starts again.
+- **Ask Carmen:** questions in your own words ("who should I reach out to?", "what should I
+  get Maya?"), answered by the model on this Mac looking things up with read-only tools.
+  Links to the people it names, follow-ups, `crm ask`. It never sees what messages say and
+  can't send or change anything. Best with a tool-using model (`CRM_OLLAMA_ASK_MODEL=qwen3:8b`).
 - **Changed: default drafts are no longer reworded by themselves** when Ollama is set up.
   Turn **Reword default drafts** on in Settings → Suggestions to get that back.
 
