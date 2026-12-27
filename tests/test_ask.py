@@ -163,8 +163,16 @@ def test_it_looks_things_up_then_answers(env):
     maya, *_ = _people(conn)
     fake.replies = [call("about_person", name="Maya"), "Maya would love a running vest."]
     r = ask.ask(conn, settings, "  What should I get   Maya? ", TODAY)
-    assert r == {"answer": "Maya would love a running vest.", "looked_up": [{"tool": "about_person",
-                 "args": {"name": "Maya"}}], "people": [{"id": maya, "name": "Maya Chen"}], "model": "llama3.2:3b"}
+    assert r["answer"] == "Maya would love a running vest." and r["model"] == "llama3.2:3b" and r["about"] is None
+    [looked] = r["looked_up"]
+    assert (looked["tool"], looked["args"]) == ("about_person", {"name": "Maya"})
+    assert looked["label"] == "Read Maya Chen's page"
+    assert "Gift ideas: a running vest" in looked["result"] and "(id " not in looked["result"]   # what it saw
+    assert r["people"] == [{"id": maya, "name": "Maya Chen", "first": "May", "kind": "person", "photo_id": None,
+                            "due": None, "days_since": 4, "never_in_touch": False, "last_in_touch": "2026-12-14",
+                            "occasion": {"label": "Birthday", "kind": "birthday", "day": "2026-12-22",
+                                         "detail": "turns 30", "gift_ideas": 1}, "drafts": 0}]
+    assert r["follow_ups"] == ["How did I meet May?", "Who should I reach out to?", "What's coming up this week?"]
     first, second = fake.sent
     assert first["url"] == "http://127.0.0.1:11434/api/chat" and first["model"] == "llama3.2:3b"
     assert first["think"] is False                               # qwen3 would otherwise think for up to a minute
@@ -193,8 +201,9 @@ def test_a_tool_call_written_as_text_counts(env):
     _, _, ben, _ = _people(conn)
     fake.replies = ['```json\n{"name": "not_in_touch", "parameters": {"days": 60}}\n```', "Ben and Kofi."]
     r = ask.ask(conn, settings, "who have I lost touch with?", TODAY)
-    assert r["looked_up"] == [{"tool": "not_in_touch", "args": {"days": 60}}] and r["answer"] == "Ben and Kofi."
-    assert {p["name"] for p in r["people"]} == {"Ben Carter", "Kofi Mensah"}
+    assert [(x["tool"], x["args"]) for x in r["looked_up"]] == [("not_in_touch", {"days": 60})]
+    assert r["answer"] == "Ben and Kofi."
+    assert [p["name"] for p in r["people"]] == ["Ben Carter", "Kofi Mensah"]          # in the order it names them
     fake.replies = ['{"name": "made_up", "arguments": {}}']   # not a tool: it's the answer, so it can't read it
     assert ask.ask(conn, settings, "hm?", TODAY)["answer"] == "I couldn't work that out: try asking another way."
 
@@ -213,7 +222,7 @@ def test_thinking_is_dropped_and_people_are_only_those_it_names(env):
     maya, _, ben, _ = _people(conn)
     fake.replies = [call("people_in_tag", tag="family"), "<think>hmm, Ben too?</think>Maya is in it."]
     r = ask.ask(conn, settings, "who's in family?", TODAY)
-    assert r["answer"] == "Maya is in it." and r["people"] == [{"id": maya, "name": "Maya Chen"}]
+    assert r["answer"] == "Maya is in it." and [p["id"] for p in r["people"]] == [maya]
 
 
 def test_answers_lose_ids_and_bold(env):
@@ -295,23 +304,194 @@ def test_api(env):
     fake.replies = [call("find_people", name="maya"), "Maya Chen is #1."]
     r = client.post("/ask", json={"question": "who's maya?", "history": [{"question": "q", "answer": "a"}]},
                     headers=H)
-    assert r.status_code == 200 and r.json()["people"] == [{"id": maya, "name": "Maya Chen"}]
+    assert r.status_code == 200 and [p["id"] for p in r.json()["people"]] == [maya]
+    assert r.json()["looked_up"][0]["label"] == "Found Maya Chen"
     assert [m["content"] for m in fake.sent[0]["messages"][1:3]] == ["q", "a"]
     assert client.post("/ask", json={"question": "x" * 501}, headers=H).status_code == 422
     r = client.post("/ask", json={"question": " "}, headers=H)
     assert r.status_code == 400 and "Ask a question" in r.json()["detail"]
+    fake.replies = ["Hers is Sam."]
+    r = client.post("/ask", json={"question": "partner?", "about": {"contact_id": maya}}, headers=H)
+    assert r.json()["about"] == {"kind": "person", "id": maya, "name": "Maya Chen", "first": "May"}
+    assert client.post("/ask", json={"question": "x", "about": {"contact_id": 999}}, headers=H).status_code == 404
     status = client.get("/status", headers=H).json()
     assert status["ask"] is True and status["ask_model"] == "llama3.2:3b"
 
 
 def test_cli(env, capsys):
     _, conn, fake = env
-    _people(conn)
+    maya, *_ = _people(conn)
     conn.commit()
     fake.replies = [call("coming_up", days=7), "Maya's birthday is Tuesday."]
     assert cli.main(["--today", "2026-12-18", "ask", "what's", "coming", "up?", "--show"]) == 0
-    out = capsys.readouterr().out.splitlines()
-    assert out == ["Maya's birthday is Tuesday.", "(looked up: coming_up(days=7); llama3.2:3b)"]
+    out = capsys.readouterr()
+    assert out.out.splitlines() == ["Maya's birthday is Tuesday.", "(looked up: coming_up(days=7); llama3.2:3b)",
+                                    "Next: What should I get May? · How did I meet May? · Who should I reach out to?"]
+    assert out.err.splitlines() == ["  · Checked the next 7 days"]                   # as it goes
     assert fake.sent[0]["messages"][-1]["content"] == "what's coming up?"
     fake.replies = ["Nobody."]
     assert cli.main(["ask", "who's due?"]) == 0 and capsys.readouterr().out == "Nobody.\n"
+    fake.replies = ["A running vest."]
+    assert cli.main(["--today", "2026-12-18", "ask", "what should I get her?", "--about", str(maya)]) == 0
+    assert fake.sent[-1]["messages"][2]["role"] == "tool" and "Maya Chen" in fake.sent[-1]["messages"][2]["content"]
+    fake.replies = ["Ben."]
+    assert cli.main(["ask", "who?", "--tag", "family"]) == 0
+    assert "the tag family" in fake.sent[-1]["messages"][0]["content"]
+    assert cli.main(["ask"]) == 1 and "Ask a question" in capsys.readouterr().err
+
+
+# ---------- steps, people, follow-ups, starters, a focus, feedback ----------
+
+def test_steps_say_what_it_is_doing_as_it_goes(env):
+    settings, conn, fake = env
+    _people(conn)
+    fake.replies = [{"role": "assistant", "content": "", "tool_calls": [
+        {"function": {"name": "who_to_reach_out_to", "arguments": {}}},
+        {"function": {"name": "about_person", "arguments": {"name": "Zed"}}}]}, "Ben."]
+    events = list(ask.steps(conn, settings, "who's due?", TODAY))
+    assert [(e["label"], e["done"]) for e in events[:-1]] == [
+        ("Reading your question", False), ("Checking who's due", False), ("Checked who's due", True),
+        ("Reading Zed's page", False), ("No match for Zed", True), ("Writing the answer", False)]
+    assert events[-1]["type"] == "answer" and events[-1]["answer"] == "Ben."
+
+
+@pytest.mark.parametrize("name,args,result,before,after", [
+    ("find_people", {"name": "chen"}, "Maya Chen (May) (id 1), tags: family", "Looking for chen", "Found Maya Chen"),
+    ("about_person", {"id": 4}, "Sam Lee (id 4)\nTags: x", "Reading #4's page", "Read Sam Lee's page"),
+    ("coming_up", {}, "Nothing.", "Checking the next 14 days", "Checked the next 14 days"),
+    ("not_in_touch", {"days": 30}, "x", "Finding who you've lost touch with",
+     "Checked who you've not been in touch with for 30+ days"),
+    ("people_in_tag", {"tag": "family"}, "2 in family", "Looking at family", "Looked at family"),
+    ("list_tags", {}, "family (2)", "Listing your tags", "Listed your tags"),
+    ("made_up", {}, "There's no tool", "Using made_up", "Used made_up"),
+])
+def test_step_labels(name, args, result, before, after):
+    assert ask.step_label(name, args) == before and ask.step_label(name, args, result) == after
+
+
+def test_people_rows_say_why_they_came_up(env):
+    _, conn, _ = env
+    maya, kofi, ben, group = _people(conn)
+    conn.execute("INSERT INTO outbox (contact_id, body, send_on, status) VALUES (?, 'hi', '2026-12-20', 'draft')",
+                 (ben,))
+    conn.commit()
+    rows = {r["id"]: r for r in ask.people(conn, TODAY, [ben, maya, ben, group, 999])}
+    assert list(rows) == [ben, maya, group]                         # in order, once each, none missing
+    assert rows[ben]["due"].startswith("never in touch") and rows[ben]["never_in_touch"] is True
+    assert rows[ben]["drafts"] == 1 and rows[ben]["occasion"] is None and rows[ben]["first"] == "Ben"
+    assert rows[maya]["occasion"]["day"] == "2026-12-22" and rows[maya]["due"] is None
+    assert rows[group]["first"] == "Book club" and rows[group]["kind"] == "group"
+    assert "SECRET" not in json.dumps(ask.people(conn, TODAY, [kofi]))       # never notes
+    assert ask.people(conn, TODAY, []) == []
+
+
+def test_follow_ups_from_the_answer_never_repeat_a_question():
+    maya = {"kind": "person", "first": "Maya", "occasion": {"kind": "birthday"}, "due": None}
+    diego = {"kind": "person", "first": "Diego", "occasion": None, "due": "40 days"}
+    priya = {"kind": "person", "first": "Priya", "occasion": None, "due": "30 days"}
+    due = [{"tool": "who_to_reach_out_to", "args": {}}]
+    assert ask.follow_ups("Who should I reach out to?", [maya, diego, priya], due) == [
+        "What should I get Maya?", "When did I last talk to Diego?", "What's coming up this week?"]   # one of each
+    assert ask.follow_ups("What should I get her?", [maya], [{"tool": "about_person", "args": {}}]) == [
+        "How did I meet Maya?", "Who should I reach out to?", "What's coming up this week?"]       # "get" asked
+    tag = [{"tool": "people_in_tag", "args": {"tag": "college"}}]
+    assert ask.follow_ups("Who's in college?", [], tag)[0] == "Who in college is due?"
+    assert "Who in college is due?" not in ask.follow_ups("Who's due?", [], tag + due)
+    assert ask.follow_ups("hi", [], [], asked=["Who should I reach out to?"]) == [
+        "What's coming up this week?", "Who haven't I talked to in two months?"]
+
+
+def test_starters_from_today(env):
+    _, conn, _ = env
+    assert ask.starters(conn, TODAY)["starters"] == ["Who should I reach out to?", "What's coming up this week?",
+                                                    "Who haven't I talked to in two months?", "Who's in my family tag?"]
+    maya, *_ = _people(conn)
+    got = ask.starters(conn, TODAY)
+    assert got == {"about": None, "starters": ["1 person is due: who first?", "1 birthday this week: whose?",
+                                                "May turns 30 on Tuesday: gift ideas?",
+                                                "Who haven't I talked to in three months?"]}
+    person = ask.starters(conn, TODAY, {"contact_id": maya})
+    assert person["about"]["name"] == "Maya Chen" and person["starters"][0] == "What should I get May?"
+    assert ask.starters(conn, TODAY, {"tag": "FAMILY"})["starters"][0] == "Who in family is due?"
+    with pytest.raises(UserError, match="No tag"):
+        ask.starters(conn, TODAY, {"tag": "nope"})
+
+
+def test_about_one_person_looks_them_up_first(env):
+    settings, conn, fake = env
+    maya, *_ = _people(conn)
+    fake.replies = ["Sam."]
+    events = list(ask.steps(conn, settings, "who's her husband?", TODAY, about={"contact_id": maya}))
+    assert [(e["label"], e["done"]) for e in events[:2]] == [("Reading Maya Chen's page", False),
+                                                            ("Read Maya Chen's page", True)]
+    sent = fake.sent[0]["messages"]
+    assert "This conversation is about Maya Chen" in sent[0]["content"] and "mean May" in sent[0]["content"]
+    assert sent[1]["tool_calls"][0]["function"] == {"name": "about_person", "arguments": {"id": maya}}
+    assert sent[2]["role"] == "tool" and "Their husband: Sam Rivera" in sent[2]["content"]
+    assert sent[3] == {"role": "user", "content": "who's her husband?"}
+    answer = events[-1]
+    assert answer["people"][0]["id"] == maya and answer["about"]["kind"] == "person"   # her row, though unnamed
+    r = ask.ask(conn, settings, "text her", TODAY, about={"contact_id": maya})        # a request: her row too
+    assert r["answer"] == ask._CANT and [p["id"] for p in r["people"]] == [maya]
+
+
+def test_feedback_is_kept_on_this_mac_and_can_be_removed(env):
+    _, conn, _ = env
+    a = ask.save_feedback(conn, " who's due? ", "Diego.", [{"tool": "who_to_reach_out_to"}], "qwen3:8b",
+                          "  Ben is due too ")
+    b = ask.save_feedback(conn, "q", "a")
+    rows = ask.list_feedback(conn)
+    assert [r["id"] for r in rows] == [b, a]
+    assert rows[1] | {"created_at": None} == {"id": a, "question": "who's due?", "answer": "Diego.",
+                                              "looked_up": [{"tool": "who_to_reach_out_to"}], "model": "qwen3:8b",
+                                              "note": "Ben is due too", "created_at": None}
+    with pytest.raises(UserError, match="Nothing to save"):
+        ask.save_feedback(conn, "q", " ")
+    assert ask.remove_feedback(conn, a) == 1
+    with pytest.raises(UserError, match=f"No saved answer #{a}"):
+        ask.remove_feedback(conn, a)
+    assert ask.remove_feedback(conn) == 1 and ask.list_feedback(conn) == []
+
+
+def test_api_stream_starters_and_feedback(env):
+    settings, conn, fake = env
+    maya, *_ = _people(conn)
+    client = TestClient(api.create_app(settings, TOKEN), base_url="http://127.0.0.1:8765")
+    fake.replies = [call("who_to_reach_out_to"), "Ben is due."]
+    r = client.post("/ask/stream", json={"question": "who's due?"}, headers=H)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/x-ndjson")
+    events = [json.loads(line) for line in r.text.splitlines()]
+    assert [e.get("label") for e in events] == ["Reading your question", "Checking who's due", "Checked who's due",
+                                                "Writing the answer", None]
+    assert events[-1]["type"] == "answer" and events[-1]["answer"] == "Ben is due."
+    fake.error = urllib.error.URLError("refused")                    # it fails after the stream has started
+    r = client.post("/ask/stream", json={"question": "hi"}, headers=H)
+    last = json.loads(r.text.splitlines()[-1])
+    assert last["type"] == "error" and "Couldn't reach" in last["detail"]
+    fake.error = None
+    assert client.post("/ask/stream", json={"question": " "}, headers=H).status_code == 400      # before it starts
+    assert client.post("/ask/stream", json={"question": "x", "about": {"tag": "nope"}}, headers=H).status_code == 404
+    assert client.post("/ask/stream", json={"question": "hi"}).status_code == 401
+
+    assert client.get("/ask/starters", headers=H).json()["starters"][0] == "1 person is due: who first?"
+    assert client.get(f"/ask/starters?contact_id={maya}", headers=H).json()["about"]["id"] == maya
+    assert client.get("/ask/starters?tag=family", headers=H).json()["about"] == {"kind": "tag", "name": "family"}
+
+    r = client.post("/ask/feedback", json={"question": "q", "answer": "a", "note": "wrong date"}, headers=H)
+    fid = r.json()["id"]
+    assert client.get("/ask/feedback", headers=H).json()[0]["note"] == "wrong date"
+    assert client.delete(f"/ask/feedback/{fid}", headers=H).json() == {"removed": 1}
+    assert client.delete(f"/ask/feedback/{fid}", headers=H).status_code == 400
+    client.post("/ask/feedback", json={"question": "q", "answer": "a"}, headers=H)
+    assert client.delete("/ask/feedback", headers=H).json() == {"removed": 1}
+
+
+def test_cli_feedback(env, capsys):
+    _, conn, _ = env
+    ask.save_feedback(conn, "who's due?", "Diego.\nPriya.", model_name="qwen3:8b", note="Ben too")
+    assert cli.main(["ask", "--feedback"]) == 0
+    out = capsys.readouterr().out
+    assert "Q: who's due?" in out and "A: Diego. / Priya." in out and "what was wrong: Ben too" in out
+    assert out.endswith("1 saved\n")
+    assert cli.main(["ask", "--clear-feedback"]) == 0 and capsys.readouterr().out == "Removed 1 saved answer(s)\n"
+    assert cli.main(["ask", "--feedback"]) == 0 and "Nothing saved" in capsys.readouterr().out

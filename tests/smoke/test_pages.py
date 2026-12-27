@@ -2,6 +2,7 @@
 
 Run with `pytest -m smoke` (see conftest.py)."""
 
+import json
 import re
 
 import pytest
@@ -70,6 +71,51 @@ def test_ask_in_the_demo_says_it_needs_your_own_carmen(page):
     expect(page.get_by_role("note")).to_contain_text("The demo has no model")
     expect(page.get_by_label("Ask Carmen")).to_be_disabled()
     assert page.problems.items == []
+
+
+def _ask_on(page, maya: int):
+    """The demo has no model: say Ask is set up, and answer from a script, so the page can be seen working."""
+    def status(route):
+        r = route.fetch()
+        route.fulfill(response=r, json={**r.json(), "ask": True, "ask_model": "qwen3:8b"})
+
+    answer = {"type": "answer", "answer": "Maya Chen is due: it's been a while.", "model": "qwen3:8b", "about": None,
+              "looked_up": [{"tool": "who_to_reach_out_to", "args": {}, "label": "Checked who’s due",
+                             "result": "Maya Chen: due"}],
+              "people": [{"id": maya, "name": "Maya Chen", "first": "May", "kind": "person", "photo_id": None,
+                          "due": "every 30 days, 40 days since", "days_since": 40, "never_in_touch": False,
+                          "last_in_touch": None, "occasion": None, "drafts": 0}],
+              "follow_ups": ["How did I meet May?", "What’s coming up this week?"]}
+    lines = [{"type": "step", "label": "Read your question", "done": True}, answer]
+    page.route("**/status", status)
+    page.route("**/ask/stream", lambda route: route.fulfill(
+        content_type="application/x-ndjson", body="".join(json.dumps(x) + "\n" for x in lines)))
+
+
+def test_ask_from_find_someone_then_about_one_person_on_a_phone(phone, demo_server):
+    _ask_on(phone, demo_server.ids["maya"])
+    phone.app("/today")
+    expect(phone.locator("h1").first).to_have_text("Today")
+    phone.keyboard.press("ControlOrMeta+k")
+    box = phone.get_by_placeholder("Find someone or a page, or ask a question")
+    box.fill("who is due?")
+    expect(phone.get_by_role("option").first).to_have_text(re.compile("Ask Carmen: “who is due\\?”"))
+    box.press("Enter")
+    expect(phone).to_have_url(re.compile(r"/app/ask$"))
+    person = phone.get_by_label("People in the answer").get_by_role("listitem")
+    expect(person).to_contain_text("Due · 40 days")
+    expect(person.get_by_role("link", name="Write a message")).to_be_visible()
+    phone.get_by_role("button", name="Show what it saw").click()
+    expect(phone.get_by_text("Maya Chen: due")).to_be_visible()
+    expect(phone.get_by_role("button", name="How did I meet May?")).to_be_visible()
+    width = phone.evaluate("document.documentElement.scrollWidth")
+    assert width <= 390, f"Ask is {width}px wide on a 390px phone"
+
+    phone.app(f"/contacts/{demo_server.ids['maya']}")
+    phone.get_by_role("link", name="Ask about May").click()
+    expect(phone.get_by_label("Try asking")).to_contain_text("About Maya Chen")
+    expect(phone.get_by_label("Ask about Maya Chen")).to_be_enabled()
+    assert phone.problems.items == []
 
 
 def test_an_unknown_page_says_so(page):

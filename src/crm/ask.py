@@ -383,37 +383,223 @@ def _calls(message: dict) -> list[tuple[str, dict]]:
     return []
 
 
-def _people(conn, answer: str, seen: set[int]) -> list[dict]:
-    """The people the tools brought up that the answer names: for links to their pages."""
+# ---------- what's said about the people in an answer ----------
+
+def _first(row) -> str:
+    return drafts.first_name(row) if row["kind"] == "person" else row["name"]
+
+
+def people(conn, today: date, ids) -> list[dict]:
+    """A row for each person, for the answer's list: {id, name, first, kind, photo_id, due (why
+    they're due, or None), days_since, never_in_touch, last_in_touch, occasion ({label, kind, day,
+    detail, gift_ideas}, the next within 14 days, or None), drafts (unsent messages for them)}.
+    Dates and counts only: never notes."""
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        return []
+    due = {r["id"]: r for r in reminders.due(conn, today, everyone=True)}
+    soon: dict[int, dict] = {}
+    for e in agenda.events(conn, today, today + timedelta(days=14), today):
+        if e["kind"] in ("birthday", "anniversary", "occasion") and e.get("contact_id") and "occasion_id" in e:
+            soon.setdefault(e["contact_id"], {"label": e["title"], "kind": e["kind"], "day": e["day"],
+                                              "detail": e.get("detail"), "gift_ideas": e.get("gift_ideas", 0)})
+    touched = notes.last_touches(conn, today)
+    rows = {r["id"]: r for r in manage.list_contacts(conn, archived=True)}
     out = []
-    for cid in sorted(seen):
+    for cid in ids:
+        c = rows.get(cid)
+        if c is None:
+            continue
+        d = due.get(cid)
+        last = max(filter(None, ((c["last_contact"] or "")[:10], touched.get(cid))), default="") or None
+        drafts_n = conn.execute(f"SELECT COUNT(*) FROM outbox WHERE contact_id = ? AND status IN "
+                                f"({','.join('?' * len(manage.PENDING))})", (cid, *manage.PENDING)).fetchone()[0]
+        out.append({"id": cid, "name": c["name"], "first": _first(c), "kind": c["kind"], "photo_id": c["photo_id"],
+                    "due": reminders.describe_due(d) if d and d["due"] else None,
+                    "days_since": d["days_since"] if d else None,
+                    "never_in_touch": last is None, "last_in_touch": last,
+                    "occasion": soon.get(cid), "drafts": drafts_n})
+    return out
+
+
+def _mentioned(conn, answer: str, seen) -> list[int]:
+    """The people the tools brought up that the answer names, in the order it names them."""
+    low, found = answer.lower(), []
+    for cid in dict.fromkeys(seen):
         row = conn.execute("SELECT id, name, nickname FROM contacts WHERE id = ?", (cid,)).fetchone()
-        if row and any(n and n.lower() in answer.lower() for n in (row["name"], row["nickname"],
-                                                                   row["name"].split()[0])):
-            out.append({"id": row["id"], "name": row["name"]})
-    return out[:12]
+        if not row:
+            continue
+        at = [low.find(n.lower()) for n in (row["name"], row["nickname"], row["name"].split()[0]) if n]
+        at = [a for a in at if a >= 0]
+        if at:
+            found.append((min(at), cid))
+    return [cid for _, cid in sorted(found)][:12]
 
 
-def ask(conn, settings: Settings, question: str, today: date, history=()) -> dict:
-    """The model's answer to a question, after looking things up. history: earlier
-    [{"question", "answer"}] in this conversation (only the last few are sent).
-    Returns {answer, looked_up: [{tool, args}], people: [{id, name}], model}."""
+def follow_ups(question: str, rows: list[dict], looked: list[dict], asked=()) -> list[str]:
+    """Two or three next questions from what the answer holds: never one already asked."""
+    out: list[str] = []
+    gift = next((r for r in rows if r["kind"] == "person" and (r["occasion"] or {}).get("kind") == "birthday"), None)
+    if gift:
+        out.append(f"What should I get {gift['first']}?")
+    due = next((r for r in rows if r["kind"] == "person" and r["due"]), None)
+    if due:
+        out.append(f"When did I last talk to {due['first']}?")
+    tools = {x["tool"] for x in looked}
+    tags_seen = [x["args"].get("tag") for x in looked if x["args"].get("tag")]
+    if tags_seen and "who_to_reach_out_to" not in tools:
+        out.append(f"Who in {tags_seen[0]} is due?")
+    if len(rows) == 1 and rows[0]["kind"] == "person":
+        out.append(f"How did I meet {rows[0]['first']}?")
+    if "who_to_reach_out_to" not in tools:
+        out.append("Who should I reach out to?")
+    if "coming_up" not in tools:
+        out.append("What's coming up this week?")
+    if "not_in_touch" not in tools:
+        out.append("Who haven't I talked to in two months?")
+    def opening(q):     # "what should i get her?" and "What should I get Maya?" ask the same
+        return " ".join(re.findall(r"[a-z']+", q.lower())[:4])
+    done = {opening(q) for q in (question, *asked)}
+    return [q for q in dict.fromkeys(out) if opening(q) not in done][:3]
+
+
+# ---------- questions to start with ----------
+
+def _scope(conn, about):
+    """{kind: "person", id, name, first} or {kind: "tag", name}, from {"contact_id"} or {"tag"}."""
+    if not about:
+        return None
+    if about.get("contact_id") is not None:
+        c = manage.get_contact(conn, int(about["contact_id"]))
+        return {"kind": "person", "id": c["id"], "name": c["name"], "first": _first(c)}
+    if about.get("tag"):
+        return {"kind": "tag", "name": tags.get(conn, about["tag"])["name"]}
+    return None
+
+
+def starters(conn, today: date, about=None) -> dict:
+    """Questions to start with, from today: who's due, birthdays this week, someone's birthday
+    with gift ideas, people you've lost touch with; or about one person or tag."""
+    scope = _scope(conn, about)
+    if scope and scope["kind"] == "person":
+        f = scope["first"]
+        qs = [f"What should I get {f}?", f"When did I last talk to {f}?", f"How did I meet {f}?",
+              f"Tell me about {f}"]
+        return {"starters": qs, "about": scope}
+    if scope:
+        t = scope["name"]
+        qs = [f"Who in {t} is due?", f"Whose birthdays in {t} are coming up?", f"Who's in {t}?",
+              f"Who in {t} haven't I talked to in two months?"]
+        return {"starters": qs, "about": scope}
+    qs = []
+    due = reminders.due(conn, today)
+    if due:
+        qs.append(f"{len(due)} {'person is' if len(due) == 1 else 'people are'} due: who first?")
+    week = [e for e in agenda.events(conn, today, today + timedelta(days=6), today) if e["kind"] == "birthday"]
+    if week:
+        qs.append(f"{len(week)} birthday{'s' if len(week) > 1 else ''} this week: whose?")
+    for e in agenda.events(conn, today, today + timedelta(days=13), today):
+        if e["kind"] == "birthday" and e.get("gift_ideas") and e.get("contact_id"):
+            c = manage.get_contact(conn, e["contact_id"])
+            day = date.fromisoformat(e["day"])
+            when = "today" if day == today else f"on {day:%A}" if (day - today).days < 7 else f"on {day:%-d %B}"
+            detail = e.get("detail") or ""
+            turns = f" turns {detail.split()[-1]}" if detail.startswith("turns") else "'s birthday is"
+            qs.append(f"{_first(c)}{turns} {when}: gift ideas?")
+            break
+    lost = not_in_touch(conn, today, 90)
+    if not lost.startswith("You've been"):
+        qs.append("Who haven't I talked to in three months?")
+    for ex in ("Who should I reach out to?", "What's coming up this week?", "Who haven't I talked to in two months?",
+               "Who's in my family tag?"):
+        if len(qs) >= 4:
+            break
+        if ex not in qs:
+            qs.append(ex)
+    return {"starters": qs[:4], "about": None}
+
+
+# ---------- asking ----------
+
+_STEP = {
+    "find_people": ("Looking for {name}", "Found {found}"),
+    "about_person": ("Reading {who}'s page", "Read {found}'s page"),
+    "who_to_reach_out_to": ("Checking who's due", "Checked who's due"),
+    "coming_up": ("Checking the next {days} days", "Checked the next {days} days"),
+    "people_in_tag": ("Looking at {tag}", "Looked at {tag}"),
+    "not_in_touch": ("Finding who you've lost touch with",
+                     "Checked who you've not been in touch with for {days}+ days"),
+    "list_tags": ("Listing your tags", "Listed your tags"),
+}
+
+
+def step_label(name: str, args: dict, result: str | None = None) -> str:
+    """"Reading Maya's page" while it runs; "Read Maya Chen's page" after (result given)."""
+    before, after = _STEP.get(name, (f"Using {name}", f"Used {name}"))
+    first_line = _IDS.sub("", (result or "").split("\n", 1)[0]).split(",")[0].strip()
+    first_line = re.sub(r"\s*\([^)]*\)$", "", first_line)          # "Maya Chen (May)": the nickname off
+    found = first_line if result and not first_line.startswith(("Nobody", "No ", "Give", "Several", "There's")) \
+        else None
+    values = {"name": args.get("name") or "them", "who": args.get("name") or (f"#{args['id']}" if args.get("id") else
+              "their"), "tag": args.get("tag") or "the tag", "days": args.get("days") or (14 if name == "coming_up"
+              else 60), "found": found or args.get("name") or "them"}
+    text = (after if result is not None else before).format(**values)
+    if result is not None and found is None and name in ("find_people", "about_person"):
+        text = f"No match for {args.get('name') or args.get('id')}"
+    return text
+
+
+def steps(conn, settings: Settings, question: str, today: date, history=(), about=None):
+    """ask(), as it goes: yields {"type": "step", "label", "done"} for each look-up (before
+    and after) and for writing the answer, then {"type": "answer", ...ask's result}."""
     ready(settings)
     question = " ".join((question or "").split())
     if not question:
         raise UserError("Ask a question")
     if len(question) > MAX_QUESTION:
         raise UserError(f"Ask in at most {MAX_QUESTION} characters")
+    scope = _scope(conn, about)
+    asked = [str(h.get("question", "")) for h in history]
     if _ACTION.match(question):
-        return {"answer": _CANT, "looked_up": [], "people": _named(conn, question), "model": model(settings)}
-    msgs = [{"role": "system", "content": _SYSTEM.format(today=f"{today:%A} {today.isoformat()}")}]
+        ids = [p["id"] for p in _named(conn, question)]
+        if not ids and scope and scope["kind"] == "person":
+            ids = [scope["id"]]
+        rows = people(conn, today, ids)
+        yield {"type": "answer", "answer": _CANT, "looked_up": [], "people": rows, "follow_ups": [],
+               "about": scope, "model": model(settings)}
+        return
+    system = _SYSTEM.format(today=f"{today:%A} {today.isoformat()}")
+    if scope and scope["kind"] == "person":
+        system += (f"\nThis conversation is about {scope['name']}: 'they', 'them', 'he', 'she', 'him' and 'her' "
+                   f"mean {scope['first']} unless the question names someone else. Their page is below.")
+    elif scope:
+        system += f"\nThis conversation is about the tag {scope['name']}: its people are below."
+    msgs = [{"role": "system", "content": system}]
     for h in list(history)[-HISTORY:]:
         if h.get("question") and h.get("answer"):
             msgs += [{"role": "user", "content": str(h["question"])[:MAX_QUESTION]},
                      {"role": "assistant", "content": str(h["answer"])[:2000]}]
-    msgs.append({"role": "user", "content": question})
     looked_up: list[dict] = []
-    seen: set[int] = set()
+    seen: list[int] = []
+
+    def look(name, args, label=None):
+        label = label or step_label(name, args)
+        yield {"type": "step", "label": label, "done": False}
+        result = run_tool(conn, today, name, args)
+        seen.extend(int(x) for x in re.findall(r"\(id (\d+)\)", result))
+        done = step_label(name, args, result)
+        looked_up.append({"tool": name, "args": args, "label": done, "result": _IDS.sub("", result)})
+        yield {"type": "step", "label": done, "done": True}
+        msgs.append({"role": "tool", "content": result, "tool_name": name})
+
+    if scope:   # look it up first, as if it had asked: one round fewer, and it can't miss who "her" is
+        name, args = (("about_person", {"id": scope["id"]}) if scope["kind"] == "person"
+                      else ("people_in_tag", {"tag": scope["name"]}))
+        msgs.append({"role": "assistant", "content": "",
+                     "tool_calls": [{"function": {"name": name, "arguments": args}}]})
+        yield from look(name, args, f"Reading {scope['name']}'s page" if scope["kind"] == "person" else None)
+    msgs.append({"role": "user", "content": question})
+    yield {"type": "step", "label": "Reading your question", "done": False}
     for _ in range(ROUNDS):
         reply = _chat(settings, msgs)
         calls = _calls(reply)
@@ -422,15 +608,61 @@ def ask(conn, settings: Settings, question: str, today: date, history=()) -> dic
         msgs.append({"role": "assistant", "content": reply.get("content") or "",
                      "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a in calls]})
         for name, args in calls:
-            result = run_tool(conn, today, name, args)
-            looked_up.append({"tool": name, "args": args})
-            seen.update(int(x) for x in re.findall(r"\(id (\d+)\)", result))
-            msgs.append({"role": "tool", "content": result, "tool_name": name})
+            yield from look(name, args)
+        yield {"type": "step", "label": "Writing the answer", "done": False}
     else:   # still looking after ROUNDS: answer with what it has
         reply = _chat(settings, [*msgs, {"role": "user", "content": "Answer now with what you found."}],
                       tools=False)
     answer = _tidy(reply.get("content") or "")
     if not answer or _CALL_SHAPED.fullmatch(answer):
         answer = "I couldn't work that out: try asking another way."
-    return {"answer": answer, "looked_up": looked_up, "people": _people(conn, answer, seen),
-            "model": model(settings)}
+    ids = _mentioned(conn, answer, seen)
+    if scope and scope["kind"] == "person" and not ids:
+        ids = [scope["id"]]
+    rows = people(conn, today, ids)
+    yield {"type": "answer", "answer": answer, "looked_up": looked_up, "people": rows,
+           "follow_ups": follow_ups(question, rows, looked_up, asked), "about": scope, "model": model(settings)}
+
+
+def ask(conn, settings: Settings, question: str, today: date, history=(), about=None) -> dict:
+    """The model's answer to a question, after looking things up. history: earlier
+    [{"question", "answer"}] in this conversation (only the last few are sent). about:
+    {"contact_id": 4} or {"tag": "family"} to ask about one person or tag.
+    Returns {answer, looked_up: [{tool, args, label, result}], people (see people()),
+    follow_ups, about, model}."""
+    for event in steps(conn, settings, question, today, history, about):
+        if event["type"] == "answer":
+            return {k: v for k, v in event.items() if k != "type"}
+    raise UserError("No answer: try again")     # pragma: no cover (steps always ends with one)
+
+
+# ---------- "Not right?" ----------
+
+def save_feedback(conn, question: str, answer: str, looked_up=(), model_name: str | None = None,
+                  note: str | None = None) -> int:
+    """Keep an answer you marked "Not right?", on this Mac, to look at later (and tune the prompts)."""
+    question, answer = (question or "").strip(), (answer or "").strip()
+    if not question or not answer:
+        raise UserError("Nothing to save: ask something first")
+    cur = conn.execute("INSERT INTO ask_feedback (question, answer, looked_up, model, note) VALUES (?, ?, ?, ?, ?)",
+                       (question[:MAX_QUESTION], answer[:4000], json.dumps(list(looked_up))[:20000], model_name,
+                        (note or "").strip()[:1000] or None))
+    conn.commit()
+    return cur.lastrowid
+
+
+def list_feedback(conn) -> list[dict]:
+    return [{**dict(r), "looked_up": json.loads(r["looked_up"] or "[]")} for r in conn.execute(
+        "SELECT id, question, answer, looked_up, model, note, created_at FROM ask_feedback ORDER BY id DESC")]
+
+
+def remove_feedback(conn, feedback_id: int | None = None) -> int:
+    """Remove one (by id), or all of them. Returns how many went."""
+    if feedback_id is None:
+        n = conn.execute("DELETE FROM ask_feedback").rowcount
+    else:
+        n = conn.execute("DELETE FROM ask_feedback WHERE id = ?", (feedback_id,)).rowcount
+        if not n:
+            raise UserError(f"No saved answer #{feedback_id}")
+    conn.commit()
+    return n

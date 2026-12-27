@@ -91,7 +91,9 @@ crm plan                     # draft anything coming up within each occasion's l
 crm outbox --status draft    # review
 crm edit 4 "Merry Christmas, Alex! Miss you"
 crm ask "who should I reach out to?"   # a question, answered by Ollama on this Mac looking things up
-crm ask "what's coming up next week?" --show   # also say what it looked up; it never sends or changes anything
+crm ask "what's coming up next week?" --show   # also the steps, what it looked up and follow-ups; it never sends or changes anything
+crm ask "when did we last talk?" --about 4     # about one person (or --tag family): reads their page first
+crm ask --feedback           # answers you marked "Not right?" (kept on this Mac); --clear-feedback removes them
 crm improve 4                # suggestions from Ollama on this Mac: fix typos (the default)
 crm improve 4 --mode versions   # or shorter, warmer, personal; nothing changes until you crm edit
 crm contact edit 4 --private    # keep their about line, reminders and catch-ups out of Personalize

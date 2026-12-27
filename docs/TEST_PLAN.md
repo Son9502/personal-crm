@@ -114,6 +114,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M86 | Time zones in bulk | None |
 | M87 | Rerolling through every message | None (drafts only; skip them after) |
 | M88 | Ask Carmen | None (it only reads) |
+| M89 | Ask, more: steps, people, what it saw, about one person | None (it only reads; "Not right?" keeps an answer on this Mac) |
 
 ### M1. Setup and encryption
 
@@ -1534,8 +1535,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 30 passed`, `Tests 235 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 235 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 30 passed`, `Tests 244 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 244 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1572,8 +1573,8 @@ About 5 minutes. Needs `uv pip install -e ".[smoke]"` and `.venv/bin/playwright 
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 71.1 | `pytest` | `… passed, 76 deselected`: the smoke tests are left out of the everyday run | |
-| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `76 passed` in under a minute; no browser window opens | |
+| 71.1 | `pytest` | `… passed, 77 deselected`: the smoke tests are left out of the everyday run | |
+| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `77 passed` in under a minute; no browser window opens | |
 | 71.3 | While `crm demo` (or `crm serve`) is running, `pytest -m smoke` again | Still passes: it uses its own port and folder; your demo's data is unchanged afterwards | |
 | 71.4 | In `web/src/pages/Tags.tsx`, add `throw new Error('test')` as the first line of `Tags()`; `cd web && npx vite build`, then `pytest -m smoke -k tags` | The two `/tags` tests fail with "page error: … test"; `smoke-failures/` has their screenshots. Undo the change, rebuild, delete `smoke-failures/` | |
 | 71.5 | Rename `web/dist` for a moment, `pytest -m smoke -rs` | All skipped: "build the web app first". Rename it back | |
@@ -1889,8 +1890,8 @@ person with a birthday in the next two weeks, gift ideas and a partner on their 
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 88.1 | The sidebar → Insight → **Ask** (on a phone: More → Ask) | "Ask", what it does, the box and four examples | |
-| 88.2 | Tap **Who should I reach out to?** | "Thinking…" (about 5 to 20 seconds with qwen3:8b), then an answer naming the people on Reach out, each a link to their page; "Checked who's due · <model>. It can be wrong…" | |
+| 88.1 | The sidebar → Insight → **Ask** (on a phone: More → Ask) | "Ask", what it does, the box and questions to start with (see M89 for those) | |
+| 88.2 | Tap **Who should I reach out to?** | Its steps (about 5 to 20 seconds with qwen3:8b), then an answer naming the people on Reach out, each a row linking to their page; "Show what it saw · Checked who's due" and "… s · <model> on this Mac · It can be wrong…" | |
 | 88.3 | Ask "What's coming up this week?" | The birthdays, events and holidays the Calendar shows for the next 7 days, with the right dates | |
 | 88.4 | Ask "What should I get <them> for their birthday?", then the follow-up "and who's their partner?" | Their gift ideas (only ideas on their page, none made up); then their partner's name: it knew who "their" was | |
 | 88.5 | Ask "How did I meet <someone with no How you met>?" | It says it doesn't know (with qwen3:8b; a 3B model may guess: note it) | |
@@ -1904,6 +1905,29 @@ person with a birthday in the next two weeks, gift ideas and a partner on their 
 | 88.12 | Optional: set `CRM_OLLAMA_ASK_MODEL=gemma3:12b` (or any model without tools), `make restart`, Ask | "gemma3:12b can't look things up (no tool support): try qwen3:8b…". Put it back | |
 | 88.13 | `crm demo`, open Ask | "The demo has no model…"; the box is off | |
 | 88.14 | Help → **Ask** | The section explains what it can see, can't do, and the setup | |
+### M89. Ask, more: steps, people, what it saw, about one person
+
+About 15 minutes. Sends nothing and changes nothing (except 89.8, kept on this Mac). Needs M88's
+setup, then `cd web && npm run build` and `make restart` (migration 0043; a backup is made). Pick
+someone with a draft waiting and someone due with no draft.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 89.1 | Open **Ask** | The chip "On this Mac · qwen3:8b" at the top; under **For today**, starters from your data: "N people are due: who first?" when anyone is, "N birthdays this week: whose?" or "<name> turns N on <day>: gift ideas?" when there are some; the counts match Reach out and the Calendar | |
+| 89.2 | Tap the "people are due" starter | While it works: a dashed card with steps, "Reading your question…", then "✓ Checked who's due", then "Writing the answer…" (the current one spinning); "Usually 5 to 20 seconds" | |
+| 89.3 | Look at the answer | Each person it names is a row: photo, name, "Due · N days" (or "never in touch"), why ("Every 30 days, 40 days since"), and **Review draft** for the one with a draft, **Write a message** for the other | |
+| 89.4 | **Write a message** | Their page, scrolled to the message box. Back, then **Review draft**: their page with the draft | |
+| 89.5 | **Show what it saw** | Each look-up's name and what it gave the model ("Priya Raman: due, 40 days since…"), and "That's all it was given"; nothing from your messages. **Hide what it saw** closes it | |
+| 89.6 | Tap a follow-up chip under the answer | It's asked straight away and answered in the same conversation; the chips never repeat the question you just asked | |
+| 89.7 | **Copy**, then paste in Notes | The answer's text; the button says "Copied" for a moment | |
+| 89.8 | **Not right?**, type "test", **Save** | "Saved on this Mac"; at the bottom, "Answers you marked “Not right?” (1)" lists it with "What was wrong: test". `crm ask --feedback` lists it too. **Remove**: it's gone (or `crm ask --clear-feedback`) | |
+| 89.9 | The **About** menu → a tag | The conversation starts over; "About <tag>" with its own starters; the link ends `?tag=<tag>`. Ask "who's due?": only people in that tag | |
+| 89.10 | **About** → Someone… → pick a person | "Reading <name>'s page" is the first step of the next answer; the box says "Ask about <name>"; ask "when did we last talk?" without naming them: it knows who | |
+| 89.11 | A person's page | **Ask about <first name>** next to Remind; it opens Ask about them. Not on a group chat's page, not on yours | |
+| 89.12 | Any page, ⌘K, type "who is due?" | The first choice is **Ask Carmen: “who is due?”**; Enter opens Ask and asks it. Type "Maya": her name first, Ask Carmen last | |
+| 89.13 | On a phone (or a narrow window) repeat 89.2 to 89.5 | Rows wrap (the button under the name), nothing sticks out sideways | |
+| 89.14 | `crm ask "when did we last talk?" --about <id> --show` | The steps it took (" · …", starting with their page) on stderr, the answer, "(looked up: …)" and "Next: …" | |
+| 89.15 | Settings → reduce motion (macOS Accessibility → Display → Reduce motion), repeat 89.2 | The current step's circle doesn't spin | |
 
 ## 3. When to run what
 

@@ -403,10 +403,34 @@ Improve says so there. From the terminal: `crm improve 12 --mode personal`.
 **Ask** (sidebar → Insight; on a phone, More) takes a question in your own words and the
 model on this Mac answers it by looking things up in Carmen: "Who should I reach out to?",
 "What's coming up this week?", "Who haven't I talked to in two months?", "What should I get
-Maya for her birthday?", "Who's in my family tag?". Each answer links to the people it
-names and says what it checked. Follow-ups work ("and her husband?": it's told the last
-few questions and answers); **Start over** forgets them. Nothing you ask is saved. From the
-terminal: `crm ask "who should I reach out to?"` (`--show` also says what it looked up).
+Maya for her birthday?", "Who's in my family tag?". The chip at the top says which model is
+answering, on this Mac.
+
+- **Starters from today:** before you ask, it offers questions from your data ("2 people are
+  due: who first?", "Maya turns 32 on Tuesday: gift ideas?", "3 birthdays this week: whose?").
+- **While it works** it shows each step as it happens ("Reading your question", "Checked
+  who's due", "Reading Maya Chen's page", "Writing the answer").
+- **People as rows:** everyone the answer names gets a row with their photo, why they came
+  up ("Due · 40 days", "Birthday Tue (turns 32, 2 gift ideas)") and one next step: **Review
+  draft** when one is waiting for them, otherwise **Write a message**. These only open their
+  page; Ask itself still changes nothing.
+- **Show what it saw:** what each look-up gave the model, word for word. That's all it was
+  given, so a wrong answer can be checked against it.
+- **Ask next:** two or three follow-up chips from the answer ("How did I meet May?", "What
+  gift ideas do I have for Maya?"). Typed follow-ups work too ("and her husband?": it's told
+  the last few questions and answers); **Start over** forgets them.
+- **Copy** copies the answer. **Not right?** keeps the question, answer, what it saw and an
+  optional note on this Mac (the ask_feedback table, migration 0043; nothing leaves it), listed
+  at the bottom of the page and by `crm ask --feedback`; Remove (or `crm ask --clear-feedback`)
+  deletes them. Nothing else you ask is saved.
+- **About one person or tag:** the **About** menu next to the box focuses the conversation:
+  Everyone, Someone… (pick a person) or a tag. It reads their page (or the tag) first, and the
+  starters change ("When did I last talk to May?"). A contact's page has **Ask about May**;
+  ⌘K (Ctrl K) offers **Ask Carmen: "…"** for whatever you typed (first when it looks like a
+  question, last otherwise).
+
+From the terminal: `crm ask "who should I reach out to?"` (`--show` also lists the steps, what
+it looked up and the follow-ups; `--about 4` or `--tag family` focuses it).
 
 It has seven read-only look-ups: find someone, one person's page, who's due, what's coming
 up (up to 90 days), a tag's people, who you've lost touch with, and your tags. **It can't
@@ -725,7 +749,7 @@ an unknown id or name.
 | Holidays | `GET /holidays`, `GET /holidays/{name or id}`, `POST /holidays`, `PATCH` / `DELETE /holidays/{name or id}`, `POST /holidays/{h}/tags`, `DELETE /holidays/{h}/tags/{tag}`, `POST /holidays/{h}/exclusions`, `DELETE /holidays/{h}/exclusions/{contact id}` |
 | Tags | `GET /tags`, `GET` / `POST /tags/{tag}/contacts`, `DELETE /tags/{tag}/contacts/{contact id}`, `PATCH` / `DELETE /tags/{tag}` |
 | Messages | `GET /messages`, `POST /messages`, `POST /messages/import`, `PATCH` / `DELETE /messages/{id}`; changes return `stale_drafts` to redraft |
-| Ask | `POST /ask` (`{"question", "history": [{"question", "answer"}]}`): `{answer, looked_up, people, model}`; reads only. `GET /status` says whether it's set up (`ask`, `ask_model`) |
+| Ask | `POST /ask` (`{"question", "history": [{"question", "answer"}], "about": {"contact_id"} or {"tag"}}`): `{answer, looked_up: [{tool, args, label, result}], people: [{id, name, due, occasion, drafts, …}], follow_ups, about, model}`; reads only. `POST /ask/stream` (same body): one JSON object a line, `{"type": "step", "label", "done"}` as it works, then `{"type": "answer", …}` (or `{"type": "error", "detail"}`). `GET /ask/starters?contact_id=|tag=`: `{starters, about}`. `GET/POST /ask/feedback`, `DELETE /ask/feedback/{id}`, `DELETE /ask/feedback`: answers marked "Not right?". `GET /status` says whether it's set up (`ask`, `ask_model`) |
 
 ## Backups and key loss
 
