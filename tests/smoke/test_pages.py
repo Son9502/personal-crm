@@ -96,8 +96,11 @@ def test_ask_from_find_someone_then_about_one_person_on_a_phone(phone, demo_serv
     _ask_on(phone, demo_server.ids["maya"])
     phone.app("/today")
     expect(phone.locator("h1").first).to_have_text("Today")
-    phone.keyboard.press("ControlOrMeta+k")
+    # The header's search button (a phone has no ⌘K; a key pressed straight after the first paint can also
+    # beat the shortcut's listener on a slow runner).
+    phone.get_by_role("button", name="Find someone", exact=True).click()
     box = phone.get_by_placeholder("Find someone or a page, or ask a question")
+    expect(box).to_be_visible()
     box.fill("who is due?")
     expect(phone.get_by_role("option").first).to_have_text(re.compile("Ask Carmen: “who is due\\?”"))
     box.press("Enter")
