@@ -15,6 +15,7 @@ Locked down because any website open in your browser can send requests to localh
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import time
@@ -23,7 +24,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response, Security
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
@@ -138,9 +139,23 @@ class AskTurn(BaseModel):
     answer: str = Field(max_length=4000)
 
 
+class AskAbout(BaseModel):
+    contact_id: int | None = None
+    tag: str | None = Field(default=None, max_length=100)
+
+
 class AskIn(BaseModel):
     question: str = Field(max_length=500)
     history: list[AskTurn] = Field(default_factory=list, max_length=20)
+    about: AskAbout | None = None
+
+
+class AskFeedbackIn(BaseModel):
+    question: str = Field(max_length=500)
+    answer: str = Field(max_length=4000)
+    looked_up: list[dict] = Field(default_factory=list, max_length=20)
+    model: str | None = Field(default=None, max_length=100)
+    note: str | None = Field(default=None, max_length=1000)
 
 
 class ImproveText(ImproveMode):
@@ -1034,13 +1049,64 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         """Suggestions for text you're writing to someone (Write a message). Nothing is saved."""
         return improve.suggest(conn, settings, payload.text, payload.contact_id, payload.mode, date.today())
 
+    def _about(payload: AskIn):
+        return payload.about.model_dump(exclude_none=True) if payload.about else None
+
     @app.post("/ask", dependencies=guarded)
     def ask_carmen(payload: AskIn, conn=Depends(get_conn)):
         """A question about your people, answered by the local model with read-only lookups:
-        {answer, looked_up: [{tool, args}], people: [{id, name}], model}. Nothing is saved or changed.
-        `history`: earlier questions and answers in this conversation, to follow up on."""
+        {answer, looked_up: [{tool, args, label, result}], people, follow_ups, about, model}.
+        Nothing is saved or changed. `history`: earlier questions and answers in this
+        conversation; `about`: {contact_id} or {tag} to ask about one person or tag."""
         return ask.ask(conn, settings, payload.question, date.today(),
-                       [h.model_dump() for h in payload.history])
+                       [h.model_dump() for h in payload.history], _about(payload))
+
+    @app.post("/ask/stream", dependencies=guarded)
+    def ask_stream(payload: AskIn, conn=Depends(get_conn)):
+        """The same as POST /ask, as it goes: one JSON object a line, {"type": "step", "label",
+        "done"} for each look-up, then {"type": "answer", ...} (or {"type": "error", "detail"})."""
+        ask.ready(settings)                       # the quick refusals are a plain 400, before streaming
+        ask._scope(conn, _about(payload))
+        if not " ".join(payload.question.split()):
+            raise UserError("Ask a question")
+        history, about, today = [h.model_dump() for h in payload.history], _about(payload), date.today()
+
+        def lines():
+            own = db.connect(settings)            # this request's connection closes before the stream ends
+            try:
+                for event in ask.steps(own, settings, payload.question, today, history, about):
+                    yield json.dumps(event) + "\n"
+            except UserError as exc:
+                yield json.dumps({"type": "error", "detail": str(exc)}) + "\n"
+            finally:
+                own.close()
+        return StreamingResponse(lines(), media_type="application/x-ndjson",
+                                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+    @app.get("/ask/starters", dependencies=guarded)
+    def ask_starters(contact_id: int | None = None, tag: str | None = None, conn=Depends(get_conn)):
+        """Questions to start with, from today (or about one person or tag): {starters, about}."""
+        about = {"contact_id": contact_id} if contact_id is not None else {"tag": tag} if tag else None
+        return ask.starters(conn, date.today(), about)
+
+    @app.get("/ask/feedback", dependencies=guarded)
+    def ask_feedback_list(conn=Depends(get_conn)):
+        """Answers you marked "Not right?", newest first."""
+        return ask.list_feedback(conn)
+
+    @app.post("/ask/feedback", dependencies=guarded)
+    def ask_feedback_add(payload: AskFeedbackIn, conn=Depends(get_conn)):
+        """Keep an answer that was wrong (on this Mac only), with what was wrong if you say."""
+        return {"id": ask.save_feedback(conn, payload.question, payload.answer, payload.looked_up,
+                                        payload.model, payload.note)}
+
+    @app.delete("/ask/feedback/{feedback_id}", dependencies=guarded)
+    def ask_feedback_remove(feedback_id: int, conn=Depends(get_conn)):
+        return {"removed": ask.remove_feedback(conn, feedback_id)}
+
+    @app.delete("/ask/feedback", dependencies=guarded)
+    def ask_feedback_clear(conn=Depends(get_conn)):
+        return {"removed": ask.remove_feedback(conn)}
 
     @app.post("/outbox/{outbox_id}/redraft", dependencies=guarded)
     def redraft(outbox_id: int, conn=Depends(get_conn)):

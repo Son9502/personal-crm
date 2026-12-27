@@ -21,6 +21,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("CRM_DRY_RUN", "1")
     monkeypatch.delenv("CRM_PAUSE", raising=False)
     monkeypatch.delenv("CRM_OLLAMA_MODEL", raising=False)
+    monkeypatch.delenv("CRM_OLLAMA_ASK_MODEL", raising=False)
     settings = config.load()
     conn = db.connect(settings)
     yield settings, conn

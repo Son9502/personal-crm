@@ -58,6 +58,33 @@ export async function putFile<T>(path: string, file: File): Promise<T> {
   return data as T
 }
 
+/** POST, then read the answer as it comes: one JSON object a line (application/x-ndjson),
+ *  each handed to onEvent. A refusal before it starts throws like any other call. */
+export async function postStream(path: string, body: unknown, onEvent: (event: unknown) => void): Promise<void> {
+  const res = await fetch(path, {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => null)
+    if (res.status === 401) onUnauthorized()
+    throw new ApiError(res.status, detail(data, res.status))
+  }
+  const reader = res.body?.getReader()
+  if (!reader) throw new ApiError(500, 'The server sent nothing back')
+  const decoder = new TextDecoder()
+  let rest = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    rest += decoder.decode(value, { stream: !done })
+    const lines = rest.split('\n')
+    rest = lines.pop() ?? ''
+    for (const line of lines) if (line.trim()) onEvent(JSON.parse(line))
+    if (done) break
+  }
+  if (rest.trim()) onEvent(JSON.parse(rest))
+}
+
 export const get = <T,>(path: string) => api<T>('GET', path)
 export const post = <T,>(path: string, body?: unknown) => api<T>('POST', path, body ?? {})
 export const patch = <T,>(path: string, body: unknown) => api<T>('PATCH', path, body)

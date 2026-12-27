@@ -991,11 +991,46 @@ a.tile.zero .tile-n { color: var(--muted); font-weight: 500; }
 .zone-field select, .zone-field input { max-width: 100%; text-overflow: ellipsis; }
 
 /* Ask Carmen */
+.stack-tight { display: flex; flex-direction: column; gap: 0.35rem; }
+.stack-tight > p { margin: 0; }
+.ask-where { display: inline-flex; align-items: center; gap: 0.35rem; margin-left: 0; color: var(--text); }
 .ask-thread { margin: 1rem 0; }
-.ask-turn { display: flex; flex-direction: column; gap: 0.4rem; }
+.ask-q { align-self: flex-end; max-width: 80%; margin: 0; padding: 0.5rem 0.9rem; border-radius: 16px 16px 4px 16px;
+  background: var(--accent); color: var(--accent-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-turn { display: flex; flex-direction: column; gap: 0.75rem; }
 .ask-turn p { margin: 0; }
 .ask-a { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-people { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); }
+.ask-person { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.6rem 0.8rem; }
+.ask-person + .ask-person { border-top: 1px solid var(--line); }
+.ask-person-text { flex: 1 1 14rem; min-width: 0; }
+.ask-person-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-weight: 600; }
+.ask-person-name .badge { margin-left: 0; font-weight: 400; }
+.ask-saw { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.75rem 0.9rem; border-radius: 8px;
+  background: var(--bg); }
+.ask-result { margin: 0.2rem 0 0; font: inherit; font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-turn button.link, .ask-saved button.link { color: var(--accent); text-decoration: underline;
+  text-underline-offset: 2px; }
+.chip-next { border-color: var(--accent); color: var(--accent); }
+.ask-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between;
+  padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.ask-wrong { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; }
+.ask-wrong .field { flex: 1 1 16rem; min-width: 0; }
+.ask-working { border-style: dashed; }
+.ask-steps { list-style: none; margin: 0 0 0.4rem; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.ask-steps li { display: flex; align-items: center; gap: 0.5rem; }
+.ask-steps li::before { content: ""; flex: none; width: 0.8rem; height: 0.8rem; border-radius: 999px; }
+.ask-steps li.done { color: var(--ok); }
+.ask-steps li.done::before { content: "✓"; width: auto; height: auto; font-weight: 700; }
+.ask-steps li.now::before { border: 2px solid var(--accent); border-right-color: transparent;
+  animation: ask-spin 0.9s linear infinite; }
+@keyframes ask-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ask-steps li.now::before { animation: none; border-right-color: var(--accent); } }
 .ask-form { display: flex; gap: 0.6rem; align-items: flex-end; flex-wrap: wrap; }
-.ask-form .field { flex: 1 1 16rem; min-width: 0; }
-.ask-form + .chips { margin-top: 0.75rem; }
+.ask-form .field.grow { flex: 1 1 16rem; min-width: 0; }
+.ask-scope { flex: 0 1 14rem; min-width: 0; }
+.ask-scope select { max-width: 100%; }
+.ask-hint { flex-basis: 100%; margin: 0; }
+.ask-saved summary { cursor: pointer; font-weight: 600; }
+.ask-saved ul { list-style: none; padding: 0; margin: 0.6rem 0 0; }
 button.chip { padding: 0.25rem 0.75rem; background: none; cursor: pointer; }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, del, get, patch, post } from '../api.ts'
 import ActivityChart from '../components/ActivityChart.tsx'
 import Composer from '../components/Composer.tsx'
@@ -22,6 +22,7 @@ import { useAction } from '../useAction.ts'
 import { fmtUtcDay } from '../prefs.ts'
 import { utcOffset, zoneOption, zoneText } from '../sendTimes.ts'
 import { serviceText } from '../channels.ts'
+import { useSendStatus } from '../status.ts'
 
 const UNSENT = ['draft', 'approved', 'failed', 'unknown']
 
@@ -60,11 +61,13 @@ export default function Contact() {
   const removing = useAction()
   const switching = useAction()
   const [params, setParams] = useSearchParams()
+  const askable = Boolean(useSendStatus().ask)      // Ask Carmen is set up: offer "Ask about …"
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const askedRaw = params.get('tab') ?? ''
   const asked = OLD_TABS[askedRaw] ?? askedRaw
   // An old link to Notes opens Overview at that part.
-  const oldPart = askedRaw === 'notes' ? 'notes' : null
+  const { hash } = useLocation()                     // #compose: "Write a message" from Ask
+  const oldPart = askedRaw === 'notes' ? 'notes' : hash === '#compose' ? 'compose' : null
   const tab: TabKey = TABS.find((t) => t.key === asked)?.key ?? 'overview'
 
   function openTab(key: TabKey) {
@@ -175,6 +178,8 @@ export default function Contact() {
               <button className="primary" onClick={() => jump('compose')}>Message</button>
               <button onClick={() => jump('notes')}>Note</button>
               <button onClick={() => jump('reminders')}>Remind</button>
+              {askable && contact.kind === 'person' && !contact.is_me
+                && <Link className="button-link" to={`/ask?about=${contact.id}`}>Ask about {first}</Link>}
             </div>
           </section>
 

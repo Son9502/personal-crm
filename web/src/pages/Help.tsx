@@ -280,6 +280,15 @@ export default function Help() {
           page, a tag, who you’ve lost touch with) and answers in a sentence or two, with links to the people it
           names and what it checked. Ask a follow-up (“and her husband?”) and it remembers the last few questions;
           <strong> Start over</strong> forgets them. In Terminal: <Cmd>crm ask "who should I reach out to?"</Cmd>.</p>
+        <p><strong>What you see:</strong> questions to start with, from today (who’s due, this week’s birthdays); each
+          step while it works; everyone it names as a row with why they came up (“Due · 40 days”, “Birthday Tue”) and
+          one next step (<strong>Review draft</strong> or <strong>Write a message</strong>, which only open their page);
+          {' '}<strong>Show what it saw</strong>, word for word what each look-up gave it; follow-up chips;
+          {' '}<strong>Copy</strong>; and <strong>Not right?</strong>, which keeps that answer on this Mac to look back at
+          (listed at the bottom of Ask, and by <Cmd>crm ask --feedback</Cmd>).</p>
+        <p><strong>About one person or tag:</strong> the <strong>About</strong> menu next to the box focuses it on someone
+          or a tag (it reads their page first). Their page has <strong>Ask about …</strong>, and ⌘K offers
+          {' '}<strong>Ask Carmen</strong> for whatever you type.</p>
         <p><strong>It only looks things up.</strong> It can’t send, write, draft or change anything: ask it to (“text
           Maya happy birthday”) and it says where to do it instead. It never sees what your messages say, only when
           you were in touch, so it can’t tell you what you talked about.</p>
@@ -293,7 +302,8 @@ export default function Help() {
           anything from Messages, WhatsApp or your drafts. It can see names, tags, family, how you met, dates, when you
           were last in touch and how often you mean to be; and, for people not marked “Keep … out of Improve
           suggestions” (and unless Settings → Suggestions says “Only family and how you met”), their about line, open
-          reminders, gift ideas and latest note. Nothing you ask is saved. It can be wrong: check their page.</p>
+          reminders, gift ideas and latest note. Nothing you ask is saved, except answers you mark “Not right?”. It can
+          be wrong: check their page.</p>
       </section>
       )}
 

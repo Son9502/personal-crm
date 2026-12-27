@@ -74,6 +74,37 @@ _GROUPS = [
 ]
 
 
+def _ask(args, conn, settings, today) -> int:
+    if args.clear_feedback:
+        print(f"Removed {ask.remove_feedback(conn)} saved answer(s)")
+        return 0
+    if args.feedback:
+        rows = ask.list_feedback(conn)
+        for r in rows:
+            note = f"\n    what was wrong: {r['note']}" if r["note"] else ""
+            print(f"#{r['id']}  {r['created_at'][:10]}  {r['model'] or ''}\n    Q: {r['question']}\n"
+                  f"    A: {r['answer'].replace(chr(10), ' / ')}{note}")
+        print(f"{len(rows)} saved" if rows else 'Nothing saved: "Not right?" on the Ask page keeps an answer here')
+        return 0
+    if not args.question:
+        raise manage.UserError('Ask a question: crm ask "who should I reach out to?"')
+    about = {"contact_id": args.about} if args.about is not None else {"tag": args.tag} if args.tag else None
+    result = None
+    for event in ask.steps(conn, settings, " ".join(args.question), today, about=about):
+        if event["type"] == "answer":
+            result = event
+        elif args.show and event["done"]:
+            print(f"  · {event['label']}", file=sys.stderr)
+    print(result["answer"])
+    if args.show:
+        looked = ", ".join(f"{x['tool']}({', '.join(f'{k}={v}' for k, v in x['args'].items())})"
+                           for x in result["looked_up"]) or "nothing"
+        print(f"(looked up: {looked}; {result['model']})")
+        if result["follow_ups"]:
+            print("Next: " + " · ".join(result["follow_ups"]))
+    return 0
+
+
 def _command(sub, name, summary, details="", examples=(), listed=True):
     """Add a subcommand whose --help shows the summary, details and examples."""
     epilog = "examples:\n" + "\n".join(f"  {e}" for e in examples) if examples else None
@@ -1125,9 +1156,15 @@ def build_parser() -> argparse.ArgumentParser:
              "(CRM_OLLAMA_ASK_MODEL, else CRM_OLLAMA_MODEL; it needs a model with tools, like qwen3:8b), "
              "never anything your messages say. It can't send or change anything.",
              ["crm ask \"who should I reach out to?\"", "crm ask \"what's coming up next week?\"",
-              "crm ask \"what should I get Maya for her birthday?\""])
-    ak.add_argument("question", nargs="+", help="your question (quotes optional)")
-    ak.add_argument("--show", action="store_true", help="also say what it looked up")
+              "crm ask \"what should I get her?\" --about 4", "crm ask \"who's due?\" --tag family --show",
+              "crm ask --feedback", "crm ask --clear-feedback"])
+    ak.add_argument("question", nargs="*", help="your question (quotes optional)")
+    ak.add_argument("--show", action="store_true", help="also say what it looks up, as it goes")
+    about = ak.add_mutually_exclusive_group()
+    about.add_argument("--about", type=int, metavar="ID", help="ask about one person (their id)")
+    about.add_argument("--tag", help="ask about one tag")
+    ak.add_argument("--feedback", action="store_true", help='list the answers saved as "Not right?" on the Ask page')
+    ak.add_argument("--clear-feedback", action="store_true", help='remove every saved "Not right?" answer')
     rr = top("reroll", "swap a pool or tag draft for a different message from the same pool",
              "Picks the next message in order (again: the one after, wrapping round, so you see "
              "every one that fits them): from the holiday's pool, or for a tag draft from that "
@@ -1569,12 +1606,7 @@ def _dispatch(args, conn, settings, today) -> int:
             if r.get("style"):
                 print(f"(matching your style from {r['style']} of your sent messages)")
     elif args.cmd == "ask":
-        r = ask.ask(conn, settings, " ".join(args.question), today)
-        print(r["answer"])
-        if args.show:
-            looked = ", ".join(f"{x['tool']}({', '.join(f'{k}={v}' for k, v in x['args'].items())})"
-                               for x in r["looked_up"]) or "nothing"
-            print(f"(looked up: {looked}; {r['model']})")
+        return _ask(args, conn, settings, today)
     elif args.cmd in ("redraft", "reroll"):
         for i in (args.id, *args.more_ids):
             text = messages.redraft(conn, i, settings, reroll=args.cmd == "reroll")

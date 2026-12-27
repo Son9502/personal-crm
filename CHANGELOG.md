@@ -106,6 +106,12 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   get Maya?"), answered by the model on this Mac looking things up with read-only tools.
   Links to the people it names, follow-ups, `crm ask`. It never sees what messages say and
   can't send or change anything. Best with a tool-using model (`CRM_OLLAMA_ASK_MODEL=qwen3:8b`).
+- **Ask, more:** starters from today ("2 people are due: who first?"); each step shown while it
+  works; the people in an answer as rows with why they came up and one next step (Review draft
+  or Write a message); **Show what it saw**; follow-up chips; Copy; **Not right?** keeps the
+  answer on this Mac (migration 0043, `crm ask --feedback`); the model shown at the top; and
+  **ask about one person or tag** (the About menu, **Ask about …** on their page, `crm ask
+  --about` / `--tag`). ⌘K offers **Ask Carmen** for what you typed.
 - **Changed: default drafts are no longer reworded by themselves** when Ollama is set up.
   Turn **Reword default drafts** on in Settings → Suggestions to get that back.
 
