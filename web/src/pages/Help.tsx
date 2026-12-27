@@ -12,6 +12,7 @@ const SECTIONS = [
   ['reply', 'Approving by reply'],
   ['whatsapp', 'Sending on WhatsApp'],
   ['improve', 'Improve (suggestions)'],
+  ['ask', 'Ask'],
   ['tidy', 'Tidying up'],
   ['phone', 'On your phone'],
   ['menubar', 'The menu bar icon'],
@@ -192,6 +193,9 @@ export default function Help() {
             with a WhatsApp column when there's any), calls that connected (when this Mac has call history),
             usual rhythm, slipping, who starts. A call counts as being in touch, like a message. Compare puts up to 3
             people side by side month by month; By tag ranks tags by messages.</dd>
+          <dt><Link to="/ask">Ask</Link></dt>
+          <dd>Questions in your own words (“who should I reach out to?”, “what should I get Maya?”), answered by the
+            model on this Mac looking things up in Carmen. See Ask below.</dd>
           <dt><Link to="/settings">Settings</Link></dt>
           <dd>Sections down the left, one at a time. Theme (light, dark or follow the Mac), accent colour, font, text size, date and time format, the first day of the week,
             results per page, when the daily run happens, downloading your contacts as a .vcf file, and pairing your
@@ -267,6 +271,32 @@ export default function Help() {
       </section>
       )}
 
+      {section === 'ask' && (
+      <section id="ask" className="card stack">
+        <h2>Ask: questions about your people</h2>
+        <p><strong>Ask</strong> (under Insight) takes a question in your own words: “Who should I reach out to?”,
+          “What’s coming up this week?”, “Who haven’t I talked to in two months?”, “What should I get Maya?”, “How did
+          I meet Tomi?”. The model on this Mac looks things up in Carmen (who’s due, what’s coming up, one person’s
+          page, a tag, who you’ve lost touch with) and answers in a sentence or two, with links to the people it
+          names and what it checked. Ask a follow-up (“and her husband?”) and it remembers the last few questions;
+          <strong> Start over</strong> forgets them. In Terminal: <Cmd>crm ask "who should I reach out to?"</Cmd>.</p>
+        <p><strong>It only looks things up.</strong> It can’t send, write, draft or change anything: ask it to (“text
+          Maya happy birthday”) and it says where to do it instead. It never sees what your messages say, only when
+          you were in touch, so it can’t tell you what you talked about.</p>
+        <p><strong>Set it up once:</strong> Ask needs a model that can use tools. With Ollama installed, run
+          {' '}<Cmd>ollama pull qwen3:8b</Cmd>, add <Cmd>CRM_OLLAMA_ASK_MODEL=qwen3:8b</Cmd> to <code>.env</code>, then
+          {' '}<Cmd>make restart</Cmd>. It answers in about 5 to 20 seconds and gets the details right. Without it, Ask
+          uses Improve’s model (<code>CRM_OLLAMA_MODEL</code>): llama3.2:3b is quicker, but it often gets dates and
+          details wrong and fills gaps with guesses. Some models (gemma3) can’t look
+          things up at all, and Ask says so.</p>
+        <p className="muted small">The same privacy as Improve: only to Ollama on this Mac, never a cloud model, never
+          anything from Messages, WhatsApp or your drafts. It can see names, tags, family, how you met, dates, when you
+          were last in touch and how often you mean to be; and, for people not marked “Keep … out of Improve
+          suggestions” (and unless Settings → Suggestions says “Only family and how you met”), their about line, open
+          reminders, gift ideas and latest note. Nothing you ask is saved. It can be wrong: check their page.</p>
+      </section>
+      )}
+
       {section === 'tidy' && (
       <section id="tidy" className="card stack">
         <h2>Tidying up</h2>
@@ -324,8 +354,9 @@ export default function Help() {
           <li><strong>Stored:</strong> contacts, dates, your notes and messages, counts, and your settings.
             Exports (<Cmd>crm export</Cmd>, and the .vcf download in Settings) are not encrypted: keep them
             somewhere safe.</li>
-          <li><strong>The optional local model</strong> (Ollama) only rewords default drafts, only on this
-            Mac, and only sees a first name, the occasion and your notes.</li>
+          <li><strong>The optional local model</strong> (Ollama), only on this Mac: Improve’s suggestions,
+            rewording default drafts if you turn it on, and Ask’s answers. It never sees anything from Messages or
+            WhatsApp; see Improve and Ask for what each may use.</li>
           <li><strong>Losing the Keychain key means losing the database.</strong> Back it up (docs/GUIDE.md → Backups and key loss).</li>
         </ul>
       </section>

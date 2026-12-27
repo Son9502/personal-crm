@@ -31,6 +31,7 @@ from . import (
     __version__,
     activity,
     agenda,
+    ask,
     calls,
     chatdb,
     chats,
@@ -130,6 +131,16 @@ class ContactEdit(BaseModel):
 
 class ImproveMode(BaseModel):
     mode: Literal["fix", "versions", "shorter", "warmer", "personal"]
+
+
+class AskTurn(BaseModel):
+    question: str = Field(max_length=500)
+    answer: str = Field(max_length=4000)
+
+
+class AskIn(BaseModel):
+    question: str = Field(max_length=500)
+    history: list[AskTurn] = Field(default_factory=list, max_length=20)
 
 
 class ImproveText(ImproveMode):
@@ -1023,6 +1034,14 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         """Suggestions for text you're writing to someone (Write a message). Nothing is saved."""
         return improve.suggest(conn, settings, payload.text, payload.contact_id, payload.mode, date.today())
 
+    @app.post("/ask", dependencies=guarded)
+    def ask_carmen(payload: AskIn, conn=Depends(get_conn)):
+        """A question about your people, answered by the local model with read-only lookups:
+        {answer, looked_up: [{tool, args}], people: [{id, name}], model}. Nothing is saved or changed.
+        `history`: earlier questions and answers in this conversation, to follow up on."""
+        return ask.ask(conn, settings, payload.question, date.today(),
+                       [h.model_dump() for h in payload.history])
+
     @app.post("/outbox/{outbox_id}/redraft", dependencies=guarded)
     def redraft(outbox_id: int, conn=Depends(get_conn)):
         return {"body": messages.redraft(conn, outbox_id, settings)}
@@ -1241,7 +1260,9 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         from .demo import active
         from .drafts import llm_problem
         return {"paused": settings.paused, "dry_run": settings.dry_run, "demo": active(),
-                "llm": bool(settings.ollama_model) and not llm_problem(settings)}
+                "llm": bool(settings.ollama_model) and not llm_problem(settings),
+                # Ask Carmen can be used (Ollama set up, local, not the demo); its model.
+                "ask": ask.usable(settings), "ask_model": ask.model(settings)}
 
     @app.get("/preferences", dependencies=guarded)
     def get_preferences(conn=Depends(get_conn)):

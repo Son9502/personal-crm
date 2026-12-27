@@ -20,7 +20,7 @@ export const NAV: NavGroup[] = [
     { to: '/events', label: 'Events' },
     { to: '/holidays', label: 'Holidays' },
   ] },
-  { title: 'Insight', items: [{ to: '/report', label: 'Report' }] },
+  { title: 'Insight', items: [{ to: '/report', label: 'Report' }, { to: '/ask', label: 'Ask' }] },
 ]
 
 export const OTHER_PAGES: NavItem[] = [

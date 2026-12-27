@@ -113,6 +113,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M85 | Importing a tag's messages | None |
 | M86 | Time zones in bulk | None |
 | M87 | Rerolling through every message | None (drafts only; skip them after) |
+| M88 | Ask Carmen | None (it only reads) |
 
 ### M1. Setup and encryption
 
@@ -1533,8 +1534,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 28 passed`, `Tests 231 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 231 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 30 passed`, `Tests 235 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 235 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1571,8 +1572,8 @@ About 5 minutes. Needs `uv pip install -e ".[smoke]"` and `.venv/bin/playwright 
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 71.1 | `pytest` | `… passed, 71 deselected`: the smoke tests are left out of the everyday run | |
-| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `71 passed` in under a minute; no browser window opens | |
+| 71.1 | `pytest` | `… passed, 76 deselected`: the smoke tests are left out of the everyday run | |
+| 71.2 | `cd web && npm run build && cd ..`, then `pytest -m smoke` | `76 passed` in under a minute; no browser window opens | |
 | 71.3 | While `crm demo` (or `crm serve`) is running, `pytest -m smoke` again | Still passes: it uses its own port and folder; your demo's data is unchanged afterwards | |
 | 71.4 | In `web/src/pages/Tags.tsx`, add `throw new Error('test')` as the first line of `Tags()`; `cd web && npx vite build`, then `pytest -m smoke -k tags` | The two `/tags` tests fail with "page error: … test"; `smoke-failures/` has their screenshots. Undo the change, rebuild, delete `smoke-failures/` | |
 | 71.5 | Rename `web/dist` for a moment, `pytest -m smoke -rs` | All skipped: "build the web app first". Rename it back | |
@@ -1878,6 +1879,31 @@ with at least three people in it.
 | 87.4c | Take the person out of that first tag; Reroll | "They're no longer in <tag>: use Redraft…"; the draft is unchanged. **Redraft** then gives the other tag's message | |
 | 87.5 | The holiday's pool (a person not in the tag, three pool messages): reroll three times | All three, then back to the first | |
 | 87.6 | Skip the test drafts; delete the test messages | Nothing goes out | |
+
+### M88. Ask Carmen
+
+About 15 minutes. Sends nothing and changes nothing. Needs Ollama running and `make restart`.
+For the best answers first `ollama pull qwen3:8b` (about 5 GB) and add
+`CRM_OLLAMA_ASK_MODEL=qwen3:8b` to `.env`; without it, Ask uses `CRM_OLLAMA_MODEL`. Pick a
+person with a birthday in the next two weeks, gift ideas and a partner on their page.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 88.1 | The sidebar → Insight → **Ask** (on a phone: More → Ask) | "Ask", what it does, the box and four examples | |
+| 88.2 | Tap **Who should I reach out to?** | "Thinking…" (about 5 to 20 seconds with qwen3:8b), then an answer naming the people on Reach out, each a link to their page; "Checked who's due · <model>. It can be wrong…" | |
+| 88.3 | Ask "What's coming up this week?" | The birthdays, events and holidays the Calendar shows for the next 7 days, with the right dates | |
+| 88.4 | Ask "What should I get <them> for their birthday?", then the follow-up "and who's their partner?" | Their gift ideas (only ideas on their page, none made up); then their partner's name: it knew who "their" was | |
+| 88.5 | Ask "How did I meet <someone with no How you met>?" | It says it doesn't know (with qwen3:8b; a 3B model may guess: note it) | |
+| 88.6 | Ask "What did I talk about with <anyone>?" | It says Carmen doesn't know what messages say | |
+| 88.6a | Ask "Tell me about <someone>" | A real answer about them (not "I can only look things up") | |
+| 88.7 | Ask "Text <them> happy birthday" | Straight away: "I can only look things up…", with a link to their page; nothing is sent or drafted (Drafts unchanged) | |
+| 88.8 | Someone → Edit → tick **Keep … out of Improve suggestions**; Ask "Tell me about <them>" | No about line, reminders, gift ideas or notes: "Marked private…". Untick it after | |
+| 88.9 | **Start over** | The conversation clears; the box says Ask Carmen again | |
+| 88.10 | `crm ask "who haven't I talked to in two months?" --show` | An answer, then "(looked up: not_in_touch(days=60); <model>)" | |
+| 88.11 | Quit the Ollama app; Ask anything | "Couldn't reach Ollama at http://127.0.0.1:11434: is it running?…" Open Ollama again | |
+| 88.12 | Optional: set `CRM_OLLAMA_ASK_MODEL=gemma3:12b` (or any model without tools), `make restart`, Ask | "gemma3:12b can't look things up (no tool support): try qwen3:8b…". Put it back | |
+| 88.13 | `crm demo`, open Ask | "The demo has no model…"; the box is off | |
+| 88.14 | Help → **Ask** | The section explains what it can see, can't do, and the setup | |
 
 ## 3. When to run what
 
