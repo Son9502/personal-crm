@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 from datetime import date, timedelta
 
-from . import agenda, connections, drafts, family, gifts, manage, notes, prefs, reminders, tags, zones
+from . import agenda, ask_help, connections, drafts, family, gifts, manage, notes, prefs, reminders, tags, zones
 from .config import Settings
 from .errors import UserError
 
@@ -43,7 +43,12 @@ _SYSTEM = (
     "Today is {today}.\n"
     "Which tool: a question about one person (gifts, family, their birthday, how you met, when you last "
     "talked) → about_person with their name. Who to contact → who_to_reach_out_to. What's on, birthdays "
-    "soon → coming_up. Who you've lost touch with → not_in_touch. A group → people_in_tag.\n"
+    "soon → coming_up. Who you've lost touch with → not_in_touch. A group → people_in_tag. "
+    "How to do something in Carmen, a setting, or something not working → how_to. Any question about a "
+    "command, Terminal or crm → crm_command (with what it should do, if they don't name one). The Report, "
+    "how many messages, who's slipping or who you start with → report (tag 'all' for every tag).\n"
+    "Never name a command, option, setting or page that a tool didn't give you; write commands exactly as "
+    "given. If the tools have nothing, say you don't know and suggest Help.\n"
     "When a tool lists people, include every one of them, and copy dates exactly as the tool gives them. "
     "A line that says 'not recorded' or 'none' means Carmen doesn't know: say exactly that, and never "
     "suggest how it might have been (no 'probably', no 'through a friend')."
@@ -243,7 +248,30 @@ TOOLS = {
                      "catch-ups) for at least N days, longest first.",
                      {"days": {"type": "integer", "description": "at least this many days (default 60)"}}),
     "list_tags": (list_tag_names, "All your tags.", {}),
+    "how_to": (ask_help.how_to, "How to do something in Carmen, or what to do when something goes wrong "
+               "(approving, sending, WhatsApp, Improve, pausing, phone, privacy, a send that failed…).",
+               {"topic": {"type": "string", "description": "what they want to do or what went wrong, in a few words"}}),
+    "crm_command": (ask_help.crm_command, "A terminal command (crm …): what it does, its options and examples. "
+                    "Give its name, or what it should do.",
+                    {"name": {"type": "string", "description": "e.g. 'tag call', 'approve', or 'pause sending'"}}),
+    "report": (ask_help.report, "The Report's numbers: who you're in touch with, quiet, slipping, messages sent and "
+               "received month by month, longest since in touch, most messages. Optionally one tag, or 'all' "
+               "for every tag.",
+               {"months": {"type": "integer", "description": "how many months back (default 6)"},
+                "tag": {"type": "string", "description": "one tag, or 'all' only when they ask about their tags; "
+                                                      "leave it out for everyone"}}),
 }
+HELP_TOOLS = {"how_to", "crm_command", "report"}     # about Carmen, not one person
+
+# A question about using Carmen ("how do I…", "which command…", "the daily run didn't…"): Help (and the
+# commands) are looked up before the model answers, as small models often answer these from memory instead.
+_HOW = re.compile(r"\b(?:how (?:do|can|should|would) (?:i|you|we)|where (?:do|can) i|is there a way|what does|"
+                  r"what do i do|command|commands|crm|terminal|not working|isn't working|doesn't work|"
+                  r"didn't|won't|can't|set ?up|turn (?:on|off)|settings?|help)\b", re.IGNORECASE)
+_COMMAND = re.compile(r"\b(?:command|commands|crm|terminal)\b", re.IGNORECASE)
+# "Are those all of them?" after a list of commands: every command again, rather than a guess.
+_MORE = re.compile(r"\b(?:all of them|is that all|is that every|that's all|any (?:more|others?)|the rest|what else|"
+                   r"are there more|others)\b", re.IGNORECASE)
 
 
 def _tool_specs() -> list[dict]:
@@ -252,14 +280,16 @@ def _tool_specs() -> list[dict]:
             for name, (_, desc, props) in TOOLS.items()]
 
 
-def run_tool(conn, today: date, name: str, args) -> str:
-    """One tool's answer for the model: text, or why it couldn't."""
+def run_tool(conn, today: date, name: str, args, question: str = "") -> str:
+    """One tool's answer for the model: text, or why it couldn't. question: the user's own words, which
+    the help and command look-ups also go by (the model's few words can drop the one that matters)."""
     if name not in TOOLS:
         return f"There's no tool {name!r}: use one of {', '.join(TOOLS)}."
     fn, _, props = TOOLS[name]
     args = args if isinstance(args, dict) else {}
+    extra = {"question": question} if name in ("how_to", "crm_command") else {}
     try:
-        return fn(conn, today, **{k: v for k, v in args.items() if k in props})
+        return fn(conn, today, **{k: v for k, v in args.items() if k in props}, **extra)
     except (TypeError, ValueError) as exc:
         return f"That didn't work: {exc}"
 
@@ -328,7 +358,8 @@ def _chat(settings: Settings, messages: list[dict], *, tools: bool = True) -> di
 
 # "Tell Diego happy birthday": a request to do something, not a question. Small models
 # answer "I told Diego…" whatever the prompt says, so these never reach the model.
-_ACTION = re.compile(r"^(?:please\s+|can you\s+|could you\s+)?(?:text|send|message|msg|wish|draft|write|add|set|"
+_ACTION = re.compile(r"^(?:please\s+|can you\s+|could you\s+)?(?:text|send|message|msg|wish|draft|write|add|"
+                     r"set(?!\s+up\b)|"
                      r"change|update|delete|remove|tag|untag|approve|skip|schedule|email|reply"
                      # "tell Diego…", "remind me to…" but not "tell me about Kofi", "remind me who…"
                      r"|tell(?!\s+(?:me|us)\b)|remind(?!\s+me\s+(?:who|what|when|where|which|how|of|about)\b))\b",
@@ -439,13 +470,15 @@ def _mentioned(conn, answer: str, seen) -> list[int]:
 def follow_ups(question: str, rows: list[dict], looked: list[dict], asked=()) -> list[str]:
     """Two or three next questions from what the answer holds: never one already asked."""
     out: list[str] = []
+    tools = {x["tool"] for x in looked}
+    if tools and tools <= HELP_TOOLS and not rows:
+        return []                    # a question about Carmen itself: people questions would be off topic
     gift = next((r for r in rows if r["kind"] == "person" and (r["occasion"] or {}).get("kind") == "birthday"), None)
     if gift:
         out.append(f"What should I get {gift['first']}?")
     due = next((r for r in rows if r["kind"] == "person" and r["due"]), None)
     if due:
         out.append(f"When did I last talk to {due['first']}?")
-    tools = {x["tool"] for x in looked}
     tags_seen = [x["args"].get("tag") for x in looked if x["args"].get("tag")]
     if tags_seen and "who_to_reach_out_to" not in tools:
         out.append(f"Who in {tags_seen[0]} is due?")
@@ -464,6 +497,8 @@ def follow_ups(question: str, rows: list[dict], looked: list[dict], asked=()) ->
 
 
 # ---------- questions to start with ----------
+
+HOW_TO_STARTER = "How do I approve drafts from my phone?"    # Ask knows Carmen itself too
 
 def _scope(conn, about):
     """{kind: "person", id, name, first} or {kind: "tag", name}, from {"contact_id"} or {"tag"}."""
@@ -510,13 +545,12 @@ def starters(conn, today: date, about=None) -> dict:
     lost = not_in_touch(conn, today, 90)
     if not lost.startswith("You've been"):
         qs.append("Who haven't I talked to in three months?")
-    for ex in ("Who should I reach out to?", "What's coming up this week?", "Who haven't I talked to in two months?",
-               "Who's in my family tag?"):
-        if len(qs) >= 4:
+    for ex in ("Who should I reach out to?", "What's coming up this week?", "Who haven't I talked to in two months?"):
+        if len(qs) >= 3:
             break
         if ex not in qs:
             qs.append(ex)
-    return {"starters": qs[:4], "about": None}
+    return {"starters": [*qs[:3], HOW_TO_STARTER], "about": None}
 
 
 # ---------- asking ----------
@@ -530,12 +564,31 @@ _STEP = {
     "not_in_touch": ("Finding who you've lost touch with",
                      "Checked who you've not been in touch with for {days}+ days"),
     "list_tags": ("Listing your tags", "Listed your tags"),
+    "how_to": ("Looking in Help for {topic}", "Read Help: {found}"),
+    "crm_command": ("Looking up the command for {name}", "Looked up {found}"),
+    "report": ("Reading the Report", "Read the Report{tag_part}"),
 }
 
 
-def step_label(name: str, args: dict, result: str | None = None) -> str:
+def step_label(name: str, args: dict, result: str | None = None, question: str = "") -> str:
     """"Reading Maya's page" while it runs; "Read Maya Chen's page" after (result given)."""
     before, after = _STEP.get(name, (f"Using {name}", f"Used {name}"))
+    if name in HELP_TOOLS:
+        tag = str(args.get("tag") or "").strip()
+        values = {"topic": f"“{args.get('topic') or 'that'}”", "name": f"“{args.get('name') or 'that'}”",
+                  "tag_part": "" if not tag
+                  else " by tag" if tag.lower() in ("all", "tags", "by tag") else f" for {tag}"}
+        if result is None:
+            return before.format(found="", **values)
+        if name == "how_to":
+            found = [t for t, *_ in ask_help.find_topics(str(args.get("topic") or ""), question=question)]
+            return after.format(found=", ".join(found), **values) if found else "Nothing in Help matched"
+        if name == "crm_command":
+            if ask_help.wants_all(str(args.get("name") or "")) or ask_help.wants_all(question):
+                return "Listed every command"
+            found = ask_help.find_commands(str(args.get("name") or ""), question=question)
+            return after.format(found=", ".join(f"crm {c}" for c in found), **values) if found else "No such command"
+        return after.format(found="", **values)
     first_line = _IDS.sub("", (result or "").split("\n", 1)[0]).split(",")[0].strip()
     first_line = re.sub(r"\s*\([^)]*\)$", "", first_line)          # "Maya Chen (May)": the nickname off
     found = first_line if result and not first_line.startswith(("Nobody", "No ", "Give", "Several", "There's")) \
@@ -547,6 +600,20 @@ def step_label(name: str, args: dict, result: str | None = None) -> str:
     if result is not None and found is None and name in ("find_people", "about_person"):
         text = f"No match for {args.get('name') or args.get('id')}"
     return text
+
+
+def _links(looked_up: list[dict], question: str = "") -> list[dict]:
+    """Where to read more, from the help, command and report look-ups: Help sections and pages, no repeats."""
+    out: list[dict] = []
+    for x in looked_up:
+        if x["tool"] == "how_to":
+            out += ask_help.topic_links(str(x["args"].get("topic") or ""), question)
+        elif x["tool"] == "crm_command" and ask_help.find_commands(str(x["args"].get("name") or ""),
+                                                                    question=question):
+            out.append(ask_help.link("help:commands"))
+        elif x["tool"] == "report":
+            out += ask_help.report_links(x["args"])
+    return list({x["to"]: x for x in out}.values())[:4]
 
 
 def steps(conn, settings: Settings, question: str, today: date, history=(), about=None):
@@ -566,7 +633,7 @@ def steps(conn, settings: Settings, question: str, today: date, history=(), abou
             ids = [scope["id"]]
         rows = people(conn, today, ids)
         yield {"type": "answer", "answer": _CANT, "looked_up": [], "people": rows, "follow_ups": [],
-               "about": scope, "model": model(settings)}
+               "about": scope, "model": model(settings), "links": [], "commands": []}
         return
     system = _SYSTEM.format(today=f"{today:%A} {today.isoformat()}")
     if scope and scope["kind"] == "person":
@@ -585,12 +652,14 @@ def steps(conn, settings: Settings, question: str, today: date, history=(), abou
     def look(name, args, label=None):
         label = label or step_label(name, args)
         yield {"type": "step", "label": label, "done": False}
-        result = run_tool(conn, today, name, args)
+        result = run_tool(conn, today, name, args, question)
         seen.extend(int(x) for x in re.findall(r"\(id (\d+)\)", result))
-        done = step_label(name, args, result)
+        done = step_label(name, args, result, question)
+        msgs.append({"role": "tool", "content": result, "tool_name": name})
+        if any(x["tool"] == name and x["result"] == _IDS.sub("", result) for x in looked_up):
+            return                    # the same again (it asked for what was looked up before it): shown once
         looked_up.append({"tool": name, "args": args, "label": done, "result": _IDS.sub("", result)})
         yield {"type": "step", "label": done, "done": True}
-        msgs.append({"role": "tool", "content": result, "tool_name": name})
 
     if scope:   # look it up first, as if it had asked: one round fewer, and it can't miss who "her" is
         name, args = (("about_person", {"id": scope["id"]}) if scope["kind"] == "person"
@@ -598,6 +667,29 @@ def steps(conn, settings: Settings, question: str, today: date, history=(), abou
         msgs.append({"role": "assistant", "content": "",
                      "tool_calls": [{"function": {"name": name, "arguments": args}}]})
         yield from look(name, args, f"Reading {scope['name']}'s page" if scope["kind"] == "person" else None)
+    last = str(list(history)[-1].get("answer", "")) if history else ""
+    if _MORE.search(question) and "crm " in last:     # "are those all of them?" after some commands
+        msgs.append({"role": "assistant", "content": "",
+                     "tool_calls": [{"function": {"name": "crm_command", "arguments": {"name": "all"}}}]})
+        yield from look("crm_command", {"name": "all"})
+    elif "crm " in last and not _HOW.search(question) and ask_help.find_commands(question):
+        # "Which ones are for tags?" after some commands: that group's commands, rather than a guess
+        msgs.append({"role": "assistant", "content": "",
+                     "tool_calls": [{"function": {"name": "crm_command", "arguments": {"name": question}}}]})
+        yield from look("crm_command", {"name": question})
+    elif _HOW.search(question):  # Help first (and the commands), when they have something
+        pre = []
+        if ask_help.find_topics(question):
+            pre.append(("how_to", {"topic": question}))
+        if _COMMAND.search(question) and ask_help.find_commands(question):
+            pre.append(("crm_command", {"name": question}))
+        if ask_help.wants_all(question):
+            pre = [("crm_command", {"name": "all"})]             # every command, not Help topics
+        if pre:
+            msgs.append({"role": "assistant", "content": "",
+                         "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a in pre]})
+            for name, args in pre:
+                yield from look(name, args)
     msgs.append({"role": "user", "content": question})
     yield {"type": "step", "label": "Reading your question", "done": False}
     for _ in range(ROUNDS):
@@ -616,12 +708,18 @@ def steps(conn, settings: Settings, question: str, today: date, history=(), abou
     answer = _tidy(reply.get("content") or "")
     if not answer or _CALL_SHAPED.fullmatch(answer):
         answer = "I couldn't work that out: try asking another way."
+    to_copy = ask_help.commands_in(answer)       # before any note below (its `crm help` isn't from the answer)
+    bad = ask_help.unknown_commands(answer)
+    if bad:
+        answer += (f"\n\n(Carmen has no {' or '.join(bad)} command: that's a mistake. `crm help` lists the real "
+                   "ones.)")
     ids = _mentioned(conn, answer, seen)
     if scope and scope["kind"] == "person" and not ids:
         ids = [scope["id"]]
     rows = people(conn, today, ids)
     yield {"type": "answer", "answer": answer, "looked_up": looked_up, "people": rows,
-           "follow_ups": follow_ups(question, rows, looked_up, asked), "about": scope, "model": model(settings)}
+           "follow_ups": follow_ups(question, rows, looked_up, asked), "about": scope, "model": model(settings),
+           "links": _links(looked_up, question), "commands": to_copy}
 
 
 def ask(conn, settings: Settings, question: str, today: date, history=(), about=None) -> dict:

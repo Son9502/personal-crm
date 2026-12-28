@@ -112,6 +112,10 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
   answer on this Mac (migration 0043, `crm ask --feedback`); the model shown at the top; and
   **ask about one person or tag** (the About menu, **Ask about …** on their page, `crm ask
   --about` / `--tag`). ⌘K offers **Ask Carmen** for what you typed.
+- **Ask about Carmen itself:** how to do something ("how do I pause sending?"), what to do when
+  something goes wrong, which `crm` command does what (from the CLI's own help, each with Copy)
+  and the Report's numbers, with links to the right Help section or page. A made-up command is
+  flagged in the answer.
 - **Changed: default drafts are no longer reworded by themselves** when Ollama is set up.
   Turn **Reword default drafts** on in Settings → Suggestions to get that back.
 

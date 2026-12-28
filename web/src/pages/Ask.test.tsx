@@ -91,6 +91,41 @@ test('asks, then shows the answer, the people with why and one next step, and wh
   expect(screen.getByLabelText('Ask Carmen')).toBeTruthy()
 })
 
+test('a question about Carmen: commands to copy and where to read more, no people', async () => {
+  const user = userEvent.setup()
+  const writeText = vi.fn(async () => {})
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  server.on('POST /ask/stream', stream(reply('Put CRM_PAUSE=1 in .env. To check: crm settings.', {
+    people: [], follow_ups: [],
+    looked_up: [{ tool: 'how_to', args: { topic: 'pause' }, label: 'Read Help: Pausing all sending', result: 'Pausing…' }],
+    commands: ['crm settings'],
+    links: [{ label: 'Help → When something goes wrong', to: '/help?section=trouble' }, { label: 'Report', to: '/report' }],
+  })))
+  open()
+  await user.type(screen.getByLabelText('Ask Carmen'), 'how do I pause sending?{Enter}')
+  const turn = (await screen.findByText(/Put CRM_PAUSE=1/)).closest('article') as HTMLElement
+  const cmds = within(turn).getByLabelText('Commands')
+  expect(within(cmds).getByText('crm settings').tagName).toBe('CODE')
+  await user.click(within(cmds).getByRole('button', { name: 'Copy crm settings' }))
+  expect(writeText).toHaveBeenCalledWith('crm settings')
+  const more = within(turn).getByLabelText('Read more')
+  expect(within(more).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+    ['Help → When something goes wrong →', '/help?section=trouble'], ['Report →', '/report']])
+  expect(within(turn).queryByLabelText('People in the answer')).toBeNull()
+  expect(within(turn).queryByLabelText('Ask next')).toBeNull()
+})
+
+test('an answer from an older server (no links or commands) still shows', async () => {
+  const user = userEvent.setup()
+  const old = reply('Priya.') as Partial<AskReply>
+  delete old.links; delete old.commands
+  server.on('POST /ask/stream', { ndjson: [{ type: 'answer', ...old }] })
+  open()
+  await user.type(screen.getByLabelText('Ask Carmen'), 'who?{Enter}')
+  expect(await screen.findByText('Priya.')).toBeTruthy()
+  expect(screen.queryByLabelText('Commands')).toBeNull()
+})
+
 test('shows each step while it works', async () => {
   const user = userEvent.setup()
   let feed!: ReadableStreamDefaultController<Uint8Array>

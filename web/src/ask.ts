@@ -12,8 +12,12 @@ export interface AskPerson {
   occasion: AskOccasion | null; drafts: number
 }
 export type About = { kind: 'person'; id: number; name: string; first: string } | { kind: 'tag'; name: string }
+/** Where to read more: a Help section or a page ("Help → Commands", "/help?section=commands"). */
+export interface AskLink { label: string; to: string }
 export interface AskReply {
   answer: string; looked_up: Looked[]; people: AskPerson[]; follow_ups: string[]; about: About | null; model: string
+  /** From a question about Carmen itself; missing from a server older than these. */
+  links?: AskLink[]; commands?: string[]
 }
 export interface Turn extends AskReply { question: string; seconds: number }
 export interface AskStep { label: string; done: boolean }
