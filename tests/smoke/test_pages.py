@@ -183,10 +183,11 @@ def test_report_views_switch(page):
 def test_approving_a_draft_moves_it_to_approved(page):
     """The core flow. The demo is always dry run: nothing is sent."""
     page.app("/drafts")
+    page.wait_for_load_state("networkidle")              # the tabs (and their counts) are in before looking
+    expect(page.get_by_role("button", name="Approve", exact=True).first).to_be_visible()
     approved = page.get_by_role("tab", name=re.compile("^Approved"))
-    if approved.count() == 0:
-        approved = page.get_by_role("button", name=re.compile("^Approved"))
-    page.wait_for_load_state("networkidle")              # the tab counts are in before reading one
+    if approved.count() == 0:                             # counted only once the page is up: a slow runner
+        approved = page.get_by_role("button", name=re.compile("^Approved"))   # could count 0 tabs too soon
     before = approved.first.inner_text()
     page.get_by_role("button", name="Approve", exact=True).first.click()
     expect(approved.first).not_to_have_text(before)
