@@ -1011,6 +1011,12 @@ a.tile.zero .tile-n { color: var(--muted); font-weight: 500; }
 .ask-result { margin: 0.2rem 0 0; font: inherit; font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ask-turn button.link, .ask-saved button.link { color: var(--accent); text-decoration: underline;
   text-underline-offset: 2px; }
+.chip-link { padding: 0.25rem 0.75rem; text-decoration: none; color: var(--accent); }
+.ask-commands { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.ask-command { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.4rem 0.4rem 0.75rem;
+  border-radius: 8px; background: var(--bg); border: 1px solid var(--line); }
+.ask-command code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.85rem; }
+.ask-command button { flex: none; padding: 0.15rem 0.6rem; }
 .chip-next { border-color: var(--accent); color: var(--accent); }
 .ask-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between;
   padding-top: 0.6rem; border-top: 1px solid var(--line); }

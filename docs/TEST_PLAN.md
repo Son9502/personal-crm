@@ -115,6 +115,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M87 | Rerolling through every message | None (drafts only; skip them after) |
 | M88 | Ask Carmen | None (it only reads) |
 | M89 | Ask, more: steps, people, what it saw, about one person | None (it only reads; "Not right?" keeps an answer on this Mac) |
+| M90 | Ask about Carmen: how-tos, commands, the Report | None (it only reads) |
 
 ### M1. Setup and encryption
 
@@ -1535,8 +1536,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 30 passed`, `Tests 244 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 244 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 30 passed`, `Tests 246 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 246 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1928,6 +1929,26 @@ someone with a draft waiting and someone due with no draft.
 | 89.13 | On a phone (or a narrow window) repeat 89.2 to 89.5 | Rows wrap (the button under the name), nothing sticks out sideways | |
 | 89.14 | `crm ask "when did we last talk?" --about <id> --show` | The steps it took (" · …", starting with their page) on stderr, the answer, "(looked up: …)" and "Next: …" | |
 | 89.15 | Settings → reduce motion (macOS Accessibility → Display → Reduce motion), repeat 89.2 | The current step's circle doesn't spin | |
+### M90. Ask about Carmen: how-tos, commands, the Report
+
+About 10 minutes. Sends nothing and changes nothing. Needs M88's setup (qwen3:8b), then `make restart`
+and `cd web && npm run build`.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 90.1 | Open **Ask** | The intro mentions the Report and how to do something in Carmen; the last starter is "How do I approve drafts from my phone?" | |
+| 90.2 | Tap that starter | Step "Read Help: … Approving from your phone"; the answer gives both ways (reply y 4 5 to the digest, or Carmen on the phone over Tailscale); chips **Help → Approving by reply →** and **Help → On your phone →** open those Help sections; no people rows, no follow-up chips | |
+| 90.3 | Ask "How do I pause all sending?" | CRM_PAUSE=1 in .env and a restart (from Help → When something goes wrong), with that chip; nothing made up | |
+| 90.4 | Ask "A send says unknown, what do I do?" | The unknown answer (check Messages, mark it in Needs attention, crm resolve 12 sent / failed), not the failed one; each command in a box with **Copy**; Copy puts it on the clipboard | |
+| 90.5 | Ask "Which command sets a time zone for everyone in a tag?" | `crm tag zone` (step "Looked up crm tag zone…"), a **Help → Commands →** chip. In Terminal, `crm help tag zone` agrees | |
+| 90.6 | Ask "My daily run didn't happen" | Help is read first (even though it's not a question); the log and `crm run-daily`; chips to When something goes wrong and Settings → Daily run | |
+| 90.7 | Ask "What's the command to make coffee?" | It says it doesn't know (no made-up command). If an answer ever names a crm command that doesn't exist, it ends with "(Carmen has no crm … command: that's a mistake…)" | |
+| 90.7a | Ask "What crm commands are there?", then "Are those all of them?", then "Which ones are for tags?" | "Listed every command" (about 59), then it looks again and says that's all (no "Carmen doesn't know"), then the tag commands, each one real (`crm help tag` agrees); no "(Carmen has no …)" note | |
+| 90.8 | Ask "How many messages did I send this month?", then "Which tags am I best at keeping up with?" | Numbers that match Report (People, then By tag); a **Report →** chip; "Read the Report" / "Read the Report by tag" | |
+| 90.9 | Ask "Who's slipping?" | The people the Report shows as slipping, each a row with a link | |
+| 90.10 | Ask "Who should I reach out to?" and "What should I get <someone>?" | As before (M88): no Help step, people rows and follow-ups | |
+| 90.11 | `crm ask "how do I send on WhatsApp?"` | The answer, then "More: Help → Sending on WhatsApp (/help?section=whatsapp)" | |
+| 90.12 | On a phone (or narrow window), repeat 90.4 | The command boxes wrap inside the card; nothing sticks out sideways | |
 
 ## 3. When to run what
 

@@ -96,6 +96,8 @@ def _ask(args, conn, settings, today) -> int:
         elif args.show and event["done"]:
             print(f"  · {event['label']}", file=sys.stderr)
     print(result["answer"])
+    if result.get("links"):     # a question about Carmen: where to read more, in the web app
+        print("More: " + " · ".join(f"{x['label']} ({x['to']})" for x in result["links"]))
     if args.show:
         looked = ", ".join(f"{x['tool']}({', '.join(f'{k}={v}' for k, v in x['args'].items())})"
                            for x in result["looked_up"]) or "nothing"
@@ -1150,12 +1152,14 @@ def build_parser() -> argparse.ArgumentParser:
     im.add_argument("id", type=int, help="message id (from crm outbox)")
     im.add_argument("--mode", choices=["fix", "versions", "shorter", "warmer", "personal"], default="fix",
                     help="what to do (default: fix)")
-    ak = top("ask", "ask a question about your people, answered by the local model (Ollama)",
+    ak = top("ask", "ask a question about your people or Carmen, answered by the local model (Ollama)",
              "It looks things up with read-only tools (who's due, what's coming up, one person, a tag, "
-             "who you've lost touch with) and answers in a sentence or two. Only to Ollama on this Mac "
+             "who you've lost touch with, the Report, how to do something in Carmen, a crm command) and "
+             "answers in a sentence or two, saying where to read more. Only to Ollama on this Mac "
              "(CRM_OLLAMA_ASK_MODEL, else CRM_OLLAMA_MODEL; it needs a model with tools, like qwen3:8b), "
              "never anything your messages say. It can't send or change anything.",
              ["crm ask \"who should I reach out to?\"", "crm ask \"what's coming up next week?\"",
+              "crm ask \"how do I pause sending?\"", "crm ask \"which command sets a tag's time zone?\"",
               "crm ask \"what should I get her?\" --about 4", "crm ask \"who's due?\" --tag family --show",
               "crm ask --feedback", "crm ask --clear-feedback"])
     ak.add_argument("question", nargs="*", help="your question (quotes optional)")

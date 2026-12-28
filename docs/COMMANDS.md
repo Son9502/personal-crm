@@ -92,6 +92,7 @@ crm outbox --status draft    # review
 crm edit 4 "Merry Christmas, Alex! Miss you"
 crm ask "who should I reach out to?"   # a question, answered by Ollama on this Mac looking things up
 crm ask "what's coming up next week?" --show   # also the steps, what it looked up and follow-ups; it never sends or changes anything
+crm ask "how do I pause sending?"        # about Carmen too: answers from Help and `crm help`, with where to read more
 crm ask "when did we last talk?" --about 4     # about one person (or --tag family): reads their page first
 crm ask --feedback           # answers you marked "Not right?" (kept on this Mac); --clear-feedback removes them
 crm improve 4                # suggestions from Ollama on this Mac: fix typos (the default)

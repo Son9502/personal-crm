@@ -429,11 +429,21 @@ answering, on this Mac.
   ⌘K (Ctrl K) offers **Ask Carmen: "…"** for whatever you typed (first when it looks like a
   question, last otherwise).
 
-From the terminal: `crm ask "who should I reach out to?"` (`--show` also lists the steps, what
-it looked up and the follow-ups; `--about 4` or `--tag family` focuses it).
+- **About Carmen itself:** "How do I pause all sending?", "A send says unknown, what do I do?",
+  "Which command sets a time zone for a tag?", "How many messages did I send this month?". It
+  answers from Carmen's own help (written to match Help, each answer linking to its Help section
+  or page as a chip), the commands as `crm help` has them (each in a box with **Copy**), and the
+  Report's numbers (counts and dates, never notes). A question like "how do I…", "which command…"
+  or "the daily run didn't…" reads Help first, before the model answers. It won't name a command
+  that doesn't exist: if a model does anyway, the answer says so.
 
-It has seven read-only look-ups: find someone, one person's page, who's due, what's coming
-up (up to 90 days), a tag's people, who you've lost touch with, and your tags. **It can't
+From the terminal: `crm ask "who should I reach out to?"` (`--show` also lists the steps, what
+it looked up and the follow-ups; `--about 4` or `--tag family` focuses it). A question about
+Carmen ends with where to read more: "More: Help → Sending on WhatsApp (/help?section=whatsapp)".
+
+It has ten read-only look-ups: find someone, one person's page, who's due, what's coming
+up (up to 90 days), a tag's people, who you've lost touch with, your tags, how to do something
+in Carmen, a crm command, and the Report. **It can't
 send, write, draft or change anything**: a request like "text Maya happy birthday" gets a
 fixed answer pointing to her page, without going to the model. **It never sees what your
 messages say**, only when you were in touch, so it can't say what you talked about.
@@ -749,7 +759,7 @@ an unknown id or name.
 | Holidays | `GET /holidays`, `GET /holidays/{name or id}`, `POST /holidays`, `PATCH` / `DELETE /holidays/{name or id}`, `POST /holidays/{h}/tags`, `DELETE /holidays/{h}/tags/{tag}`, `POST /holidays/{h}/exclusions`, `DELETE /holidays/{h}/exclusions/{contact id}` |
 | Tags | `GET /tags`, `GET` / `POST /tags/{tag}/contacts`, `DELETE /tags/{tag}/contacts/{contact id}`, `PATCH` / `DELETE /tags/{tag}` |
 | Messages | `GET /messages`, `POST /messages`, `POST /messages/import`, `PATCH` / `DELETE /messages/{id}`; changes return `stale_drafts` to redraft |
-| Ask | `POST /ask` (`{"question", "history": [{"question", "answer"}], "about": {"contact_id"} or {"tag"}}`): `{answer, looked_up: [{tool, args, label, result}], people: [{id, name, due, occasion, drafts, …}], follow_ups, about, model}`; reads only. `POST /ask/stream` (same body): one JSON object a line, `{"type": "step", "label", "done"}` as it works, then `{"type": "answer", …}` (or `{"type": "error", "detail"}`). `GET /ask/starters?contact_id=|tag=`: `{starters, about}`. `GET/POST /ask/feedback`, `DELETE /ask/feedback/{id}`, `DELETE /ask/feedback`: answers marked "Not right?". `GET /status` says whether it's set up (`ask`, `ask_model`) |
+| Ask | `POST /ask` (`{"question", "history": [{"question", "answer"}], "about": {"contact_id"} or {"tag"}}`): `{answer, looked_up: [{tool, args, label, result}], people: [{id, name, due, occasion, drafts, …}], follow_ups, about, model, links: [{label, to}], commands}`; reads only. `POST /ask/stream` (same body): one JSON object a line, `{"type": "step", "label", "done"}` as it works, then `{"type": "answer", …}` (or `{"type": "error", "detail"}`). `GET /ask/starters?contact_id=|tag=`: `{starters, about}`. `GET/POST /ask/feedback`, `DELETE /ask/feedback/{id}`, `DELETE /ask/feedback`: answers marked "Not right?". `GET /status` says whether it's set up (`ask`, `ask_model`) |
 
 ## Backups and key loss
 

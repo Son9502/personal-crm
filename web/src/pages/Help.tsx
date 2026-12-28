@@ -286,6 +286,10 @@ export default function Help() {
           {' '}<strong>Show what it saw</strong>, word for word what each look-up gave it; follow-up chips;
           {' '}<strong>Copy</strong>; and <strong>Not right?</strong>, which keeps that answer on this Mac to look back at
           (listed at the bottom of Ask, and by <Cmd>crm ask --feedback</Cmd>).</p>
+        <p><strong>About Carmen itself:</strong> “How do I pause all sending?”, “A send says unknown, what do I do?”,
+          “Which command sets a time zone for a tag?”, “How many messages did I send this month?”. It answers from this
+          help, the commands as <Cmd>crm help</Cmd> has them (each with <strong>Copy</strong>) and the Report, with a
+          link to the right section or page. It won’t name a command that doesn’t exist.</p>
         <p><strong>About one person or tag:</strong> the <strong>About</strong> menu next to the box focuses it on someone
           or a tag (it reads their page first). Their page has <strong>Ask about …</strong>, and ⌘K offers
           {' '}<strong>Ask Carmen</strong> for whatever you type.</p>

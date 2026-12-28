@@ -32,6 +32,20 @@ function PersonRow({ p }: { p: AskPerson }) {
   )
 }
 
+/** A command from the answer, to copy into Terminal. */
+function Command({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <li className="ask-command">
+      <code>{text}</code>
+      <button type="button" className="small" aria-label={`Copy ${text}`} onClick={async () => {
+        await navigator.clipboard?.writeText(text).catch(() => {})
+        setCopied(true); window.setTimeout(() => setCopied(false), 2000)
+      }}>{copied ? 'Copied' : 'Copy'}</button>
+    </li>
+  )
+}
+
 function Answer({ t, onAsk, busy, onSaved }: {
   t: Turn; onAsk: (q: string) => void; busy: boolean; onSaved: () => void
 }) {
@@ -58,6 +72,12 @@ function Answer({ t, onAsk, busy, onSaved }: {
   return (
     <article className="card ask-turn">
       <p className="ask-a">{t.answer}</p>
+      {(t.commands ?? []).length > 0 && <ul className="ask-commands" aria-label="Commands">
+        {t.commands!.map((c) => <Command key={c} text={c} />)}
+      </ul>}
+      {(t.links ?? []).length > 0 && <div className="chips" aria-label="Read more">
+        {t.links!.map((l) => <Link key={l.to} className="chip chip-link" to={l.to}>{l.label} →</Link>)}
+      </div>}
       {t.people.length > 0 && <ul className="ask-people" aria-label="People in the answer">
         {t.people.map((p) => <PersonRow key={p.id} p={p} />)}
       </ul>}
@@ -196,8 +216,8 @@ export default function Ask() {
       <div className="page-head">
         <div>
           <h1>Ask</h1>
-          <p className="muted">Questions about your people, answered from what Carmen knows. It never sees what your
-            messages say, and it can’t send or change anything.</p>
+          <p className="muted">Questions about your people, the Report, or how to do something in Carmen, answered from
+            what Carmen knows. It never sees what your messages say, and it can’t send or change anything.</p>
         </div>
         <div className="actions">
           {status.ask_model && <span className="badge ask-where" title="The model answering, on this Mac">
@@ -274,8 +294,8 @@ export default function Ask() {
             placeholder={starters[0] ?? EXAMPLES[0]} onChange={(e) => setQuestion(e.target.value)} />
         </div>
         <button className="primary" disabled={off || act.busy || !question.trim()}>Ask</button>
-        <p className="muted small ask-hint">Ask from any page: ⌘K, type a question, then choose Ask Carmen. Nothing you
-          ask is saved.</p>
+        <p className="muted small ask-hint">About your people, the Report, or how to do something in Carmen (and the
+          command for it). Ask from any page: ⌘K, type a question, then choose Ask Carmen. Nothing you ask is saved.</p>
       </form>
 
       {saved.length > 0 && (
