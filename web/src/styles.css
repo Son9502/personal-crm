@@ -989,6 +989,15 @@ a.tile.zero .tile-n { color: var(--muted); font-weight: 500; }
    grow past a phone's width; let it shrink to the space it has (the text is cut, not the page). */
 .zone-field { min-width: 0; max-width: 100%; }
 .zone-field select, .zone-field input { max-width: 100%; text-overflow: ellipsis; }
+.city-search { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.35rem; min-width: 0; }
+.city-search p { margin: 0; }
+.city-results { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius);
+  overflow: hidden; background: var(--surface); }
+.city-results li + li { border-top: 1px solid var(--line); }
+.city-results button { all: unset; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0.5rem 0.75rem;
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.75rem; cursor: pointer; }
+.city-results button:hover, .city-results button:focus-visible { background: var(--bg); }
+.city-results button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* Ask Carmen */
 .stack-tight { display: flex; flex-direction: column; gap: 0.35rem; }

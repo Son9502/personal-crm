@@ -175,6 +175,26 @@ def describe(zone: str, now=None) -> str:
     return f"{zone} {offset} ({there:%H:%M} there)"
 
 
+def resolve(text: str) -> tuple[str, str | None]:
+    """What was typed where a time zone goes, as (zone, city): a zone name
+    ("Europe/Lisbon", None), a city ("Europe/Lisbon", "Lisbon, Portugal": cities.py, on
+    this Mac), or "" / "none" ("", None: no time zone). A UserError if it's neither, or
+    a city name in more than one time zone ("Portland": say which)."""
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    name = (text or "").strip()
+    if name.lower() in ("", "none"):
+        return "", None
+    if "/" in name or name.upper() == "UTC":
+        try:
+            ZoneInfo(name)
+            return name, None
+        except (ZoneInfoNotFoundError, ValueError):
+            raise UserError(f"Unknown time zone {name!r}: use a name like America/New_York, or a city") from None
+    from . import cities
+    hit = cities.zone_for(name)
+    return hit["zone"], hit["label"]
+
+
 def common() -> list[dict]:
     """The short list of zones, west to east, for a time zone box."""
     return [{"zone": z, "label": label} for z, label in COMMON]

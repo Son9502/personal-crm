@@ -5,6 +5,13 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 
 ## v6 (in progress)
 
+- **Type a city for a time zone, and WhatsApp texts when it's time:** every time zone box
+  (and `crm contact zone`, `crm tag zone`, `--timezone`) takes a city, looked up on this Mac
+  from a built-in list of 34,000 places (GeoNames); "Portland" shows both Portlands with the
+  time there. And Carmen texts you when a WhatsApp message is due where they are (a New
+  Year's message to Lagos at midnight Lagos time, not the next morning), with the link, then
+  marks it sent once WhatsApp shows you messaged them. Settings → Daily run turns the texts off
+  or moves late-night ones to 9 PM the evening before. Migration 0044.
 - **Open source, closed contributions:** CONTRIBUTING.md (bug reports and forks welcome, pull requests
   aren't taken), a security policy for private reports (`.github/SECURITY.md`), and a workflow that
   closes pull requests from outside with a note.

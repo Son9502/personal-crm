@@ -137,7 +137,8 @@ export default function Help() {
           <dt><Link to="/contacts">Contacts</Link></dt>
           <dd>Everyone in a table: photo, tags, last in touch, rhythm (slipping or on rhythm) and messages; click a
             column to sort. Tick people to tag them, set how often to reach out, put them in a circle or give them
-            one time zone, all at once (a tag’s page can do the time zone for everyone in it too). People abroad
+            one time zone, all at once (a tag’s page can do the time zone for everyone in it too). Any time zone box takes a
+            city too (“Lagos”, “Portland, Maine”), looked up on this Mac from a list of 34,000 cities. People abroad
             without one are offered theirs from their number’s country; where it has several (US, Australia,
             Brazil…), pick one for that country’s people at once. Each has their photo (or initials). Click the photo
             on someone’s page (or drop a picture on the top of it) to add or change it, choosing which part shows;
@@ -243,6 +244,12 @@ export default function Help() {
           the digest, and the menu bar icon's count). <strong>Send on WhatsApp</strong> opens WhatsApp with the
           message filled in, to them; press send there, then come back and say it sent. They wait until you do
           (or skip them); a late one is never dropped.</p>
+        <p><strong>Texts when it's time.</strong> For someone with a time zone, or a message with its own time
+          (New Year's at midnight), Carmen texts you the link when it's due where they are: a midnight message to
+          Lagos reaches you at midnight Lagos time (6 PM on the 31st in Chicago), not in the next morning's digest.
+          Tap the link, press send, and reply <Cmd>sent 7</Cmd>, or let Carmen mark it sent once WhatsApp shows you
+          messaged them. <Link to="/settings?section=daily-run">Settings → Daily run</Link> turns these texts off, or
+          sends late-night ones (10 PM to 7 AM for you) at 9 PM the evening before. The Mac has to be awake then.</p>
         <p className="muted small">Needs a phone number with its country code, or one from your country. Best from
           your phone (the app over Tailscale). Group chats can't: WhatsApp has no link for them. Marked sent by
           mistake? Sent → <strong>Not sent after all</strong>, or <Cmd>crm whatsapp undo 7</Cmd>.</p>

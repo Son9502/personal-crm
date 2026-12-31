@@ -53,6 +53,7 @@ from . import (
     messages,
     names,
     notes,
+    nudges,
     occasions,
     onetap,
     patterns,
@@ -817,8 +818,14 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
                     # spread out: the end of the window (their time, if they have a time zone)
                     "until": (target + timedelta(minutes=span)).strftime("%H:%M") if span else None,
                     "your_time": target.astimezone().isoformat(timespec="minutes")}
+        nudges_on = settings.my_handle and prefs.load(conn)["whatsapp_nudges"] == "on"
+
+        def nudge(r) -> dict:   # WhatsApp: when Carmen texts you to send it (nudges.py)
+            at = nudges.nudge_at(conn, r["send_on"], r["timed_at"], r["timezone"]) if nudges_on else None
+            return {"nudge_at": at.astimezone().isoformat(timespec="minutes") if at else None,
+                    "nudged_at": r["nudged_at"]}
         hidden = ("handle", "holiday_send_at", "timed_at", "send_exact", "photo_id", "photo_sent_at",
-                  "attachment_kind")
+                  "attachment_kind", "nudged_at")
         return [{**{k: r[k] for k in r.keys() if k not in hidden},
                  # photo, video, audio or pdf (sent before the text, under its own name);
                  # attachment_sent: it went, only the text is left
@@ -838,7 +845,8 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
                  # one-tap send: links that open WhatsApp with the message filled in
                  "whatsapp": {"app_link": onetap.app_link(r["handle"], r["body"]),
                               "web_link": onetap.web_link(r["handle"], r["body"]),
-                              "due": r["send_on"] <= date.today().isoformat()}
+                              "due": onetap.arrived(r["send_on"], r["timezone"], date.today(), r["nudged_at"]),
+                              **nudge(r)}
                  if r["send_via"] == "whatsapp" and r["status"] in ("draft", "approved") else None,
                  "tag_choices": messages.tag_options(conn, r["id"])
                  if r["source"] == "tag" and r["status"] in ("draft", "approved", "failed")
@@ -1149,6 +1157,12 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     def zone_common():
         """The short list for a time zone box (any other IANA name works too)."""
         return zones.common()
+
+    @app.get("/time-zones/cities", dependencies=guarded)
+    def zone_cities(q: str = ""):
+        """Cities matching what was typed, with their time zones: looked up on this Mac."""
+        from . import cities
+        return cities.search(q[:80])
 
     @app.post("/contacts/time-zone", dependencies=guarded)
     def zone_set(payload: ZoneSet, conn=Depends(get_conn)):

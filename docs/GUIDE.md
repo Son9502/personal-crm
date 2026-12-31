@@ -600,7 +600,8 @@ at your time, which can be the middle of the night if they're abroad. To set man
   zone once for its people, untick anyone it doesn't fit, **Set for N**. `crm contact zones`
   lists them, with a command for each country.
 - **Anyone you pick:** tick them on Contacts → **Set time zone** (or None: your daily run
-  time). It replaces what they had. `crm contact zone America/Chicago 4 9 12`.
+  time). It replaces what they had. `crm contact zone America/Chicago 4 9 12`, or with a city:
+  `crm contact zone Lagos 4 9 12`.
 - **Everyone in a tag:** the tag's page → **Time zone**. People who already have one keep it
   unless you tick **Also change people who have their own**; tick people in Members first to
   set it for just them. `crm tag zone uk-friends Europe/London` (`--replace`, `--only 4 9`).
@@ -608,6 +609,18 @@ at your time, which can be the middle of the night if they're abroad. To set man
 The box lists common zones (or a country's own) and **Other…** for any name, like
 Europe/Lisbon. Each says its offset from UTC right now and the time there ("New York (US
 Eastern) — America/New_York UTC-5 (12:31 PM there)"), and so does their page. One person's is on their page under Edit.
+
+**Or type a city.** Under every time zone box, "Or type a city" finds it: "Lagos", "Porto",
+"sao paulo". The same name in different zones shows each, biggest first, with the time there
+now: "Portland" lists Portland, Oregon (US Pacific) and Portland, Maine (US Eastern). Add the
+state, region or country to narrow it ("Portland, Maine", "Portland ME", "London, Ontario").
+The one you pick goes in the box. In the Terminal, a city works wherever a zone does
+(`crm contact zone "Portland, Maine" 4`, `crm tag zone family Lagos`, `crm contact edit 4
+--timezone Accra`); when two places of that name are both big, it asks which.
+
+Cities are looked up **on this Mac**, from a list built into Carmen: the 34,000 places with
+over 15,000 people, from [GeoNames](https://www.geonames.org) (CC BY 4.0). Nothing is sent to
+a map or location service. A smaller town: type the nearest bigger city, or use Other….
 
 ### Which number or email messages go to
 
@@ -631,8 +644,41 @@ so for people you talk to there, sending is one tap:
    come back and answer "Did it send?" (or **Mark sent**, `crm whatsapp sent 7`, or reply
    `sent 7` to the digest).
 
-They wait until you send or skip them: a late one is never marked failed. Spreading and
-local time don't apply. Marked sent by mistake: Sent → **Not sent after all**, or
+They wait until you send or skip them: a late one is never marked failed. Spreading doesn't
+apply.
+
+**A text when it's time.** The digest comes at your daily run time, which can be hours after
+the moment that matters where they are. So Carmen texts you (CRM_MY_HANDLE, like the digest)
+when a WhatsApp message is due **there**:
+
+- a message with its own send time, or its holiday's (New Year's at 00:00): that time on its
+  day, in their time zone if they have one. A New Year's message to Lagos (UTC+1) reaches
+  you at midnight Lagos time, which is 6 PM on Dec 31 in Chicago;
+- someone with a time zone and no time of their own: your daily run time, their time;
+- anyone else: no extra text, it's in the morning digest as before.
+
+```
+📱 Carmen: time to send on WhatsApp
+
+#12 Ade Okafor · New Year (12:00 AM in Lagos)
+https://wa.me/234…?text=Happy%20New%20Year…
+
+Tap a link and press send. Reply “sent 12” after, or Carmen marks it sent once WhatsApp
+shows you messaged them.
+```
+
+Several due at once come in one text. Each is texted once; a nudge missed by more than 6
+hours (the Mac was asleep) isn't sent late, and the next digest lists the message. Once
+WhatsApp shows you sent them something within 12 hours of the nudge, it's marked sent (counts
+only, no text read); **Not sent after all** undoes it. Its day counts where they are too, so
+Drafts → WhatsApp shows it and `sent 12` works while it's still the 31st for you. The draft
+says when the text will come ("Carmen texts you to send it at Dec 31, 6:00 PM").
+
+Settings → **Daily run**: **WhatsApp messages: text me when it's time** (on, or off: digest
+only) and, when that's late at night for you (10 PM to 7 AM), **Text me anyway** or **Text me
+the evening before, at 9 PM**. The Mac has to be awake then: if it might be asleep, run
+`sudo pmset schedule wake "12/31/2026 16:55:00"` once yourself (5 minutes before, your time),
+as for a holiday's own time above. Nothing is texted while sending is paused. Marked sent by mistake: Sent → **Not sent after all**, or
 `crm whatsapp undo 7`. Nothing goes anywhere until you open a link: the app link opens
 WhatsApp directly; "Open in WhatsApp Web" (for a computer without the app) puts the message
 in a whatsapp.com address.

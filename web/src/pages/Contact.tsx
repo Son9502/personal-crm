@@ -21,6 +21,7 @@ import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm, TimezoneChoices 
 import { useAction } from '../useAction.ts'
 import { fmtUtcDay } from '../prefs.ts'
 import { utcOffset, zoneOption, zoneText } from '../sendTimes.ts'
+import CitySearch from '../components/CitySearch.tsx'
 import { serviceText } from '../channels.ts'
 import { useSendStatus } from '../status.ts'
 
@@ -413,6 +414,7 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
   const tzChoices = contact.timezone_choices
   const listedZones = new Set([...(tzChoices?.suggested?.zones ?? []), ...(tzChoices?.common ?? [])].map((z) => z.zone))
   const [otherTz, setOtherTz] = useState(Boolean(contact.timezone) && !listedZones.has(contact.timezone ?? ''))
+  const [tzCity, setTzCity] = useState<{ zone: string; label: string } | null>(null)
   const [tags, setTags] = useState(contact.tags.join(', '))
   const [others, setOthers] = useState(contact.other_handles.join(', '))
   const [wantsPersonal, setWantsPersonal] = useState(Boolean(contact.wants_personal))
@@ -512,6 +514,7 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
             if (e.target.value === '__other') { setOtherTz(true) } else { setOtherTz(false); setTimezone(e.target.value) }
           }}>
             <option value="">None: send at my daily run time</option>
+            {tzCity && !listedZones.has(tzCity.zone) && <option value={tzCity.zone}>{zoneOption(tzCity.label, tzCity.zone)}</option>}
             {tzChoices?.suggested && (
               <optgroup label={`From their number (+${tzChoices.suggested.code}, ${tzChoices.suggested.country})`}>
                 {tzChoices.suggested.zones.map((z) => <option key={z.zone} value={z.zone}>{zoneOption(z.label, z.zone)}</option>)}
@@ -529,6 +532,9 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
               <datalist id="tz-names">{TIME_ZONES.map((z) => <option key={z} value={z} label={zoneText(z)} />)}</datalist>
             </>
           )}
+          <CitySearch id="ed-tz-city" label="Time zone" onPick={(zone, label) => {
+            setTzCity({ zone, label }); setOtherTz(false); setTimezone(zone)
+          }} />
           <span className="muted small">Their messages go out at your daily run time there.</span>
         </div>
       </div>

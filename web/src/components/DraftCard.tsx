@@ -9,7 +9,7 @@ import Avatar from './Avatar.tsx'
 import { usePhotoIds } from '../photoIds.ts'
 import SendNowButton from './SendNowButton.tsx'
 import { fmtClock, fmtDateTime } from '../prefs.ts'
-import { localSendText, sendTimeText } from '../sendTimes.ts'
+import { localSendText, localWhen, sendTimeText } from '../sendTimes.ts'
 
 const SOURCE_HELP: Record<string, string> = {
   personal: 'written for this person',
@@ -291,6 +291,13 @@ export default function DraftCard({ item, onChanged, showName = true }: Props) {
           </>
         )}
       </div>
+      {item.whatsapp?.nudged_at && item.status === 'approved' && (
+        <p className="muted small">Carmen texted you to send it ({fmtDateTime(item.whatsapp.nudged_at)}).</p>
+      )}
+      {item.whatsapp?.nudge_at && !item.whatsapp.nudged_at && (
+        <p className="muted small">Carmen texts you to send it at {localWhen(item.whatsapp.nudge_at)}
+          {item.status === 'draft' ? ', once it’s approved' : ''}.</p>
+      )}
       {tapToSend && !opened && item.whatsapp?.web_link && (
         <p className="muted small">No WhatsApp app on this device? <a href={item.whatsapp.web_link}
           target="_blank" rel="noreferrer" onClick={() => setOpened(true)}>Open in WhatsApp Web</a> (the message

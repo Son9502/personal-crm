@@ -15,7 +15,7 @@ Links:
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
 from .chatdb import normalize_handle
@@ -105,7 +105,7 @@ def keep_on_messages(conn, ids) -> int:
     return done
 
 
-_DUE_SQL = """SELECT x.id, x.body, x.send_on, c.id AS contact_id, c.name, c.handle,
+_DUE_SQL = """SELECT x.id, x.body, x.send_on, x.nudged_at, c.id AS contact_id, c.name, c.handle, c.timezone,
                      COALESCE(o.label, x.label) AS label
               FROM outbox x JOIN contacts c ON c.id = x.contact_id
               LEFT JOIN occasions o ON o.id = x.occasion_id
@@ -113,19 +113,35 @@ _DUE_SQL = """SELECT x.id, x.body, x.send_on, c.id AS contact_id, c.name, c.hand
               ORDER BY x.send_on, x.id"""
 
 
-def due(conn, today: date) -> list[dict]:
-    """Approved messages to WhatsApp contacts whose day has come: what to tap and send."""
-    return [{**dict(r), "late_days": (today - date.fromisoformat(r["send_on"])).days,
+def arrived(send_on: str, timezone: str | None, today: date, nudged_at: str | None = None,
+            now: datetime | None = None) -> bool:
+    """Its day has come: here, or where they are (midnight in Lagos is still the evening
+    before in Chicago), or Carmen has already nudged you about it."""
+    if send_on <= today.isoformat() or nudged_at:
+        return True
+    from .service import _zone
+    tz = _zone(timezone)
+    if tz is None:
+        return False
+    return (now or datetime.now().astimezone()).astimezone(tz).date().isoformat() >= send_on
+
+
+def due(conn, today: date, now: datetime | None = None) -> list[dict]:
+    """Approved messages to WhatsApp contacts whose day has come (theirs counts: arrived):
+    what to tap and send."""
+    rows = conn.execute(_DUE_SQL, ((today + timedelta(days=1)).isoformat(),))
+    return [{**dict(r), "late_days": max(0, (today - date.fromisoformat(r["send_on"])).days),
              "app_link": app_link(r["handle"], r["body"]), "web_link": web_link(r["handle"], r["body"])}
-            for r in conn.execute(_DUE_SQL, (today.isoformat(),))]
+            for r in rows if arrived(r["send_on"], r["timezone"], today, r["nudged_at"], now)]
 
 
 def count_due(conn, today: date) -> int:
-    return conn.execute(f"SELECT COUNT(*) FROM ({_DUE_SQL})", (today.isoformat(),)).fetchone()[0]
+    return len(due(conn, today))
 
 
 def _row(conn, outbox_id: int):
-    row = conn.execute("""SELECT x.id, x.status, x.sent_via, x.send_on, c.send_via AS contact_via, c.name
+    row = conn.execute("""SELECT x.id, x.status, x.sent_via, x.send_on, x.nudged_at, c.send_via AS contact_via,
+                                 c.name, c.timezone
                           FROM outbox x JOIN contacts c ON c.id = x.contact_id WHERE x.id = ?""",
                        (outbox_id,)).fetchone()
     if row is None:
@@ -133,14 +149,14 @@ def _row(conn, outbox_id: int):
     return row
 
 
-def mark_sent(conn, outbox_id: int, today: date) -> None:
-    """You sent it on WhatsApp."""
+def mark_sent(conn, outbox_id: int, today: date, now: datetime | None = None) -> None:
+    """You sent it on WhatsApp. now: the moment (default: now), for its day where they are."""
     row = _row(conn, outbox_id)
     if row["contact_via"] != "whatsapp":
         raise UserError(f"#{outbox_id} goes through Messages, not WhatsApp")
     if row["status"] != "approved":
         raise UserError(f"#{outbox_id} is {row['status']}: approve it first")
-    if row["send_on"] > today.isoformat():
+    if not arrived(row["send_on"], row["timezone"], today, row["nudged_at"], now):
         raise UserError(f"#{outbox_id} is for {row['send_on']}: send it then")
     conn.execute("""UPDATE outbox SET status = 'sent', sent_via = 'whatsapp', error = NULL,
                       sent_at = datetime('now'), updated_at = datetime('now')
