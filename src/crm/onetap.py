@@ -149,14 +149,14 @@ def _row(conn, outbox_id: int):
     return row
 
 
-def mark_sent(conn, outbox_id: int, today: date) -> None:
-    """You sent it on WhatsApp."""
+def mark_sent(conn, outbox_id: int, today: date, now: datetime | None = None) -> None:
+    """You sent it on WhatsApp. now: the moment (default: now), for its day where they are."""
     row = _row(conn, outbox_id)
     if row["contact_via"] != "whatsapp":
         raise UserError(f"#{outbox_id} goes through Messages, not WhatsApp")
     if row["status"] != "approved":
         raise UserError(f"#{outbox_id} is {row['status']}: approve it first")
-    if not arrived(row["send_on"], row["timezone"], today, row["nudged_at"]):
+    if not arrived(row["send_on"], row["timezone"], today, row["nudged_at"], now):
         raise UserError(f"#{outbox_id} is for {row['send_on']}: send it then")
     conn.execute("""UPDATE outbox SET status = 'sent', sent_via = 'whatsapp', error = NULL,
                       sent_at = datetime('now'), updated_at = datetime('now')

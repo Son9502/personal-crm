@@ -193,12 +193,12 @@ def test_its_day_counts_where_they_are_for_the_list_and_for_sent(env):
     before = LAGOS_MIDNIGHT - timedelta(hours=1)
     assert [r["id"] for r in onetap.due(conn, today, now=before)] == []
     with pytest.raises(UserError, match="send it then"):
-        onetap.mark_sent(conn, mid, today)                              # really now: Jan 1 isn't here yet
+        onetap.mark_sent(conn, mid, today, now=before)                  # Jan 1 hasn't come in Lagos yet
     nudges.send_due(conn, settings, LAGOS_MIDNIGHT, Texts())
     assert [r["id"] for r in onetap.due(conn, today, now=before)] == [mid]   # nudged: shown
     assert onetap.arrived("2027-01-01", "Africa/Lagos", today, now=LAGOS_MIDNIGHT)
     assert not onetap.arrived("2027-01-01", "America/Los_Angeles", today, now=LAGOS_MIDNIGHT)
-    onetap.mark_sent(conn, mid, today)
+    onetap.mark_sent(conn, mid, today, now=before)                      # nudged: fine now
     assert conn.execute("SELECT status FROM outbox WHERE id = ?", (mid,)).fetchone()[0] == "sent"
 
 
