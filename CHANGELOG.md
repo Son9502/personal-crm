@@ -5,6 +5,9 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 
 ## v6 (in progress)
 
+- **Open source, closed contributions:** CONTRIBUTING.md (bug reports and forks welcome, pull requests
+  aren't taken), a security policy for private reports (`.github/SECURITY.md`), and a workflow that
+  closes pull requests from outside with a note.
 - **Tests for the web app:** `cd web && npm test` runs Vitest over the Connections layout and
   spacing, the Calendar's links, the circle message preview and the date and time formats
   (50 tests, in any time zone); CI runs them on every push. A Calendar chip with no one to
