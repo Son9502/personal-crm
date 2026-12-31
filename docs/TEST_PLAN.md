@@ -116,6 +116,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M88 | Ask Carmen | None (it only reads) |
 | M89 | Ask, more: steps, people, what it saw, about one person | None (it only reads; "Not right?" keeps an answer on this Mac) |
 | M90 | Ask about Carmen: how-tos, commands, the Report | None (it only reads) |
+| M91 | Closed contributions | None (GitHub only) |
 
 ### M1. Setup and encryption
 
@@ -1949,6 +1950,18 @@ and `cd web && npm run build`.
 | 90.10 | Ask "Who should I reach out to?" and "What should I get <someone>?" | As before (M88): no Help step, people rows and follow-ups | |
 | 90.11 | `crm ask "how do I send on WhatsApp?"` | The answer, then "More: Help → Sending on WhatsApp (/help?section=whatsapp)" | |
 | 90.12 | On a phone (or narrow window), repeat 90.4 | The command boxes wrap inside the card; nothing sticks out sideways | |
+### M91. Closed contributions
+
+About 10 minutes, after merging (GitHub runs the close-outside-PRs workflow from `main`). Needs a second GitHub
+account for 91.4, or skip it.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 91.1 | The repo's front page on GitHub | README has **Contributing**; CONTRIBUTING.md opens; the issues link in it goes to Issues | |
+| 91.2 | The **Security** tab | "Security policy" shows `.github/SECURITY.md`, and its link to docs/SECURITY.md works | |
+| 91.3 | Open your next PR as usual (or any PR of yours) | It stays open; Actions shows **close outside pull requests** skipped for it | |
+| 91.4 | From a second account: fork, change a line, open a PR | Closed within a minute with the note pointing to CONTRIBUTING.md; the fork's code never ran (the workflow only comments and closes) | |
+| 91.5 | Settings → Code security → **Private vulnerability reporting** on; then Security → **Report a vulnerability** | The form opens (cancel it) | |
 
 ## 3. When to run what
 

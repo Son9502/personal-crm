@@ -165,6 +165,13 @@ the app (`make up`, `make restart`, `make demo`, …).
 What the automated checks cover: [docs/AUTOMATED_TESTS.md](docs/AUTOMATED_TESTS.md).
 The manual tests to run on a real Mac: [docs/TEST_PLAN.md](docs/TEST_PLAN.md).
 
+## Contributing
+
+Carmen is a personal project: open source, but not taking pull requests (one from outside is
+closed automatically). Bug reports and ideas are welcome as issues, and forks are welcome under
+the license. Details: [CONTRIBUTING.md](CONTRIBUTING.md). Security problems: report them
+privately ([.github/SECURITY.md](.github/SECURITY.md)).
+
 ## License
 
 MIT: see [LICENSE](LICENSE).

@@ -1,0 +1,26 @@
+# Carmen doesn't take contributions (CONTRIBUTING.md): a pull request opened by anyone but
+# the owner is closed with a short note pointing there.
+#
+# pull_request_target runs this file as it is on main, with a token that can comment and
+# close. It never checks out or runs the pull request's code, so that's safe.
+name: close outside pull requests
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  close:
+    if: github.event.pull_request.user.login != github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close with a note
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr close "$PR" --repo "$REPO" --comment "Thanks for taking the time! Carmen is a personal project and doesn't take pull requests, so this one is closed automatically: see [CONTRIBUTING.md](https://github.com/$REPO/blob/main/CONTRIBUTING.md). Bug reports and ideas are welcome as issues, and the MIT license lets you fork it and make it your own."
