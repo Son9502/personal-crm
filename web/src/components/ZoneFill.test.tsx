@@ -54,3 +54,29 @@ test('the zone box: the common ones, None when allowed, and Other… for any nam
   rerender(<ZonePicker id="z" label="Time zone" value="Europe/Lisbon" allowNone onChange={(z) => { value = z }} />)
   expect((screen.getByLabelText('Time zone: name') as HTMLInputElement).value).toBe('Europe/Lisbon')   // not listed: typed
 })
+
+test('type a city: its matches with their zones, and the one picked is chosen in the box', async () => {
+  const user = userEvent.setup()
+  server.on('GET /time-zones/cities?q=Portland', [
+    { city: 'Portland', region: 'Oregon', country: 'US', zone: 'America/Los_Angeles', label: 'Portland, Oregon, US' },
+    { city: 'Portland', region: 'Maine', country: 'US', zone: 'America/New_York', label: 'Portland, Maine, US' }])
+    .on('GET /time-zones/cities?q=Zzyzx', [])
+  let value = ''
+  const { rerender } = render(<ZonePicker id="z" label="Time zone" value={value} allowNone onChange={(z) => { value = z }} />)
+  const city = screen.getByLabelText('Time zone: city')
+  await user.type(city, 'Portland')
+  const found = await screen.findByRole('list', { name: 'Matching cities' })
+  const choices = within(found).getAllByRole('button')
+  expect(choices.map((b) => b.textContent?.split(' America/')[0])).toEqual(['Portland, Oregon, US', 'Portland, Maine, US'])
+  expect(choices[1].textContent).toMatch(/America\/New_York UTC-[45] \(.+ there\)$/)
+  await user.click(choices[1])
+  expect(value).toBe('America/New_York')
+  rerender(<ZonePicker id="z" label="Time zone" value={value} allowNone onChange={(z) => { value = z }} />)
+  const box = screen.getByLabelText('Time zone') as HTMLSelectElement
+  expect(box.value).toBe('America/New_York')                                  // added to the box, chosen
+  expect(box.selectedOptions[0].text).toMatch(/^Portland, Maine, US — America\/New_York/)
+  expect((city as HTMLInputElement).value).toBe('')
+  expect(screen.queryByRole('list', { name: 'Matching cities' })).toBeNull()
+  await user.type(city, 'Zzyzx')
+  expect(await screen.findByRole('status')).toHaveProperty('textContent', expect.stringMatching(/^No city by that name/))
+})

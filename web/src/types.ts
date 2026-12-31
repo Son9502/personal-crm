@@ -42,7 +42,11 @@ export interface OutboxItem {
   /** A send time of its own (own) or its holiday's: when it goes (their clock, and here). */
   send_time?: { at: string; until: string | null; timezone: string | null; your_time: string; own: boolean } | null
   /** One-tap send: links that open WhatsApp with the message filled in. */
-  whatsapp?: { app_link: string | null; web_link: string | null; due: boolean } | null
+  whatsapp?: {
+    app_link: string | null; web_link: string | null; due: boolean
+    /** When Carmen texts you to send it (your time, ISO), and when it did (UTC). */
+    nudge_at?: string | null; nudged_at?: string | null
+  } | null
 }
 
 export interface LocalSend {

@@ -139,7 +139,7 @@ def list_outbox(conn, status: str | None = None):
                     x.source, x.note, x.contact_id, x.occasion_id, c.name, c.kind, c.timezone,
                     COALESCE(o.label, x.label) AS label, o.holiday_id, c.handle, c.send_via, x.sent_via,
                     x.send_at, h.send_at AS holiday_send_at, h.send_exact,
-                    x.photo_id, x.photo_sent_at, x.attachment_kind,
+                    x.photo_id, x.photo_sent_at, x.attachment_kind, x.nudged_at,
                     COALESCE(x.send_at, h.send_at) AS timed_at
              FROM outbox x
              JOIN contacts c ON c.id = x.contact_id

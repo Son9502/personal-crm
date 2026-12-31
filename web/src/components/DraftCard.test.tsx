@@ -127,4 +127,17 @@ describe('DraftCard', () => {
     expect(screen.getByRole('link', { name: 'Send on WhatsApp' }).getAttribute('href')).toMatch(/^whatsapp:\/\/send/)
     expect(screen.getByRole('button', { name: 'Mark sent' })).toBeTruthy()
   })
+
+  test('for WhatsApp: when Carmen will text you to send it, then that it did', () => {
+    const later = draft({
+      status: 'draft', send_via: 'whatsapp',
+      whatsapp: { app_link: null, web_link: null, due: false, nudge_at: '2026-12-31T17:00-06:00', nudged_at: null },
+    })
+    const { rerender } = render(<DraftCard item={later} onChanged={() => {}} />)
+    expect(screen.getByText(/^Carmen texts you to send it at .+, once it’s approved\.$/)).toBeTruthy()
+    rerender(<DraftCard item={{ ...later, status: 'approved',
+      whatsapp: { ...later.whatsapp!, nudged_at: '2026-12-31 23:00:00' } }} onChanged={() => {}} />)
+    expect(screen.getByText(/^Carmen texted you to send it \(.+\)\.$/)).toBeTruthy()
+    expect(screen.queryByText(/Carmen texts you/)).toBeNull()
+  })
 })

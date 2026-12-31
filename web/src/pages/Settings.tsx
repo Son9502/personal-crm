@@ -240,6 +240,15 @@ export default function Settings() {
                   `${fmtClock(addMinutes(v.daily_run_time, Number(v.send_spread)))} (for people with a time zone, ` +
                   'that window in their time), so people don’t all get theirs at once.'}
             </p>
+            <Choices name="whatsapp_nudges" label="WhatsApp messages: text me when it’s time to send"
+              value={v.whatsapp_nudges} options={info.choices.whatsapp_nudges} onPick={pick} busy={act.busy} />
+            {v.whatsapp_nudges === 'on' && (
+              <Choices name="nudge_night" label="When that’s late at night for me (10 PM to 7 AM)"
+                value={v.nudge_night} options={info.choices.nudge_night} onPick={pick} busy={act.busy} />
+            )}
+            <p className="muted small">Carmen can’t send on WhatsApp, so for someone with a time zone, or a message
+              with its own time (New Year’s at midnight), it texts you the link when it’s due there. Others stay in
+              the morning digest. Once WhatsApp shows you messaged them, it’s marked sent.</p>
             <p className="muted small">Last scheduled run: {fmtDateTime(run.last_scheduled_run, 'not yet')}.
               If you set the daily job up before this setting existed, run <code>ops/install-daily.sh</code> once
               so it follows this time.</p>

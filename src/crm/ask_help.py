@@ -114,12 +114,15 @@ TOPICS: list[tuple[str, str, str, list[str]]] = [
      "Put CRM_PAUSE=1 in .env (remove it to resume), then restart the web app and the menu bar icon. Drafts are "
      "still made; nothing is sent. CRM_DRY_RUN=1 instead only prints what would be sent.",
      ["help:trouble"]),
-    ("Sending on WhatsApp", "whatsapp one tap send with",
+    ("Sending on WhatsApp", "whatsapp one tap send with nudge nudges text remind notification",
      "WhatsApp can't be sent to automatically, so it's one tap: on a contact, Edit → Send with → WhatsApp. On "
      "their day the message waits in Drafts → WhatsApp; Send on WhatsApp opens it filled in, press send there, "
-     "then say it sent. Needs a number with its country code. Group chats can't. Marked sent by mistake: Sent → "
-     "Not sent after all, or crm whatsapp undo 7.",
-     ["help:whatsapp"]),
+     "then say it sent. For someone with a time zone, or a message with its own time (New Year's at midnight), "
+     "Carmen texts you the link when it's due there, so a midnight message to Lagos reaches you at midnight "
+     "Lagos time; once WhatsApp shows you messaged them it's marked sent. Settings → Daily run turns the texts "
+     "off, or moves late-night ones to 9 PM the evening before. Needs a number with its country code. Group "
+     "chats can't. Marked sent by mistake: Sent → Not sent after all, or crm whatsapp undo 7.",
+     ["help:whatsapp", "/settings?section=daily-run"]),
     ("Improve (suggestions from Ollama)", "improve suggestions fix typos versions shorter warmer personalize "
      "ollama model llama",
      "Improve on a draft asks the model on this Mac for Fix typos, 3 versions, Shorter, Warmer or Personalize; "
@@ -151,10 +154,11 @@ TOPICS: list[tuple[str, str, str, list[str]]] = [
      "everyone, only new people, or only people you have). Import → Photos brings their pictures. Find "
      "duplicates suggests people who look the same and merges two after showing what moves.",
      ["/contacts/import", "/contacts/duplicates"]),
-    ("Time zones", "time zone zones abroad utc country",
-     "Set someone's time zone on their page (it suggests one from a foreign number); they get messages at the "
-     "send time where they live, never after 9 PM there. Contacts can set one zone for everyone ticked, and a "
-     "tag's page for everyone in it.",
+    ("Time zones", "time zone zones abroad utc country city",
+     "Set someone's time zone on their page (it suggests one from a foreign number), or type their city in the "
+     "time zone box: Carmen looks it up on this Mac (\"Portland, Maine\" when there's more than one). They get "
+     "messages at the send time where they live, never after 9 PM there. Contacts can set one zone for everyone "
+     "ticked, and a tag's page for everyone in it; crm contact zone Lagos 4 works with a city too.",
      ["/contacts"]),
     ("Photos and attachments", "photo photos picture attach attachment file video pdf",
      "Click the photo on someone's page (or drop a picture on it) to add or change it. A draft can carry a photo, "

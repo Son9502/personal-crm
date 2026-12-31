@@ -37,6 +37,7 @@ from . import (
     messages,
     names,
     notes,
+    nudges,
     occasions,
     onetap,
     patterns,
@@ -387,8 +388,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="how often to reach out to them: e.g. 21d, 3w, 2m; never = no reach-out "
                          "reminders; tags = go by their tags again")
     ce.add_argument("--timezone", metavar="ZONE",
-                    help='e.g. Europe/London: their messages go out at your daily run time there; '
-                         '"" clears it')
+                    help='e.g. Europe/London, or a city (Lagos): their messages go out at your daily '
+                         'run time there; "" clears it')
     cr = _command(csub, "remove", "delete a contact",
                   "Also deletes their occasions and all their messages, including sent "
                   "history. Asks for confirmation unless --yes is given.",
@@ -442,11 +443,13 @@ def build_parser() -> argparse.ArgumentParser:
                   ["crm contact zones", "crm contact zones --yes"])
     cz.add_argument("--yes", action="store_true", help="don't ask for confirmation")
     czs = _command(csub, "zone", "set one time zone for several people at once",
-                   "Replaces any time zone they had. \"\" (or none) clears it: their messages go at "
-                   "your daily run time. For everyone in a tag: crm tag zone.",
-                   ["crm contact zone America/Chicago 4 9 12", "crm contact zone Europe/London 7",
-                    "crm contact zone none 4"])
-    czs.add_argument("zone", help='a name like America/Chicago or Europe/London; "none" clears it')
+                   "Replaces any time zone they had. A city works too, looked up on this Mac "
+                   "(\"Portland, Maine\" when there's more than one). \"\" (or none) clears it: "
+                   "their messages go at your daily run time. For everyone in a tag: crm tag zone.",
+                   ["crm contact zone America/Chicago 4 9 12", "crm contact zone Lagos 7",
+                    "crm contact zone \"Portland, Maine\" 4", "crm contact zone none 4"])
+    czs.add_argument("zone", help='a city (Lisbon, "Portland, Maine") or a zone name like America/Chicago; '
+                                  '"none" clears it')
     czs.add_argument("ids", type=int, nargs="+", metavar="ID", help="contact ids")
     cw = _command(csub, "whatsapp", "people you mostly talk to on WhatsApp: send to them there",
                   "Lists people most of whose messages with you in the last 12 months were on "
@@ -658,10 +661,11 @@ def build_parser() -> argparse.ArgumentParser:
     tz = _command(tsub, "zone", "set one time zone for everyone with a tag",
                   "Only people with no time zone yet, unless --replace; --only for some of them "
                   "(always set). \"none\" clears it (with --replace or --only).",
-                  ["crm tag zone uk-friends Europe/London", "crm tag zone family America/Chicago --replace",
+                  ["crm tag zone uk-friends Europe/London", "crm tag zone lagos-crew Lagos",
+                   "crm tag zone family America/Chicago --replace",
                    "crm tag zone family America/Denver --only 4 9"])
     tz.add_argument("tag")
-    tz.add_argument("zone", help='a name like Europe/London; "none" clears it')
+    tz.add_argument("zone", help='a city (Lagos) or a zone name like Europe/London; "none" clears it')
     tz.add_argument("--replace", action="store_true", help="also change people who already have one")
     tz.add_argument("--only", type=int, nargs="+", metavar="ID", help="only these people in it (contact ids)")
     td = _command(tsub, "delete", "delete a tag from every contact",
@@ -1354,7 +1358,9 @@ def build_parser() -> argparse.ArgumentParser:
     se = top("settings", "show or change your settings (also on the web app's Settings page)",
              "Settings: font, text_size, theme, accent, date_format, time_format, week_start and page_size "
              "change how the web app looks; daily_run_time is when the daily run happens and the "
-             "day's messages go out (6:00 AM to 12:00 noon; 9:05 by default).",
+             "day's messages go out (6:00 AM to 12:00 noon; 9:05 by default). whatsapp_nudges "
+             "(on/off) texts you when a WhatsApp message is due where they are; nudge_night (send/before) "
+             "says whether a late-night one comes anyway or at 9 PM the evening before.",
              ["crm settings", "crm settings set daily_run_time 8:30", "crm settings set theme dark",
               "crm settings reset daily_run_time", "crm settings reset"])
     se_sub = se.add_subparsers(dest="action")
@@ -1787,7 +1793,7 @@ def _contact(args, conn, settings, today) -> int:
             args.handle = chats.resolve_id(conn, settings, args.handle)
         every = args.every.strip().lower() if args.every is not None else None
         fields = dict(name=args.name, handle=args.handle, notes=args.notes,
-                      service=args.service, timezone=args.timezone,
+                      service=args.service, timezone=_zone_arg(args.timezone),
                       wants_personal=args.wants_personal, nickname=args.nickname,
                       first_name=args.first, last_name=args.last, send_via=args.send_via,
                       llm_private=args.llm_private, terms=args.terms)
@@ -1854,7 +1860,9 @@ def _contact(args, conn, settings, today) -> int:
         if note := service.refresh_messages(conn, settings, today):
             print(f"Note: {note}", file=sys.stderr)
     elif args.action == "zone":
-        zone = "" if args.zone.strip().lower() in ("", "none") else args.zone
+        zone, city = zones.resolve(args.zone)
+        if city:
+            print(f"{city}: {zone}")
         r = zones.set_zone(conn, args.ids, zone)
         print(f"{r['set']} now on {zones.describe(r['zone']) if r['zone'] else 'your daily run time (no time zone)'}"
               + (f"; {len(args.ids) - r['set']} already were" if len(args.ids) > r["set"] else ""))
@@ -2555,7 +2563,9 @@ def _tag(args, conn) -> int:
         verb = "now also called" if args.add else "now called"
         print(f"{args.tag}: {r['set']} {verb} {r['terms'] or 'nothing'}{kept}{over}")
     elif args.action == "zone":
-        zone = "" if args.zone.strip().lower() in ("", "none") else args.zone
+        zone, city = zones.resolve(args.zone)
+        if city:
+            print(f"{city}: {zone}")
         r = zones.set_zone_for_tag(conn, args.tag, zone, replace=args.replace, contact_ids=args.only)
         kept = f"; {r['kept']} kept their own (--replace to change them)" if r["kept"] else ""
         print(f"{args.tag}: {r['set']} now on {r['zone'] or 'no time zone'}{kept}")
@@ -3288,6 +3298,16 @@ def _menubar() -> int:
     return 0
 
 
+def _zone_arg(text: str | None) -> str | None:
+    """--timezone: a zone name or a city (zones.resolve); None when it wasn't given."""
+    if text is None:
+        return None
+    zone, city = zones.resolve(text)
+    if city:
+        print(f"{city}: {zone}")
+    return zone
+
+
 def _read_file(path: str) -> bytes:
     p = Path(path).expanduser()
     if not p.is_file():
@@ -3347,11 +3367,37 @@ def _send_local(conn, settings, today) -> int:
     report = _finish_photos(conn, settings, today).plus(
         service.send_all_due(conn, settings, today, only_local=True))
     _stay_awake(report)
-    if report.sent or report.failed or report.unknown:
+    nudged, confirmed = _nudge(conn, settings, today, read_whatsapp=True)
+    if report.sent or report.failed or report.unknown or nudged or confirmed:
         mode = "dry run" if settings.dry_run else "live"
         print(f"=== scheduled send {datetime.now():%Y-%m-%d %H:%M} ({mode}) ===")
         print(report.summary(settings.dry_run))
+        _print_nudges(nudged, confirmed)
     return 1 if (report.failed or report.unknown) else 0
+
+
+def _nudge(conn, settings, today, *, read_whatsapp: bool = False) -> tuple[list[int], list[str]]:
+    """WhatsApp nudges (nudges.py): mark sent what WhatsApp shows you sent since a nudge
+    (read_whatsapp: read this month's WhatsApp counts first, only while some are waiting),
+    then text you the nudges due now. Never stops the rest."""
+    confirmed = []
+    try:
+        if read_whatsapp and nudges.waiting(conn):
+            if problem := whatsapp.sync_quietly(conn, settings, today, months=1):
+                print(problem, file=sys.stderr)
+        confirmed = nudges.confirm(conn)
+        nudged = nudges.send_due(conn, settings, datetime.now().astimezone(), lambda m: _text_me(settings, m))
+    except Exception as exc:
+        print(f"WhatsApp nudges skipped: {exc}", file=sys.stderr)
+        nudged = []
+    return nudged, confirmed
+
+
+def _print_nudges(nudged, confirmed) -> None:
+    if nudged:
+        print(f"Texted you to send on WhatsApp: {' '.join(f'#{i}' for i in nudged)}")
+    if confirmed:
+        print(f"Sent on WhatsApp (seen in WhatsApp): {', '.join(confirmed)}")
 
 
 def _run_daily(conn, settings, today) -> int:
@@ -3396,6 +3442,7 @@ def _run_daily(conn, settings, today) -> int:
     report = _finish_photos(conn, settings, today, (checked or {}).get("photo_sent_ids", [])).plus(
         service.send_all_due(conn, settings, today))
     _stay_awake(report)
+    _print_nudges(*_nudge(conn, settings, today))   # WhatsApp was read above
 
     warnings = list(manage.holiday_warnings(conn, today))
     if problem := drafts.llm_problem(settings):

@@ -30,7 +30,7 @@ crm = "crm.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-crm = ["migrations/*.sql"]
+crm = ["migrations/*.sql", "data/*.tsv.gz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

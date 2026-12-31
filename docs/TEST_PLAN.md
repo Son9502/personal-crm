@@ -117,6 +117,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M89 | Ask, more: steps, people, what it saw, about one person | None (it only reads; "Not right?" keeps an answer on this Mac) |
 | M90 | Ask about Carmen: how-tos, commands, the Report | None (it only reads) |
 | M91 | Closed contributions | None (GitHub only) |
+| M92 | Time zones from a city, and WhatsApp nudges | Texts you (CRM_MY_HANDLE) only; sends nothing to anyone else |
 
 ### M1. Setup and encryption
 
@@ -1537,8 +1538,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 30 passed`, `Tests 246 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 246 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 30 passed`, `Tests 248 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 248 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1948,7 +1949,7 @@ and `cd web && npm run build`.
 | 90.8 | Ask "How many messages did I send this month?", then "Which tags am I best at keeping up with?" | Numbers that match Report (People, then By tag); a **Report →** chip; "Read the Report" / "Read the Report by tag" | |
 | 90.9 | Ask "Who's slipping?" | The people the Report shows as slipping, each a row with a link | |
 | 90.10 | Ask "Who should I reach out to?" and "What should I get <someone>?" | As before (M88): no Help step, people rows and follow-ups | |
-| 90.11 | `crm ask "how do I send on WhatsApp?"` | The answer, then "More: Help → Sending on WhatsApp (/help?section=whatsapp)" | |
+| 90.11 | `crm ask "how do I send on WhatsApp?"` | The answer, then "More: Help → Sending on WhatsApp (/help?section=whatsapp) · Settings → Daily run (/settings?section=daily-run)" | |
 | 90.12 | On a phone (or narrow window), repeat 90.4 | The command boxes wrap inside the card; nothing sticks out sideways | |
 ### M91. Closed contributions
 
@@ -1962,6 +1963,33 @@ account for 91.4, or skip it.
 | 91.3 | Open your next PR as usual (or any PR of yours) | It stays open; Actions shows **close outside pull requests** skipped for it | |
 | 91.4 | From a second account: fork, change a line, open a PR | Closed within a minute with the note pointing to CONTRIBUTING.md; the fork's code never ran (the workflow only comments and closes) | |
 | 91.5 | Settings → Code security → **Private vulnerability reporting** on; then Security → **Report a vulnerability** | The form opens (cancel it) | |
+
+### M92. Time zones from a city, and WhatsApp nudges
+
+About 25 minutes. Needs `make restart` and `cd web && npm run build` after pulling (migration 0044 runs on
+start: check its backup appears). Use the demo (`make demo`) or a test contact: the nudge texts go to you only,
+never to the contact, and nothing is sent on WhatsApp for you.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 92.1 | A contact → Edit → Time zone; type `Port` in **Or type a city** | Porto, Portland (Oregon, then Maine), Port Harcourt…, each with its zone, UTC offset and the time there | |
+| 92.2 | Pick **Portland, Maine, US**; Save | The box shows "Portland, Maine, US — America/New_York …"; their page says America/New_York | |
+| 92.3 | Type `sao paulo`, then `Portland ME`, then `Zzyzx` | São Paulo, Brazil (accents don't matter); only Portland, Maine; "No city by that name…" | |
+| 92.4 | Contacts → tick two → Set time zone → type `Lagos` → pick it → Set | Both on Africa/Lagos | |
+| 92.5 | A tag's page → Time zone → type `London, Ontario` | London, Ontario, Canada (America/Toronto) is first; picking it fills the box | |
+| 92.6 | `crm contact zone Lagos 4`, `crm contact zone Portland 4`, `crm contact edit 4 --timezone "Portland, Maine"` | "Lagos, Nigeria: Africa/Lagos"; "More than one Portland…" naming both, nothing changed; then America/New_York | |
+| 92.7 | Turn Wi-Fi off; repeat 92.1 | Same results: the lookup is on this Mac | |
+| 92.8 | Settings → Daily run | **WhatsApp messages: text me when it's time** (On) and **When that's late at night for me** (Text me anyway); the note under them | |
+| 92.9 | A contact on WhatsApp (Send with → WhatsApp) with a time zone a few hours ahead of you; Write a message for today at a time 10 minutes from now *their* time; Approve | Drafts → WhatsApp: "Carmen texts you to send it at <your time>" | |
+| 92.10 | Wait for that time (the 5-minute check runs by itself) | A text to you: "📱 Carmen: time to send on WhatsApp", #id, name, "(… in <their city>)", a wa.me link, "Reply “sent #”…". daily.log: "Texted you to send on WhatsApp: #…". The draft says "Carmen texted you to send it" | |
+| 92.11 | On the phone, tap the link | WhatsApp opens to them with the message filled in. Don't send (or send to a test number of your own) | |
+| 92.12 | Reply `sent <id>` | "marked #… sent on WhatsApp"; it moves to Sent | |
+| 92.13 | Sent → **Not sent after all**; wait 10 minutes | Back in Drafts → WhatsApp; no second text about it | |
+| 92.14 | With a WhatsApp contact that's a number of yours: repeat 92.9–92.10, then really send it from WhatsApp; wait up to 10 minutes | Marked sent by itself (Sent shows it; "Sent on WhatsApp (seen in WhatsApp)" in daily.log) | |
+| 92.15 | Settings → late at night → **Text me the evening before, at 9 PM**; a WhatsApp message for 2:00 your time tomorrow | The draft says the text comes at 9:00 PM today | |
+| 92.16 | Settings → WhatsApp texts **Off** | The draft no longer says when Carmen texts you; no text comes; the morning digest still lists it on its day | |
+| 92.17 | `CRM_PAUSE=1` in .env, `make restart`, repeat 92.9–92.10 | No text; `CRM_PAUSE` removed, `make restart` | |
+| 92.18 | Ask "Will Carmen text me when to send a WhatsApp message?" and "Can I type a city for a time zone?" | Help → Sending on WhatsApp (with the nudge texts), then Time zones (type their city) | |
 
 ## 3. When to run what
 

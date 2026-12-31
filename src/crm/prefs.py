@@ -57,6 +57,10 @@ CHOICES: dict[str, tuple[str, list[tuple[str, str]]]] = {
                             ("off", "Off")]),
     "match_style": ("off", [("off", "Off"), ("on", "On: show it a few messages you've sent")]),
     "reword_drafts": ("off", [("off", "Off: ask with Improve"), ("on", "On: reword default drafts as they're made")]),
+    # WhatsApp nudges (nudges.py): a text to you when a WhatsApp message is due, at its time
+    # in their time zone; late at night for you, then anyway or the evening before (21:00).
+    "whatsapp_nudges": ("on", [("on", "On: text me when it's time"), ("off", "Off: only in the daily digest")]),
+    "nudge_night": ("send", [("send", "Text me anyway"), ("before", "Text me the evening before, at 9 PM")]),
     "erase_skipped_days": ("30", [("0", "Never"), ("7", "1 week"), ("30", "30 days"), ("90", "90 days"),
                                   ("365", "1 year")]),
 }

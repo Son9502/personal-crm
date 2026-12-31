@@ -628,7 +628,8 @@ def test_cli_says_where_to_read_more(env, capsys):
     fake.replies = [call("how_to", topic="whatsapp"), "Edit → Send with → WhatsApp."]
     assert cli.main(["ask", "how do I send on WhatsApp?"]) == 0
     out = capsys.readouterr().out
-    assert out == "Edit → Send with → WhatsApp.\nMore: Help → Sending on WhatsApp (/help?section=whatsapp)\n"
+    assert out == ("Edit → Send with → WhatsApp.\nMore: Help → Sending on WhatsApp (/help?section=whatsapp)"
+                   " · Settings → Daily run (/settings?section=daily-run)\n")
 
 
 def test_a_how_to_question_looks_in_help_before_the_model_answers(env):
@@ -711,3 +712,11 @@ def test_every_command_then_are_those_all_then_which_for_tags(env):
     fake.replies = ["Here you go."]
     r = ask.ask(conn, settings, "Who should I reach out to?", TODAY, history)  # a people question still isn't
     assert r["looked_up"] == []
+
+
+def test_help_knows_about_whatsapp_nudges_and_city_time_zones():
+    q = "Will Carmen text me when to send a WhatsApp message?"
+    assert ask_help.find_topics(q, question=q)[0][0] == "Sending on WhatsApp"
+    q = "Can I type a city for a time zone?"
+    [(title, answer, _)] = ask_help.find_topics(q, question=q)
+    assert title == "Time zones" and "type their city" in answer

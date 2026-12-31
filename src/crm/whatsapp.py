@@ -236,10 +236,11 @@ def describe(result: Result) -> str:
     return line
 
 
-def sync_quietly(conn, settings: Settings, today: date) -> str | None:
-    """sync, for the daily run and `make up`: returns why it couldn't, never raises."""
+def sync_quietly(conn, settings: Settings, today: date, months: int = ACTIVITY_MONTHS) -> str | None:
+    """sync, for the daily run and `make up` (and this month only, for WhatsApp nudges
+    waiting to be confirmed): returns why it couldn't, never raises."""
     try:
-        sync(conn, settings, today)
+        sync(conn, settings, today, months)
     except Exception as exc:  # layout changed, no Full Disk Access, ...
         return f"WhatsApp counting skipped: {exc}"
     return None

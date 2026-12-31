@@ -125,9 +125,13 @@ crm contact whatsapp --keep 4 9   # keep those on Messages and stop suggesting t
 crm contact edit 4 --send-to maya@example.com   # which of their numbers/emails messages go to
 crm contact zones            # time zones for people abroad, from their number's country (asks first)
 crm contact zone America/Chicago 4 9 12      # one zone for these people (none: clear it)
+crm contact zone "Portland, Maine" 4         # or a city, looked up on this Mac (asks which when two are big)
 crm tag zone uk-friends Europe/London        # everyone in a tag without one (--replace, --only 4 9)
+crm tag zone lagos-crew Lagos                # a city works here too, and in crm contact edit 4 --timezone Accra
 crm whatsapp                 # what to send today, each with a link that opens WhatsApp
 crm whatsapp sent 12         # you sent it; crm whatsapp undo 12 if not
+crm settings set whatsapp_nudges off   # no "time to send" texts for WhatsApp messages (on: text me when it's due there)
+crm settings set nudge_night before    # late-night ones at 9 PM the evening before (send: anyway)
 crm send-test                # really texts you (CRM_MY_HANDLE) to check Messages works
 
 # the monthly tidy-up (see the Guide: Tidying up)
