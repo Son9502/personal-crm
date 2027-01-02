@@ -96,10 +96,12 @@ def test_cli_names_and_edit(env, capsys):
 def test_records(env):
     _, conn = env
     sam, *_ = _people(conn)
+    manage.set_handle_labels(conn, sam, {"(206) 555-0101": "mobile"})
     r = next(x for x in lookup.records(conn) if x["id"] == sam)
     assert r == {"id": sam, "name": "Sam Rivera", "first": "Sam", "last": "Rivera",
                  "nickname": "Sammy", "handle": "+12065550101", "other_handles": ["sam@example.com"],
-                 "kind": "person", "tags": ["family"], "birthday": "1990-03-14", "last_contact": None}
+                 "kind": "person", "tags": ["family"], "birthday": "1990-03-14", "last_contact": None,
+                 "numbers": ["Mobile: +12065550101", "sam@example.com"]}
 
 
 @pytest.mark.parametrize("kwargs,found", [

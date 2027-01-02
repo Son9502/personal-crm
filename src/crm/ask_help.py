@@ -151,9 +151,15 @@ TOPICS: list[tuple[str, str, str, list[str]]] = [
      ["/holidays"]),
     ("Importing contacts", "import contacts vcard vcf csv contacts app photos birthdays duplicates merge",
      "Contacts → Import brings people in from the Contacts app or a vCard file (it only fills gaps; choose "
-     "everyone, only new people, or only people you have). Import → Photos brings their pictures. Find "
-     "duplicates suggests people who look the same and merges two after showing what moves.",
+     "everyone, only new people, or only people you have), with what each number is (Mobile, Home, Work). "
+     "Import → Photos brings their pictures. Find duplicates suggests people who look the same and merges "
+     "two after showing what moves.",
      ["/contacts/import", "/contacts/duplicates"]),
+    ("Numbers and emails", "numbers emails mobile iphone label labels",
+     "Someone's page → Edit: Other numbers / emails adds more (their activity counts all of them), and What "
+     "each one is names them (Mobile, iPhone, Home, Work, or your own words). Messages go to picks the one "
+     "texts go to; names stay with their number. crm contact numbers 4 lists them.",
+     ["/contacts"]),
     ("Time zones", "time zone zones abroad utc country city",
      "Set someone's time zone on their page (it suggests one from a foreign number), or type their city in the "
      "time zone box: Carmen looks it up on this Mac (\"Portland, Maine\" when there's more than one). They get "

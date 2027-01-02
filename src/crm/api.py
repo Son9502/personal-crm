@@ -102,6 +102,7 @@ class ContactIn(BaseModel):
     wants_personal: bool = False
     tags: list[str] = []
     other_handles: list[str] = []
+    handle_labels: dict[str, str] = {}   # what each number or email is: {"+12065550101": "Mobile"}
 
 
 class TagTerms(BaseModel):
@@ -126,6 +127,9 @@ class ContactEdit(BaseModel):
     terms: str | None = None          # what you call them, "bro, king" ({term}); "" clears
     tags: list[str] | None = None
     other_handles: list[str] | None = None
+    # names for their numbers and emails, {"+12065550101": "Mobile"}; "" takes one off. Only
+    # the ones given change, after the rest of the edit (so a number added here can be named)
+    handle_labels: dict[str, str] | None = None
     first_name: str | None = None     # "" = the first word of the name again
     last_name: str | None = None      # "" = the last word of the name again
     send_via: Literal["messages", "whatsapp"] | None = None   # whatsapp: one-tap send
@@ -626,6 +630,8 @@ def _contact_detail(conn, contact_id: int, today: date) -> dict:
             },
             "latest_note": notes.latest_notes(conn).get(contact_id),
             "other_handles": manage.extra_handles(conn, contact_id),
+            # each number and email with its name (Mobile, Home…), the one messages go to first
+            "handles": manage.numbers(conn, contact_id),
             "last_sent_at": stats["last_sent_at"] if stats else None,
             "last_received_at": stats["last_received_at"] if stats else None,
             # The same dates from WhatsApp alone (null if never on WhatsApp, or not synced).
@@ -1303,7 +1309,8 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         names = [tags._check_name(t) for t in payload.tags]  # fail before adding anyone
         new_id = manage.add_contact(conn, payload.name, payload.handle, payload.kind,
                                     payload.notes, payload.service, payload.nickname,
-                                    other_handles=payload.other_handles)
+                                    other_handles=payload.other_handles,
+                                    labels=payload.handle_labels if payload.kind == "person" else None)
         if payload.wants_personal:
             manage.edit_contact(conn, new_id, wants_personal=True)
         if names:
@@ -1313,13 +1320,15 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
 
     @app.patch("/contacts/{contact_id}", dependencies=guarded)
     def contact_edit(contact_id: int, payload: ContactEdit, conn=Depends(get_conn)):
-        fields = payload.model_dump(exclude_unset=True, exclude={"tags"})
+        fields = payload.model_dump(exclude_unset=True, exclude={"tags", "handle_labels"})
         fields = {k: v for k, v in fields.items() if v is not None}
-        if not fields and payload.tags is None:
+        if not fields and payload.tags is None and not payload.handle_labels:
             raise UserError("Nothing to change")
         names = [tags._check_name(t) for t in payload.tags or []]
         if fields:
             manage.edit_contact(conn, contact_id, **fields)
+        if payload.handle_labels:
+            manage.set_handle_labels(conn, contact_id, payload.handle_labels)
         if payload.tags is not None:
             tags.set_contact_tags(conn, contact_id, names)
         note = None

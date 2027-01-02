@@ -158,7 +158,9 @@ export default function Help() {
             partners can share an anniversary so both get a message; gift ideas show in the digest before their
             birthday, and stay once given so you don’t repeat one. <Link to="/contacts/import">Import</Link> straight from the Contacts app
             or a vCard file (only fills gaps; Who: everyone, only people you don’t have yet, or only people you
-            already have, to just add their missing birthdays).{' '}
+            already have, to just add their missing birthdays, or what each number is).{' '}
+            <strong>What each one is:</strong> Edit names their numbers and emails (Mobile, Home, Work, or your own
+            words); “Sends to” and “Messages go to” show them by name.{' '}
             <Link to="/contacts/duplicates">Find duplicates</Link> suggests people who look the same (name, nickname,
             initial, typo, birthday) and merges two into one after showing what moves; “Merge with…” on a
             person’s page does it by hand.</dd>

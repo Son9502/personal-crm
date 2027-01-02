@@ -6,6 +6,7 @@ message meant to be printed as-is.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -150,6 +151,86 @@ def set_send_to(conn, contact_id: int, handle: str) -> str:
     return match
 
 
+# ---------- names for numbers and emails (Mobile, Home, Work) ----------
+
+HANDLE_LABELS = ("Mobile", "iPhone", "Home", "Work", "Main", "School", "Other")
+LABEL_LEN = 30
+_ALIASES = {"cell": "Mobile", "cell phone": "Mobile", "mobile phone": "Mobile"}
+
+
+def clean_label(text: str | None) -> str | None:
+    """A name for a number or email: spaces tidied; the usual ones in their usual spelling
+    ("mobile" -> "Mobile", "iphone" -> "iPhone", "cell" -> "Mobile"); Apple's built-in
+    form (_$!<Home>!$_) unwrapped. Empty -> None (no name)."""
+    raw = (text or "").strip()
+    m = re.fullmatch(r"_\$!<(.*)>!\$_", raw)
+    name = " ".join((m.group(1) if m else raw).split())
+    if not name:
+        return None
+    low = name.casefold()
+    known = next((k for k in HANDLE_LABELS if k.casefold() == low), None) or _ALIASES.get(low)
+    if known:
+        return known
+    if len(name) > LABEL_LEN:
+        raise UserError(f"A name for a number or email is {LABEL_LEN} characters at most")
+    return name
+
+
+def handle_labels(conn, contact_id: int) -> dict[str, str]:
+    """Their numbers' and emails' names, by the number or email (normalized)."""
+    return {r["handle"]: r["label"] for r in conn.execute(
+        "SELECT handle, label FROM handle_labels WHERE contact_id = ?", (contact_id,))}
+
+
+def labels_by_contact(conn) -> dict[int, dict[str, str]]:
+    out: dict[int, dict[str, str]] = {}
+    for r in conn.execute("SELECT contact_id, handle, label FROM handle_labels"):
+        out.setdefault(r["contact_id"], {})[r["handle"]] = r["label"]
+    return out
+
+
+def numbers(conn, contact_id: int) -> list[dict]:
+    """A person's numbers and emails, the one messages go to first: {handle, label (or
+    None), main, kind: phone | email}. [] for a group chat."""
+    contact = get_contact(conn, contact_id)
+    if contact["kind"] != "person":
+        return []
+    names = handle_labels(conn, contact_id)
+    return [{"handle": h, "label": names.get(_norm(h)), "main": i == 0, "kind": "email" if "@" in h else "phone"}
+            for i, h in enumerate([contact["handle"], *extra_handles(conn, contact_id)])]
+
+
+def number_text(n: dict) -> str:
+    """"Mobile: +12065550101" (or just the number without a name)."""
+    return f"{n['label']}: {n['handle']}" if n["label"] else n["handle"]
+
+
+def set_handle_labels(conn, contact_id: int, labels: dict, *, only_missing: bool = False,
+                      commit: bool = True) -> dict[str, str]:
+    """Name some of their numbers or emails ({handle: label}, any format; an empty label
+    removes the name). only_missing: leave ones that have a name alone (imports). Returns
+    their names by normalized handle."""
+    contact = get_contact(conn, contact_id)
+    if contact["kind"] != "person":
+        raise UserError("Group chats have one id; names are for a person's numbers and emails")
+    theirs = {_norm(h) for h in [contact["handle"], *extra_handles(conn, contact_id)]}
+    for handle, label in labels.items():
+        key = _norm(handle or "")
+        if key not in theirs:
+            raise UserError(f"{handle} isn't one of {contact['name']}'s numbers or emails")
+        name = clean_label(label)
+        if name is None:
+            if not only_missing:
+                conn.execute("DELETE FROM handle_labels WHERE contact_id = ? AND handle = ?", (contact_id, key))
+        else:
+            verb = "INSERT OR IGNORE" if only_missing else "INSERT OR REPLACE"
+            conn.execute(f"{verb} INTO handle_labels (contact_id, handle, label) VALUES (?, ?, ?)",
+                         (contact_id, key, name))
+    if commit:
+        conn.commit()
+    return handle_labels(conn, contact_id)
+
+
 def all_handles(conn) -> dict[int, list[str]]:
     """Every person's numbers and emails, main one first."""
     out: dict[int, list[str]] = {}
@@ -176,6 +257,10 @@ def set_other_handles(conn, contact_id: int, handles, *, commit: bool = True) ->
     conn.execute("DELETE FROM contact_handles WHERE contact_id = ?", (contact_id,))
     conn.executemany("INSERT INTO contact_handles (contact_id, handle) VALUES (?, ?)",
                      [(contact_id, h) for h in keep])
+    # names of numbers they no longer have go too
+    kept = seen
+    for gone in set(handle_labels(conn, contact_id)) - kept:
+        conn.execute("DELETE FROM handle_labels WHERE contact_id = ? AND handle = ?", (contact_id, gone))
     if commit:
         conn.commit()
     return keep
@@ -209,7 +294,7 @@ def _check_timezone(name: str) -> str | None:
 def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str | None = None,
                 service: str | None = None, nickname: str | None = None,
                 other_handles=(), first_name: str | None = None,
-                last_name: str | None = None) -> int:
+                last_name: str | None = None, labels: dict | None = None) -> int:
     name, handle = name.strip(), handle.strip()
     if not name or not handle:
         raise UserError("Name and handle can't be empty")
@@ -229,12 +314,14 @@ def add_contact(conn, name: str, handle: str, kind: str = "person", notes: str |
         (name, kind, handle, (notes or "").strip() or None, service, _clean(nickname),
          _clean(first_name), _clean(last_name)),
     )
-    if other_handles:
-        try:
+    try:
+        if other_handles:
             set_other_handles(conn, cur.lastrowid, other_handles, commit=False)
-        except UserError:
-            conn.rollback()
-            raise
+        if labels:
+            set_handle_labels(conn, cur.lastrowid, labels, commit=False)
+    except UserError:
+        conn.rollback()
+        raise
     conn.commit()
     return cur.lastrowid
 

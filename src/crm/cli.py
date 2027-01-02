@@ -343,6 +343,8 @@ def build_parser() -> argparse.ArgumentParser:
     ca.add_argument("--also", action="append", default=[], metavar="HANDLE",
                     help="another number or email they use (repeat for more); their activity "
                          "counts all of them, messages go to the main one")
+    ca.add_argument("--label", metavar="NAME",
+                    help="what their number or email is: Mobile, Home, Work… (crm contact numbers names the rest)")
     ca.add_argument("--service", choices=["imessage", "sms"],
                     help="how to text this person (default: detected by sync-stats, else iMessage)")
     ca.add_argument("--tag", action="append", default=[], metavar="TAG",
@@ -460,6 +462,17 @@ def build_parser() -> argparse.ArgumentParser:
     cw.add_argument("--yes", action="store_true", help="switch everyone listed without asking")
     cw.add_argument("--keep", type=int, nargs="+", metavar="ID",
                     help="keep these people on Messages and stop suggesting WhatsApp for them")
+    cnum = _command(csub, "numbers", "their numbers and emails, and what each one is: Mobile, Home, Work…",
+                    "With just an id, lists them (the one messages go to first). With a number or email "
+                    "of theirs (any format) and a name, names it: Mobile, iPhone, Home, Work, Main, "
+                    "School, Other, or your own words. --clear takes the name off. Importing from "
+                    "Contacts or a vCard brings the names in too.",
+                    ["crm contact numbers 4", "crm contact numbers 4 +12065550101 Mobile",
+                     'crm contact numbers 4 sam@work.com "Work email"', "crm contact numbers 4 +12065550101 --clear"])
+    cnum.add_argument("id", type=int, help="contact id (from crm contact list)")
+    cnum.add_argument("handle", nargs="?", metavar="PHONE|EMAIL", help="one of their numbers or emails")
+    cnum.add_argument("label", nargs="?", metavar="NAME", help="what it is: Mobile, Home, Work…")
+    cnum.add_argument("--clear", action="store_true", help="take the name off")
     cnd = _command(csub, "not-duplicates", "two people aren't the same: stop suggesting them",
                    examples=["crm contact not-duplicates 4 9", "crm contact not-duplicates 4 9 --undo"])
     cnd.add_argument("a", type=int)
@@ -1794,7 +1807,8 @@ def _contact(args, conn, settings, today) -> int:
             handle = chats.resolve_id(conn, settings, handle)
         new_id = manage.add_contact(conn, args.name, handle, kind, args.notes, args.service,
                                     args.nickname, other_handles=args.also,
-                                    first_name=args.first, last_name=args.last)
+                                    first_name=args.first, last_name=args.last,
+                                    labels={handle: args.label} if args.label and kind == "person" else None)
         given = sum(tags.tag_contacts(conn, t, [new_id])["added"] for t in args.tag)
         extra = f" Tags gave them {given} holiday(s)." if given else ""
         hint = (f"crm occasion add {new_id} holiday Christmas" if kind == "group"
@@ -1931,6 +1945,17 @@ def _contact(args, conn, settings, today) -> int:
                 print("Cancelled (crm contact whatsapp --keep <id> stops suggesting someone)")
                 return 1
         print(f"Switched {onetap.switch(conn, [r['id'] for r in rows], today)} to WhatsApp one-tap sends")
+    elif args.action == "numbers":
+        if args.handle and (args.label is None) == (not args.clear):
+            raise manage.UserError("Give a name for it (Mobile, Home, Work…), or --clear")
+        if args.handle:
+            manage.set_handle_labels(conn, args.id, {args.handle: "" if args.clear else args.label})
+        rows = manage.numbers(conn, args.id)
+        if not rows:
+            raise manage.UserError("Group chats have one id; numbers and emails are for people")
+        for n in rows:
+            where = "  (messages go here)" if n["main"] and len(rows) > 1 else ""
+            print(f"{(n['label'] or '-'):<12} {n['handle']}{where}")
     elif args.action == "not-duplicates":
         merge.not_duplicates(conn, args.a, args.b, undo=args.undo)
         print("They'll be suggested again." if args.undo else "Won't suggest them again.")

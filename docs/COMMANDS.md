@@ -32,6 +32,7 @@ crm export                                  # readable CSV backup (unencrypted; 
 crm contact add "Sam Rivera" +12065550199 --notes "Gym buddy"
 crm contact add "Sam Rivera" +12065550199 --also sam@icloud.com   # other numbers / emails they use
 crm contact edit 4 --also +12065550188 --drop old@example.com
+crm contact numbers 4 +12065550101 Mobile             # what each one is (Home, Work…; --clear); numbers 4 lists them
 crm occasion add 1 birthday 1990-06-02     # or MM-DD; add --lead-days 7 for more notice
 crm occasion add 1 holiday Christmas       # any name from crm holiday list
 crm occasion add 1 custom 06-01 --label Graduation --template "Congrats, {first}!"

@@ -119,6 +119,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M91 | Closed contributions | None (GitHub only) |
 | M92 | Time zones from a city, and WhatsApp nudges | Texts you (CRM_MY_HANDLE) only; sends nothing to anyone else |
 | M93 | Labels and tags on events; picking tags from a list | None (messages after an event are drafts until approved) |
+| M94 | What each number and email is | None (names only; nothing is sent) |
 
 ### M1. Setup and encryption
 
@@ -1539,8 +1540,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 32 passed`, `Tests 258 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 258 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 33 passed`, `Tests 261 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 261 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -2017,6 +2018,29 @@ start: check its backup appears). The demo (`make demo`) has labelled events and
 | 93.16 | `crm event with 3 --tag "Book club"`; `crm event tag 3 "Book club 2026" --met`; `crm event add "Club night" --tag "Book club" --label Friends` | "Added N (M already there)"; "Tagged …"; a new event with everyone tagged Book club, labelled Friends | |
 | 93.17 | `crm export` → `events.csv` | A labels column ("Birthday party; Work") | |
 | 93.18 | Ask "How do I put labels on an event?" | Help → Events, with the labels and tags lines | |
+
+### M94. What each number and email is
+
+About 15 minutes. Needs `make restart` and `cd web && npm run build` after pulling (migration 0046 runs on
+start: check its backup appears). Use the demo (`make demo`) or a test contact for 94.1–94.9; 94.10–94.12 read your
+own Contacts app (names only come in, nothing is changed there).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 94.1 | A contact with two numbers or an email → Edit | **What each one is (optional)** lists each one, the first marked "messages go here"; typing offers Mobile, iPhone, Home, Work… | |
+| 94.2 | Name the first `mobile`, the email `Work email`; Save | "Sends to Mobile: …"; **Messages go to** lists "Mobile: …" and "Work email: …" | |
+| 94.3 | Edit → add a number to Other numbers (`, +1 206 555 0199`), name it `Home` in its box; Save | Its box appears as you type it; saved with the new number named Home | |
+| 94.4 | **Messages go to** → the Home number | "Sends to Home: …"; the old main one still says Mobile | |
+| 94.5 | Edit → empty the Home box; Save | The number shows without a name | |
+| 94.6 | Edit → take the email out of Other numbers; Save; add it back; Save | It comes back without its name | |
+| 94.7 | Contacts → **New contact**: a name, a number, What it is `iPhone` | Their page says "Sends to iPhone: …" | |
+| 94.8 | A name over 30 characters, or a group chat's Edit | Refused with "30 characters at most"; a group chat has no What each one is | |
+| 94.9 | `crm contact numbers 4`; `crm contact numbers 4 <a number of theirs> Home`; `--clear`; `crm contact show numbers --name <them>` | The list ("messages go here" on the main one when there are several); "Home  …"; "-  …"; "Home: …, …" | |
+| 94.10 | Contacts → Import → from the Contacts app, Who: only people I have | People whose numbers have no name yet show "name +1…: Mobile" (and Home, Work…) as changes | |
+| 94.11 | Import a couple of them; open one | Their numbers carry the Contacts app's names (a custom label like "Lagos line" too); a number with no label there has no name here | |
+| 94.12 | Name one of theirs differently in Carmen, import them again | Yours is kept; nothing left to change shows them as "already here" | |
+| 94.13 | Merge two test contacts where the other has a named number | The kept contact has it, with its name | |
+| 94.14 | Ask "How do I label a number as mobile?" | Help → Numbers and emails, linking to Contacts | |
 
 ## 3. When to run what
 

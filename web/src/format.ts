@@ -1,5 +1,8 @@
 import type { SendResult, TagChanges } from './types.ts'
 
+/** The usual names for a number or email (any other words work too). */
+export const NUMBER_NAMES = ['Mobile', 'iPhone', 'Home', 'Work', 'Main', 'School', 'Other']
+
 /** "family, college" -> ["family", "college"] */
 export function splitTags(text: string): string[] {
   return text.split(',').map((t) => t.trim()).filter(Boolean)

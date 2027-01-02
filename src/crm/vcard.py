@@ -7,8 +7,9 @@ in only the people you care about. An update only fills gaps (a missing birthday
 anniversary, nickname, or another of their numbers / emails); it never overwrites anything.
 Every number and email on a card is kept, so their activity counts whichever one they use.
 
-Read: names, nickname, phone numbers, emails, birthday, anniversary and groups
-(CATEGORIES). Ignored: photos, addresses, notes and everything else.
+Read: names, nickname, phone numbers and emails with their names (Mobile, Home, Work, or
+Apple's own words), birthday, anniversary and groups (CATEGORIES). Ignored: photos,
+addresses, notes and everything else.
 """
 
 from __future__ import annotations
@@ -24,6 +25,9 @@ from .errors import UserError
 
 APPLE_NO_YEAR = 1604        # Apple Contacts' year for a birthday without one
 MOBILE_TYPES = {"cell", "mobile", "iphone"}
+# a vCard TYPE -> the name it gives a number or email, first match wins
+TYPE_LABELS = (("iphone", "iPhone"), ("cell", "Mobile"), ("mobile", "Mobile"), ("main", "Main"),
+               ("home", "Home"), ("work", "Work"), ("school", "School"), ("other", "Other"))
 WHO = ("all", "new", "existing")   # preview filter: everyone, only new people, only people you have
 
 
@@ -39,6 +43,19 @@ class Card:
     birthday: str | None = None      # MM-DD or YYYY-MM-DD
     anniversary: str | None = None
     groups: list[str] = field(default_factory=list)
+    labels: dict[str, str] = field(default_factory=dict)   # normalized handle -> its name
+
+
+def _type_label(types: set[str]) -> str | None:
+    return next((label for t, label in TYPE_LABELS if t in types), None)
+
+
+def _name_of(value: str, types: set[str], group: str, labels: dict[str, str]) -> str | None:
+    """An X-ABLabel on the same item wins over the TYPE ("item1.X-ABLabel:Lagos line")."""
+    try:
+        return manage.clean_label(labels.get(group)) if group and labels.get(group) else _type_label(types)
+    except UserError:                  # too long: fall back to the type
+        return _type_label(types)
 
 
 # ---------- parsing ----------
@@ -103,13 +120,14 @@ def parse(text: str) -> list[Card]:
     card: Card | None = None
     labels: dict[str, str] = {}       # Apple: item2.X-ABLabel:_$!<Anniversary>!$_
     dates: dict[str, str] = {}        # item2.X-ABDATE:2015-06-20
+    items: list[tuple[str, set[str], str]] = []   # each TEL / EMAIL with its item group
     for line in _unfold(text):
         parsed = _split_line(line)
         if not parsed:
             continue
         group, prop, params, value = parsed
         if prop == "BEGIN" and value.strip().upper() == "VCARD":
-            card, labels, dates = Card(), {}, {}
+            card, labels, dates, items = Card(), {}, {}, []
             continue
         if card is None:
             continue
@@ -117,6 +135,11 @@ def parse(text: str) -> list[Card]:
             for g, when in dates.items():
                 if "anniversary" in labels.get(g, "").lower() and not card.anniversary:
                     card.anniversary = _date(when)
+            for value, types, g in items:
+                name = _name_of(value, types, g, labels)
+                key = normalize_handle(value)
+                if name and key:
+                    card.labels.setdefault(key, name)
             cards.append(card)
             card = None
             continue
@@ -135,8 +158,10 @@ def parse(text: str) -> list[Card]:
             card.company = True
         elif prop == "TEL" and value:
             card.phones.append((value, params.get("type", set())))
+            items.append((value, params.get("type", set()), group))
         elif prop == "EMAIL" and value:
             card.emails.append((value, params.get("type", set())))
+            items.append((value, params.get("type", set()) - {"internet", "pref"}, group))
         elif prop == "BDAY":
             card.birthday = _date(value)
         elif prop == "ANNIVERSARY":
@@ -193,6 +218,7 @@ def preview(conn, text: str, *, name: str | None = None, with_birthday: bool = F
         known[cid] = {normalize_handle(h) for h in handles}
         for key in known[cid]:
             existing.setdefault(key, people[cid])
+    named = manage.labels_by_contact(conn)
     kinds = {(r["contact_id"], r["kind"]) for r in conn.execute(
         "SELECT contact_id, kind FROM occasions WHERE kind IN ('birthday', 'anniversary')")}
 
@@ -204,6 +230,7 @@ def preview(conn, text: str, *, name: str | None = None, with_birthday: bool = F
                "first_name": card.first_name or None, "last_name": card.last_name or None,
                "handle": handles[0] if handles else None,
                "other_handles": handles[1:], "birthday": card.birthday,
+               "labels": {h: card.labels[normalize_handle(h)] for h in handles if normalize_handle(h) in card.labels},
                "anniversary": card.anniversary, "groups": card.groups,
                "contact": None, "status": "new", "changes": [], "reason": None,
                "last_messaged": None}
@@ -226,10 +253,15 @@ def preview(conn, text: str, *, name: str | None = None, with_birthday: bool = F
                 row["changes"].append(f"anniversary {card.anniversary}")
             if card.nickname and not match["nickname"]:
                 row["changes"].append(f"nickname {card.nickname}")
+            theirs = set(known[match["id"]])
             for h in handles:  # their other numbers / emails, unless someone else has them
                 key = normalize_handle(h)
                 if key not in known[match["id"]] and existing.get(key, match) is match:
                     row["changes"].append(f"also {h}")
+                    theirs.add(key)
+            for h, label in row["labels"].items():   # names for numbers that have none yet
+                if normalize_handle(h) in theirs and normalize_handle(h) not in named.get(match["id"], {}):
+                    row["changes"].append(f"name {h}: {label}")
             row.update(status="update" if row["changes"] else "same",
                        reason=None if row["changes"] else "already here")
         if row["status"] in ("new", "update"):
@@ -277,7 +309,8 @@ def apply(conn, text: str, indexes, *, tag_names=(), groups_as_tags: bool = Fals
                 cid = manage.add_contact(conn, row["name"], row["handle"],
                                          nickname=row["nickname"],
                                          other_handles=row["other_handles"],
-                                         first_name=row["first_name"], last_name=row["last_name"])
+                                         first_name=row["first_name"], last_name=row["last_name"],
+                                         labels=row["labels"])
                 if row["birthday"]:
                     manage.add_occasion(conn, cid, "birthday", row["birthday"])
                 if row["anniversary"]:
@@ -285,17 +318,22 @@ def apply(conn, text: str, indexes, *, tag_names=(), groups_as_tags: bool = Fals
                 result["added"].append({"id": cid, "name": row["name"]})
             else:
                 cid = row["contact"]["id"]
-                also = []
+                also, names = [], {}
                 for change in row["changes"]:
                     what, value = change.split(" ", 1)
                     if what == "nickname":
                         manage.edit_contact(conn, cid, nickname=value)
                     elif what == "also":
                         also.append(value)
+                    elif what == "name":
+                        handle, label = value.split(": ", 1)
+                        names[handle] = label
                     else:
                         manage.add_occasion(conn, cid, what, value)
                 if also:
                     manage.set_other_handles(conn, cid, [*manage.extra_handles(conn, cid), *also])
+                if names:
+                    manage.set_handle_labels(conn, cid, names, only_missing=True)
                 result["updated"].append({"id": cid, "name": row["contact"]["name"],
                                           "changes": row["changes"]})
             for t in [*tag_names, *(row["groups"] if groups_as_tags else [])]:

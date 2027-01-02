@@ -260,6 +260,8 @@ in for 30 days, through restarts. So far it has:
   local model is set up. Report has a **You start** column.
 - **Import contacts:** Contacts → Import from Contacts (.vcf): choose an exported vCard
   file, narrow it (name, birthday, messaged recently), untick anyone, add tags, import.
+  What each number and email is (Mobile, Home, Work) comes in too; for someone you
+  already have, it only names numbers of theirs that have no name yet.
 - **Settings** (bottom of the menu): its sections are listed down the left (along the top on
   a phone) and shown one at a time: Appearance (theme, accent colour, font, text size), Dates
   and times, Lists, Reach-out reminders, Daily run, Phone, Export (your contacts as a .vcf),
@@ -643,6 +645,18 @@ one you pick becomes their main handle; the others still count as being in touch
 can't take SMS, so a contact set to SMS goes back to iMessage when you pick an email.
 `crm contact edit 4 --send-to maya@example.com` does the same.
 
+**What each one is.** Name their numbers and emails like the Contacts app does: on their
+page → Edit → **What each one is**, one box for each (Mobile, iPhone, Home, Work, Main,
+School, Other, or your own words, like "Lagos line"); a number added in the same edit can
+be named right away, and an empty box takes the name off. New contact has a **What it is**
+box for the first one. Their page then says "Sends to Mobile: +1 206…", and Messages go to
+lists them by name. A name stays with its number: when it becomes the one messages go to,
+or moves to them in a merge; a number you take off loses its name. Importing from the
+Contacts app or a vCard brings the names in (Apple's own, or the card's Mobile, Home,
+Work), and importing again names any of theirs that have none, never changing one you set.
+`crm contact numbers 4` lists them; `crm contact numbers 4 +12065550101 Mobile` names one
+(`--clear` takes it off); `crm contact add … --label Mobile`; `crm contact show numbers`.
+
 ### Sending on WhatsApp (one tap)
 
 WhatsApp has no way for another app to send for you (and automating it breaks its terms),
@@ -811,7 +825,7 @@ an unknown id or name.
 |---|---|
 | Outbox | `GET /outbox` (with `tag_choices` and notes), `PATCH /outbox/{id}`, `POST /outbox/{id}/approve` · `skip` · `unskip` · `redraft` · `reroll` · `choose` · `resolve` · `send` (approved and due: sends now), `POST /outbox/bulk` (`preview: true` lists without changing), `GET /status` (paused, dry run) |
 | Web login | `GET` / `POST` / `DELETE /session` (the web app's cookie; scripts use the header) |
-| Contacts | `GET /contacts` (with tags), `GET /contacts/stale`, `GET /contacts/{id}` (tags, occasions with next dates, last contact, recent messages), `POST /contacts` (can take `tags`, `nickname`, `wants_personal`), `PATCH /contacts/{id}` (`tags` replaces the list), `DELETE /contacts/{id}?confirm=true` |
+| Contacts | `GET /contacts` (with tags), `GET /contacts/stale`, `GET /contacts/{id}` (tags, occasions with next dates, last contact, recent messages, `handles`: each number and email with its `label`, `main` and `kind`), `POST /contacts` (can take `tags`, `nickname`, `wants_personal`, `handle_labels`: `{"+12065550101": "Mobile"}`), `PATCH /contacts/{id}` (`tags` replaces the list; `handle_labels` names the ones given, "" takes a name off), `DELETE /contacts/{id}?confirm=true` |
 | Occasions | `GET /occasions` (`?contact_id=`), `GET` / `PATCH` / `DELETE /occasions/{id}`, `POST /contacts/{id}/occasions` (`{"kind": "holiday", "holiday": "Christmas"}` or `{"kind": "birthday", "date": "MM-DD"}`) |
 | One-off messages | `POST /contacts/{id}/messages` (`{"body": "...", "send_on": "YYYY-MM-DD", "label": "..."}`; a draft) |
 | Planning | `POST /plan` (optional `{"today": "YYYY-MM-DD"}`): the new drafts and holiday warnings |
