@@ -724,10 +724,13 @@ def build_parser() -> argparse.ArgumentParser:
     ev = top("event", "events: a party, a dinner, a wedding, and who you saw or met there",
              "Being at a past event with someone counts as being in touch. Events show on the "
              "calendar and on each person's timeline; mark who you met there. With a message after "
-             "(--message), the day after it a draft is made for everyone there, to approve as usual.",
+             "(--message), the day after it a draft is made for everyone there, to approve as usual. "
+             "Labels (Work, Family) are the event's own, to find it by; tags are your contacts': add "
+             "everyone with one (with --tag), or give everyone there one (tag).",
              ['crm event add "Jo\'s birthday party" --on 2026-12-05 --time 7pm --at "Jo\'s place" --with 4 5 --met 9',
               'crm event edit 3 --message "So good to see you at {event}, {first}!"',
-              "crm event list", "crm event show 3"])
+              'crm event with 3 --tag "Book club"', 'crm event tag 3 "Tech Conf 2026" --met',
+              "crm event label 3 Work", "crm event list --label Work", "crm event show 3"])
     esub = ev.add_subparsers(dest="action", metavar="<action>", required=True)
     ea = _command(esub, "add", "add an event",
                   examples=['crm event add "Team dinner" --on yesterday --with 4 5',
@@ -744,8 +747,28 @@ def build_parser() -> argparse.ArgumentParser:
                     help="contact ids of who's going or was there")
     ea.add_argument("--met", type=int, nargs="+", default=[], metavar="ID",
                     help="contact ids of people you met there")
-    el = _command(esub, "list", "every event, newest first", examples=["crm event list", "crm event list --search jo"])
-    el.add_argument("--search", help="words in the name, place, notes or a person's name")
+    ea.add_argument("--tag", action="append", default=[], metavar="TAG",
+                    help="add everyone with this contact tag too (repeat for more)")
+    ea.add_argument("--label", action="append", default=[], metavar="LABEL",
+                    help="a label for the event: Work, Family (repeat for more)")
+    el = _command(esub, "list", "every event, newest first",
+                  examples=["crm event list", "crm event list --search jo", "crm event list --label Work"])
+    el.add_argument("--search", help="words in the name, place, notes, a label or a person's name")
+    el.add_argument("--label", help="only events with this label")
+    _command(esub, "labels", "every event label, with how many events have it", examples=["crm event labels"])
+    elab = _command(esub, "label", "put labels on an event (its own, to find it by; not contact tags)",
+                    examples=["crm event label 3 Work", 'crm event label 3 Family "Birthday party"'])
+    elab.add_argument("event", type=int)
+    elab.add_argument("labels", nargs="+", metavar="LABEL")
+    eunl = _command(esub, "unlabel", "take labels off an event", examples=["crm event unlabel 3 Work"])
+    eunl.add_argument("event", type=int)
+    eunl.add_argument("labels", nargs="+", metavar="LABEL")
+    etag = _command(esub, "tag", "give everyone at an event a contact tag (made if new), e.g. to keep up with "
+                    "the people from a conference", "Not you. Holidays the tag gives reach them too.",
+                    examples=['crm event tag 3 "Tech Conf 2026"', 'crm event tag 3 "Tech Conf 2026" --met'])
+    etag.add_argument("event", type=int)
+    etag.add_argument("tag")
+    etag.add_argument("--met", action="store_true", help="only the people you met there")
     es = _command(esub, "show", "an event and who was there", examples=["crm event show 3"])
     es.add_argument("event", type=int, help="event id (from crm event list)")
     ee = _command(esub, "edit", "change an event (an empty --at or --notes clears it)",
@@ -776,11 +799,13 @@ def build_parser() -> argparse.ArgumentParser:
     efu.add_argument("event", type=int)
     er = _command(esub, "remove", "delete an event", examples=["crm event remove 3"])
     er.add_argument("event", type=int)
-    ew = _command(esub, "with", "add people who were there (--met: you met them there)",
-                  examples=["crm event with 3 4 5", "crm event with 3 9 --met"])
+    ew = _command(esub, "with", "add people who were there (--met: you met them there; --tag: everyone with a tag)",
+                  examples=["crm event with 3 4 5", "crm event with 3 9 --met", 'crm event with 3 --tag "Book club"'])
     ew.add_argument("event", type=int)
-    ew.add_argument("ids", type=int, nargs="+", metavar="ID")
+    ew.add_argument("ids", type=int, nargs="*", metavar="ID")
     ew.add_argument("--met", action="store_true")
+    ew.add_argument("--tag", action="append", default=[], metavar="TAG",
+                    help="everyone with this contact tag (people, not you or archived ones; repeat for more)")
     ewo = _command(esub, "without", "take people off an event", examples=["crm event without 3 5"])
     ewo.add_argument("event", type=int)
     ewo.add_argument("ids", type=int, nargs="+", metavar="ID")
@@ -2307,26 +2332,30 @@ def _event_line(e) -> str:
     else:
         who = (f"{e['people']} people" if e["people"] != 1 else "1 person") + (f", met {e['met']}" if e["met"] else "")
     after = ", message after" if e["has_follow_up"] else ""
-    return f"#{e['id']:<4} {_event_when(e)}  {e['name']}{where}  ({who}{after})"
+    labels = f"  [{', '.join(e['labels'])}]" if e.get("labels") else ""
+    return f"#{e['id']:<4} {_event_when(e)}  {e['name']}{where}  ({who}{after}){labels}"
 
 
 def _event(args, conn, today) -> int:
     a = args.action
     if a == "add":
+        people = [*args.people, *(events.tagged_people(conn, args.tag) if args.tag else [])]
         eid = events.add(conn, args.name, args.on, today, place=args.place, notes_text=args.notes,
-                         people=args.people, met=args.met, starts_at=args.time, ends_at=args.until,
-                         follow_up=args.message)
-        n = len(set(args.people) | set(args.met))
+                         people=people, met=args.met, starts_at=args.time, ends_at=args.until,
+                         follow_up=args.message, labels=args.label)
+        n = len(set(people) | set(args.met))
         print(f"Event #{eid} added" + (f" with {n} {'person' if n == 1 else 'people'}" if n else ""))
     elif a == "list":
-        rows = events.list_events(conn, args.search, today)
+        rows = events.list_events(conn, args.search, today, args.label)
         if not rows:
-            print("No events" + (" match" if args.search else " yet: crm event add \"...\" --with 4"))
+            print("No events" + (" match" if args.search or args.label else " yet: crm event add \"...\" --with 4"))
         for e in rows:
             print(_event_line(e))
     elif a == "show":
         e = events.get(conn, args.event, today)
         print(f"#{e['id']} {e['name']}, {_event_when(e)}" + (f", at {e['place']}" if e["place"] else ""))
+        if e["labels"]:
+            print(f"  Labels: {', '.join(e['labels'])}")
         if e["notes"]:
             print(f"  {e['notes']}")
         if e["follow_up"]:
@@ -2348,8 +2377,30 @@ def _event(args, conn, today) -> int:
         events.remove(conn, args.event)
         print(f"Removed event #{args.event}")
     elif a == "with":
-        n = events.add_people(conn, args.event, args.ids, met=args.met)
-        print(f"Added {n}" + (f" ({len(args.ids) - n} already there)" if n < len(set(args.ids)) else ""))
+        if not args.ids and not args.tag:
+            raise manage.UserError("Say who: contact ids, or --tag NAME")
+        n = events.add_people(conn, args.event, args.ids, met=args.met) if args.ids else 0
+        already = len(set(args.ids)) - n
+        if args.tag:
+            r = events.add_tagged(conn, args.event, args.tag, met=args.met)
+            n, already = n + r["added"], already + r["already"]
+        print(f"Added {n}" + (f" ({already} already there)" if already else ""))
+    elif a == "tag":
+        r = events.tag_people(conn, args.event, args.tag, met_only=args.met)
+        extra = f"; holidays {_changes(r)}" if r["added"] else ""
+        print(f"Tagged {r['tagged']} {args.tag}" + (f" ({r['already']} had it already)" if r["already"] else "")
+              + extra)
+    elif a == "label":
+        print(f"Labels: {', '.join(events.add_labels(conn, args.event, args.labels))}")
+    elif a == "unlabel":
+        left = events.remove_labels(conn, args.event, args.labels)
+        print(f"Labels: {', '.join(left)}" if left else "No labels left")
+    elif a == "labels":
+        rows = events.all_labels(conn)
+        if not rows:
+            print("No event labels yet: crm event label <event id> Work")
+        for r in rows:
+            print(f"{r['name']:<24} {r['events']} event(s)")
     elif a == "without":
         print(f"Took {events.remove_people(conn, args.event, args.ids)} off")
     elif a == "met":

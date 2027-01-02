@@ -5,6 +5,14 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 
 ## v6 (in progress)
 
+- **Labels and tags on events, and picking tags from a list:** an event can have labels of
+  its own (Work, Family, Wedding) to find it by: on its card, page and the calendar, a
+  **Label** filter on the Events page, and `crm event label`, `unlabel`, `labels`,
+  `list --label`. **Add people** (and New event) can pick a **Tag** and select everyone
+  with it (`crm event with 3 --tag "Book club"`); **Tag everyone** gives everyone there,
+  or only the people you met there, a contact tag (`crm event tag 3 "Tech Conf 2026"
+  --met`). New contact and Edit offer your tags to tap instead of a comma-separated box.
+  `events.csv` gains a labels column. Migration 0045.
 - **Type a city for a time zone, and WhatsApp texts when it's time:** every time zone box
   (and `crm contact zone`, `crm tag zone`, `--timezone`) takes a city, looked up on this Mac
   from a built-in list of 34,000 places (GeoNames); "Portland" shows both Portlands with the

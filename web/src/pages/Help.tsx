@@ -133,7 +133,10 @@ export default function Help() {
             on each person’s timeline. A <strong>Message after</strong> is drafted for everyone there the day
             after, to approve in Drafts. <Link to="/events/import">Import from Calendar</Link> brings in events from
             this Mac’s Calendar app (title, time, place and attendees who are your contacts; never notes), each
-            only once.</dd>
+            only once. <strong>Labels</strong> (Work, Family) are an event’s own, to find it by (<strong>Label</strong>{' '}
+            on the Events page). To add everyone with a tag, pick the <strong>Tag</strong> in Add people and select
+            everyone tagged with it; <strong>Tag everyone</strong> gives everyone there (or only who you met) a
+            contact tag, so the crowd from a conference becomes one you can keep up with.</dd>
           <dt><Link to="/contacts">Contacts</Link></dt>
           <dd>Everyone in a table: photo, tags, last in touch, rhythm (slipping or on rhythm) and messages; click a
             column to sort. Tick people to tag them, set how often to reach out, put them in a circle or give them

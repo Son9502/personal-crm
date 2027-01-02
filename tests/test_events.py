@@ -130,11 +130,11 @@ def test_a_past_event_counts_as_in_touch(env):
 def test_on_the_calendar(env):
     _, conn = env
     sam, ana, _ = _people(conn)
-    eid = events.add(conn, "Dinner", "2026-12-05", TODAY, place="Downtown", people=[sam, ana])
+    eid = events.add(conn, "Dinner", "2026-12-05", TODAY, place="Downtown", people=[sam, ana], labels=["Work"])
     events.add(conn, "Later", "2027-02-01", TODAY)
     found = [e for e in agenda.events(conn, date(2026, 12, 1), date(2026, 12, 31), TODAY) if e["kind"] == "event"]
     assert found == [{"day": "2026-12-05", "kind": "event", "title": "Dinner", "event_id": eid,
-                      "people": 2, "detail": "Downtown", "time": None, "ends": None}]
+                      "people": 2, "detail": "Downtown", "time": None, "ends": None, "labels": ["Work"]}]
     assert agenda.describe(found[0]) == f"Dinner at Downtown (event #{eid}, 2 people)"
 
 
@@ -223,13 +223,14 @@ def test_export(env, tmp_path):
     from crm import export
     _, conn = env
     sam, ana, _ = _people(conn)
-    eid = events.add(conn, "Dinner", "2026-12-05", TODAY, place="Downtown", people=[sam], met=[ana])
+    eid = events.add(conn, "Dinner", "2026-12-05", TODAY, place="Downtown", people=[sam], met=[ana],
+                     labels=["Work", "Dinner"])
     events.set_person(conn, eid, sam, note="new job")
     counts = export.export_all(conn, tmp_path / "out")
     assert counts["events.csv"] == 1
     text = (tmp_path / "out" / "events.csv").read_text()
-    assert "id,name,day,starts,ends,place,notes,message_after,people" in text
-    assert "Dinner,2026-12-05,,,Downtown,,,Ana Diaz (met there); Sam Lee: new job" in text
+    assert "id,name,day,starts,ends,place,notes,message_after,people,labels" in text
+    assert "Dinner,2026-12-05,,,Downtown,,,Ana Diaz (met there); Sam Lee: new job,Dinner; Work" in text
 
 
 

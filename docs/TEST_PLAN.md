@@ -118,6 +118,7 @@ smoke tests), and what each test file covers. This plan is for the **manual** te
 | M90 | Ask about Carmen: how-tos, commands, the Report | None (it only reads) |
 | M91 | Closed contributions | None (GitHub only) |
 | M92 | Time zones from a city, and WhatsApp nudges | Texts you (CRM_MY_HANDLE) only; sends nothing to anyone else |
+| M93 | Labels and tags on events; picking tags from a list | None (messages after an event are drafts until approved) |
 
 ### M1. Setup and encryption
 
@@ -1538,8 +1539,8 @@ About 3 minutes. Needs `cd web && npm install` once after pulling (Vitest is new
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 68.1 | `cd web && npm test` | `Test Files 30 passed`, `Tests 248 passed`, in a few seconds | |
-| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 248 passed each time | |
+| 68.1 | `cd web && npm test` | `Test Files 32 passed`, `Tests 258 passed`, in a few seconds | |
+| 68.2 | `TZ=UTC npm test`, then `TZ=Pacific/Kiritimati npm test`, then `TZ=America/Los_Angeles npm test` | 258 passed each time | |
 | 68.3 | `npx vitest`, then in `src/connectionsShared.ts` change Spread out's `scale: 1.7` to `0.9` and save | Re-runs by itself; "dense < normal < spread" fails. Undo the change: it passes again. Press `q` to stop | |
 | 68.4 | Open the PR's checks (`gh pr checks`) | The web job has a **Tests (Vitest)** step, passed | |
 | 68.5 | `npm run build`, `make restart`; Calendar: click an event, a holiday and a birthday chip | Each opens its page, as before (the chip links moved to `calendarLinks.ts`) | |
@@ -1990,6 +1991,32 @@ never to the contact, and nothing is sent on WhatsApp for you.
 | 92.16 | Settings → WhatsApp texts **Off** | The draft no longer says when Carmen texts you; no text comes; the morning digest still lists it on its day | |
 | 92.17 | `CRM_PAUSE=1` in .env, `make restart`, repeat 92.9–92.10 | No text; `CRM_PAUSE` removed, `make restart` | |
 | 92.18 | Ask "Will Carmen text me when to send a WhatsApp message?" and "Can I type a city for a time zone?" | Help → Sending on WhatsApp (with the nudge texts), then Time zones (type their city) | |
+
+### M93. Labels and tags on events; picking tags from a list
+
+About 15 minutes. Needs `make restart` and `cd web && npm run build` after pulling (migration 0045 runs on
+start: check its backup appears). The demo (`make demo`) has labelled events and tags to try it on.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 93.1 | Contacts → **New contact** | **Tags (optional)** offers your tags as chips (`+ family`…); no comma-separated box | |
+| 93.2 | Tap `+ family`; type `coll` | family becomes a chip with ×; only tags with "coll" are offered; "Enter or Add makes “coll” a new tag" | |
+| 93.3 | Tap the offered `+ college`; type `Tech Conf 2026` and press Enter; press Enter in the empty box | Both chips added; Enter in the box never submits the form | |
+| 93.4 | Type `family` again and press Enter; type `FAMILY` and click into the Name box | Still one family chip (case aside, never twice) | |
+| 93.5 | Type a name and number; **Add** | The contact's page shows family, college and Tech Conf 2026; Tags has a new Tech Conf 2026 tag | |
+| 93.6 | On their page, Edit → Tags: × college; type `work` (a tag you have) and click Save without pressing Enter | Saved with work and without college (a whole tag you typed isn't lost) | |
+| 93.7 | Events → an event → **Edit** → Labels: type `Work`, Enter; tap a label used on another event; Save | The labels show under its name; on its card in Events; on the calendar next to it | |
+| 93.8 | Another event → Edit → Labels: type `work` (lower case) | It's saved as `Work`: the same label keeps one spelling | |
+| 93.9 | Events → **Label** → Work; then search `work` with Any label | Only events labelled Work; search finds them too | |
+| 93.10 | An event → **Add people** → **Tag** → a tag with a few people | Only people with that tag; **Select everyone tagged …** ticks them all; untick one; Add | |
+| 93.11 | The event → **Tag everyone** | The Tag box starts with the event's name; "Tag N people" (not counting you) | |
+| 93.12 | Tick **Only the people I met here** (with one person marked Met here); **Tag 1 person** | "Tagged 1 <tag>."; Tags has the tag with just them | |
+| 93.13 | Tag everyone again with the same tag, unticked | "Tagged N <tag> (1 had it already)." | |
+| 93.14 | Give that tag a holiday (Tags → it → Holidays → Give a holiday); Tag everyone on another event with it | The message says the holidays it gives reach them too | |
+| 93.15 | `crm event labels`; `crm event label 3 Work "Birthday party"`; `crm event unlabel 3 "Birthday party"`; `crm event list --label work` | Every label with its count; "Labels: Birthday party, Work"; "Labels: Work"; the events with Work, with `[Work]` on the line | |
+| 93.16 | `crm event with 3 --tag "Book club"`; `crm event tag 3 "Book club 2026" --met`; `crm event add "Club night" --tag "Book club" --label Friends` | "Added N (M already there)"; "Tagged …"; a new event with everyone tagged Book club, labelled Friends | |
+| 93.17 | `crm export` → `events.csv` | A labels column ("Birthday party; Work") | |
+| 93.18 | Ask "How do I put labels on an event?" | Help → Events, with the labels and tags lines | |
 
 ## 3. When to run what
 

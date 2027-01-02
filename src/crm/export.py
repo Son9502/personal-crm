@@ -189,11 +189,14 @@ def export_all(conn, out_dir: Path) -> dict[str, int]:
                              JOIN contacts c ON c.id = ep.contact_id ORDER BY c.name COLLATE NOCASE"""):
         people.setdefault(r["event_id"], []).append(
             r["name"] + (" (met there)" if r["met"] else "") + (f": {r['note']}" if r["note"] else ""))
+    labels: dict[int, list[str]] = {}
+    for r in conn.execute("SELECT event_id, label FROM event_labels ORDER BY label COLLATE NOCASE"):
+        labels.setdefault(r["event_id"], []).append(r["label"])
     counts["events.csv"] = _write(
         out_dir / "events.csv",
-        ["id", "name", "day", "starts", "ends", "place", "notes", "message_after", "people"],
+        ["id", "name", "day", "starts", "ends", "place", "notes", "message_after", "people", "labels"],
         ([e["id"], e["name"], e["day"], e["starts_at"], e["ends_at"], e["place"], e["notes"], e["follow_up"],
-          "; ".join(people.get(e["id"], []))]
+          "; ".join(people.get(e["id"], [])), "; ".join(labels.get(e["id"], []))]
          for e in conn.execute("SELECT * FROM events ORDER BY day, id")),
     )
     text, counts["contacts.vcf"] = contacts_vcf(conn)

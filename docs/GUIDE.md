@@ -199,7 +199,8 @@ in for 30 days, through restarts. So far it has:
   Note / Remind**, their rhythm, details, keep in touch, Edit, Merge, Archive), beside five
   tabs: **Overview** (waiting to send, write a message, notes, reminders and how you met),
   **Activity**, **Timeline**, **Messages & dates** (occasions and their messages) and **People & gifts**
-  (family, gift ideas, connections). Edit their details and tags, add, edit and remove
+  (family, gift ideas, connections). Edit their details and tags (tap one of your tags to
+  add it, or type a new one; New contact works the same way), add, edit and remove
   occasions, see what's waiting to send and their history, and **Write a message**: save it as a draft,
   approve it for a later date, or send it now. Every send shows the exact text and asks
   first, and the menu says when sending is paused or in dry run.
@@ -282,6 +283,18 @@ passed, then **Who was there**. Give it a start and end time if you like; the ca
 shows it. Being at a past event with someone counts as being in touch, the same as a
 logged catch-up, so their reach-out reminder waits. The Events page shows them as cards,
 **Coming up** (soonest first) or **Past** (newest first), each with a few faces.
+
+**Labels and tags.** Give an event **labels** of its own (Work, Family, Wedding; in New
+event or Edit, or `crm event label 3 Work`): tap one you've used before or type a new one.
+They show on its card, page and the calendar, **Label** on the Events page shows only
+those, and search finds them. Labels aren't contact tags and do nothing for the people
+there. Tags work with events the other way round. In **Add people** (or New event), pick a
+**Tag** and **Select everyone tagged …** to add everyone with it (untick anyone who isn't
+coming; `crm event with 3 --tag "Book club"` adds them all; group chats, you and archived
+people are left out). **Tag everyone** on an event gives everyone there (or **only the
+people you met there**) a contact tag, made if new and named after the event to start
+("Tech Conf 2026"), so the crowd becomes one you can message, keep up with or give a
+holiday (`crm event tag 3 "Tech Conf 2026" --met`). You're left out.
 
 **Import from Calendar** (the Events page, or `crm event import`) reads the events in
 this Mac's Calendar app that start between two days (30 days back to 30 ahead to start
@@ -804,6 +817,7 @@ an unknown id or name.
 | Planning | `POST /plan` (optional `{"today": "YYYY-MM-DD"}`): the new drafts and holiday warnings |
 | Holidays | `GET /holidays`, `GET /holidays/{name or id}`, `POST /holidays`, `PATCH` / `DELETE /holidays/{name or id}`, `POST /holidays/{h}/tags`, `DELETE /holidays/{h}/tags/{tag}`, `POST /holidays/{h}/exclusions`, `DELETE /holidays/{h}/exclusions/{contact id}` |
 | Tags | `GET /tags`, `GET` / `POST /tags/{tag}/contacts`, `DELETE /tags/{tag}/contacts/{contact id}`, `PATCH` / `DELETE /tags/{tag}` |
+| Events | `GET /events` (`?q=`, `?label=`), `GET /events/labels`, `POST /events` (can take `labels`, and `tags`: everyone with them is added), `GET` / `PATCH` / `DELETE /events/{id}` (`labels` replaces the list), `POST /events/{id}/people` (`contact_ids` and/or `tags`, `met`), `POST /events/{id}/people/remove`, `PATCH /events/{id}/people/{contact id}`, `POST /events/{id}/tag` (`{"tag", "met_only"}`: give everyone there a contact tag), `POST /events/{id}/follow-ups`, `POST /events/calendar/preview` · `import` |
 | Messages | `GET /messages`, `POST /messages`, `POST /messages/import`, `PATCH` / `DELETE /messages/{id}`; changes return `stale_drafts` to redraft |
 | Ask | `POST /ask` (`{"question", "history": [{"question", "answer"}], "about": {"contact_id"} or {"tag"}}`): `{answer, looked_up: [{tool, args, label, result}], people: [{id, name, due, occasion, drafts, …}], follow_ups, about, model, links: [{label, to}], commands}`; reads only. `POST /ask/stream` (same body): one JSON object a line, `{"type": "step", "label", "done"}` as it works, then `{"type": "answer", …}` (or `{"type": "error", "detail"}`). `GET /ask/starters?contact_id=|tag=`: `{starters, about}`. `GET/POST /ask/feedback`, `DELETE /ask/feedback/{id}`, `DELETE /ask/feedback`: answers marked "Not right?". `GET /status` says whether it's set up (`ask`, `ask_model`) |
 
@@ -854,4 +868,4 @@ import of them to be built.
 | `holidays.csv` | Each holiday's rule, listed dates, greeting, lead days, tags and exclusions |
 | `messages.csv` | Written personal, tag and pool messages |
 | `outbox.csv` | Every draft and sent message, with status and errors |
-| `events.csv` | Every event: day, times, place, notes, message after, and who was there (who you met, your line about them) |
+| `events.csv` | Every event: day, times, place, notes, message after, who was there (who you met, your line about them) and its labels |

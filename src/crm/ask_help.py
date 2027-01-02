@@ -165,10 +165,13 @@ TOPICS: list[tuple[str, str, str, list[str]]] = [
      "video, audio file or PDF: Attach a file on the draft (crm write --attach). SMS refuses PDFs and audio or "
      "video over about 1 MB. Kept encrypted on this Mac.",
      ["/contacts"]),
-    ("Events", "event events party dinner wedding met here calendar import message after",
+    ("Events", "event events party dinner wedding met here calendar import message after label labels "
+     "conference",
      "Events are parties, dinners and weddings: when, where, who's going or was there. Being at a past event "
      "counts as being in touch; Message after drafts a note to everyone there. Import from Calendar brings events "
-     "from this Mac's Calendar app.",
+     "from this Mac's Calendar app. Labels (Work, Family) are the event's own, to find it by; to add everyone "
+     "with a tag, pick the tag in Add people and Select all; Tag everyone gives everyone there (or only who you "
+     "met) a tag.",
      ["/events", "/events/import"]),
     ("Connections and circles", "connections graph circle circles introduced met through whom group chat map",
      "Connections shows who you met through whom and who knows whom. Make circles with New circle; Message on a "

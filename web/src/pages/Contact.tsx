@@ -16,6 +16,8 @@ import PatternsSection from '../components/PatternsSection.tsx'
 import RemindersSection from '../components/RemindersSection.tsx'
 import TimelineSection from '../components/TimelineSection.tsx'
 import HowMetCard from '../components/HowMetCard.tsx'
+import TagPicker from '../components/TagPicker.tsx'
+import { useTagNames } from '../tagNames.ts'
 import { enc, splitTags } from '../format.ts'
 import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm, TimezoneChoices } from '../types.ts'
 import { useAction } from '../useAction.ts'
@@ -415,7 +417,8 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
   const listedZones = new Set([...(tzChoices?.suggested?.zones ?? []), ...(tzChoices?.common ?? [])].map((z) => z.zone))
   const [otherTz, setOtherTz] = useState(Boolean(contact.timezone) && !listedZones.has(contact.timezone ?? ''))
   const [tzCity, setTzCity] = useState<{ zone: string; label: string } | null>(null)
-  const [tags, setTags] = useState(contact.tags.join(', '))
+  const [tags, setTags] = useState<string[]>(contact.tags)
+  const allTags = useTagNames()
   const [others, setOthers] = useState(contact.other_handles.join(', '))
   const [wantsPersonal, setWantsPersonal] = useState(Boolean(contact.wants_personal))
   const [llmPrivate, setLlmPrivate] = useState(Boolean(contact.llm_private))
@@ -444,8 +447,7 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
     if (llmPrivate !== Boolean(contact.llm_private)) changes.llm_private = llmPrivate
     if (terms.trim() !== (contact.terms ?? '')) changes.terms = terms
     if (notes !== (contact.notes ?? '')) changes.notes = notes
-    const newTags = splitTags(tags)
-    if (newTags.join('\n') !== contact.tags.join('\n')) changes.tags = newTags
+    if (tags.join('\n') !== contact.tags.join('\n')) changes.tags = tags
     const newOthers = splitTags(others)
     if (newOthers.join('\n') !== contact.other_handles.join('\n')) changes.other_handles = newOthers
     if (Object.keys(changes).length === 0) { onSaved(); return }
@@ -545,10 +547,7 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
             placeholder="sam@icloud.com, +1 206 555 0199" />
         </div>
       )}
-      <div className="field">
-        <label htmlFor="ed-tags">Tags (comma-separated)</label>
-        <input id="ed-tags" value={tags} onChange={(e) => setTags(e.target.value)} />
-      </div>
+      <TagPicker label="Tags" value={tags} onChange={setTags} options={allTags} />
       <div className="field">
         <label htmlFor="ed-notes">About (shown under the name)</label>
         <textarea id="ed-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)}
