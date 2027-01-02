@@ -3,10 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, del, get, patch, post } from '../api.ts'
 import PeopleChooser from '../components/PeopleChooser.tsx'
 import { fmtDay } from '../prefs.ts'
-import type { Contact, EventDetail, EventPerson } from '../types.ts'
+import type { Contact, EventDetail, EventPerson, EventTagResult } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import FollowUpField from '../components/FollowUpField.tsx'
 import { DEFAULT_FOLLOW_UP, eventWhen, localToday } from '../eventsShared.ts'
+import TagPicker from '../components/TagPicker.tsx'
+import { useLabelNames, useTagNames } from '../tagNames.ts'
 
 /** One event: what, when, where, notes, who's going or was there (who you met, a line
  *  each), and the message after it. */
@@ -19,6 +21,7 @@ export default function EventPage() {
   const [flash, setFlash] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [tagging, setTagging] = useState(false)
   const [picked, setPicked] = useState<number[]>([])
   const [metThem, setMetThem] = useState(false)
   const [dropping, setDropping] = useState<number[]>([])
@@ -73,6 +76,11 @@ export default function EventPage() {
         <div>
           <h1>{ev.name} <span className="id-chip" title="Its id, for crm commands">#{ev.id}</span></h1>
           <p className="muted">{eventWhen(ev)}{ev.place ? ` · ${ev.place}` : ''}{going ? ' · coming up' : ''}</p>
+          {(ev.labels ?? []).length > 0 && (
+            <p className="event-labels" aria-label="Labels">
+              {(ev.labels ?? []).map((l) => <span key={l} className="badge label-badge">{l}</span>)}
+            </p>
+          )}
         </div>
         <div className="actions">
           <button onClick={() => setEditing((v) => !v)}>{editing ? 'Cancel' : 'Edit'}</button>
@@ -94,13 +102,21 @@ export default function EventPage() {
         <section className="card stack">
           <div className="section-head">
             <h2>{going ? 'Who’s going' : 'Who was there'} ({ev.people.length}{met ? `, ${metWord} ${met}` : ''})</h2>
-            <button onClick={() => setAdding((v) => !v)}>{adding ? 'Cancel' : 'Add people'}</button>
+            <div className="actions">
+              {ev.people.some((p) => !p.is_me) && (
+                <button onClick={() => { setTagging((v) => !v); setAdding(false) }}>
+                  {tagging ? 'Cancel' : 'Tag everyone'}</button>
+              )}
+              <button onClick={() => { setAdding((v) => !v); setTagging(false) }}>{adding ? 'Cancel' : 'Add people'}</button>
+            </div>
           </div>
+          {tagging && <TagEveryone ev={ev} onDone={(m) => { setTagging(false); changed(m) }} />}
           {adding && (
             <form className="stack edit-box" onSubmit={addPeople}>
               <PeopleChooser contacts={contacts.filter((c) => !there.has(c.id) && !c.is_me && c.kind === 'person')}
                 picked={picked} onChange={setPicked} listKey="event-add"
-                caption={going ? 'Everyone not going yet' : 'Everyone not at this event yet'} />
+                caption={going ? 'Everyone not going yet (pick a Tag to add everyone with it)'
+                  : 'Everyone not at this event yet (pick a Tag to add everyone with it)'} />
               <label className="check">
                 <input type="checkbox" checked={metThem} onChange={(e) => setMetThem(e.target.checked)} />
                 {going ? 'I’ll be meeting them there (the first time)' : 'I met them here (the first time)'}
@@ -260,12 +276,14 @@ function EditEvent({ ev, onSaved }: { ev: EventDetail; onSaved: () => void }) {
   const [ends, setEnds] = useState(ev.ends_at ?? '')
   const [place, setPlace] = useState(ev.place ?? '')
   const [notes, setNotes] = useState(ev.notes ?? '')
+  const [labels, setLabels] = useState<string[]>(ev.labels ?? [])
+  const labelNames = useLabelNames()
   const act = useAction()
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     const r = await act.run(() => patch(`/events/${ev.id}`,
-      { name, day, place, notes, starts_at: starts, ends_at: starts ? ends : '' }))
+      { name, day, place, notes, starts_at: starts, ends_at: starts ? ends : '', labels }))
     if (r) onSaved()
   }
 
@@ -298,8 +316,56 @@ function EditEvent({ ev, onSaved }: { ev: EventDetail; onSaved: () => void }) {
         <textarea id="ee-notes" rows={3} value={notes} placeholder="What it was, who else was there, what you talked about"
           onChange={(e) => setNotes(e.target.value)} />
       </div>
+      <TagPicker label="Labels (Work, Family…, to find it by; not contact tags)" value={labels} onChange={setLabels}
+        options={labelNames} noun="label" />
       {act.error && <p className="error">{act.error}</p>}
       <div className="actions"><button className="primary" disabled={act.busy}>Save</button></div>
+    </form>
+  )
+}
+
+/** Give everyone at the event (or only those you met there) a contact tag, so the crowd
+ *  from a conference becomes one you can message and keep up with. */
+function TagEveryone({ ev, onDone }: { ev: EventDetail; onDone: (m: string) => void }) {
+  const tagNames = useTagNames()
+  const [tag, setTag] = useState(ev.name)
+  const [metOnly, setMetOnly] = useState(false)
+  const act = useAction()
+  const others = ev.people.filter((p) => !p.is_me)
+  const count = metOnly ? others.filter((p) => p.met).length : others.length
+  const metWord = ev.upcoming ? 'I’ll be meeting there' : 'I met here'
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const name = tag.trim()
+    const r = await act.run(() => post<EventTagResult>(`/events/${ev.id}/tag`, { tag: name, met_only: metOnly }))
+    if (!r) return
+    const had = r.already ? ` (${r.already} had it already)` : ''
+    const holidays = r.added ? ` The holidays it gives reach them too (${r.added}).` : ''
+    onDone(`Tagged ${r.tagged} ${name}${had}.${holidays}`)
+  }
+
+  return (
+    <form className="stack edit-box" onSubmit={submit}>
+      <p className="muted small">Gives them a contact tag (made if new), so you can message them together, set how often
+        to reach out, or give them a holiday. You’re left out.</p>
+      <div className="filters">
+        <div className="field grow">
+          <label htmlFor="ev-tag-name">Tag</label>
+          <input id="ev-tag-name" required list="ev-tag-names" value={tag} maxLength={80}
+            onChange={(e) => setTag(e.target.value)} />
+          <datalist id="ev-tag-names">{tagNames.map((t) => <option key={t} value={t} />)}</datalist>
+        </div>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={metOnly} onChange={(e) => setMetOnly(e.target.checked)} />
+        Only the people {metWord}
+      </label>
+      {act.error && <p className="error">{act.error}</p>}
+      <div className="actions">
+        <button className="primary" disabled={act.busy || !tag.trim() || count === 0}>
+          {count === 0 ? 'Nobody to tag' : `Tag ${count} ${count === 1 ? 'person' : 'people'}`}</button>
+      </div>
     </form>
   )
 }

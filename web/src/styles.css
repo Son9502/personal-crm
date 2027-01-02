@@ -1049,3 +1049,24 @@ a.tile.zero .tile-n { color: var(--muted); font-weight: 500; }
 .ask-saved summary { cursor: pointer; font-weight: 600; }
 .ask-saved ul { list-style: none; padding: 0; margin: 0.6rem 0 0; }
 button.chip { padding: 0.25rem 0.75rem; background: none; cursor: pointer; }
+
+/* TagPicker: chosen tags as chips, yours to tap, or type a new one */
+.tag-picker { gap: 0.4rem; }
+.tag-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; padding: 0; }
+.tag-chip { display: inline-flex; align-items: center; gap: 0.15rem; margin-left: 0; color: var(--text);
+  font-size: 0.85rem; padding: 0.1rem 0.15rem 0.1rem 0.6rem; }
+.tag-chip-x { all: unset; cursor: pointer; display: inline-grid; place-items: center; min-width: 28px;
+  min-height: 28px; border-radius: 999px; color: var(--muted); font-size: 1rem; line-height: 1; }
+.tag-chip-x:hover, .tag-chip-x:focus-visible { color: var(--danger); background: var(--bg); }
+.tag-chip-x:focus-visible { outline: 2px solid var(--accent); }
+.tag-picker-new { display: flex; gap: 0.4rem; }
+.tag-picker-new input { flex: 1; min-width: 0; }
+.tag-suggest { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.tag-option { all: unset; box-sizing: border-box; cursor: pointer; border: 1px dashed var(--line); border-radius: 999px;
+  padding: 0.3rem 0.7rem; min-height: 32px; font-size: 0.85rem; color: var(--muted); }
+.tag-option:hover, .tag-option:focus-visible { color: var(--accent); border-color: var(--accent); border-style: solid; }
+.tag-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.event-labels { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.event-labels .badge { margin-left: 0; }
+.label-badge { color: var(--accent); border-color: var(--accent); margin-left: 0; }
+.event-card-badges .label-badge + .label-badge { margin-left: 0.25rem; }

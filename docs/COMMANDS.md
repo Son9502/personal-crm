@@ -198,6 +198,10 @@ crm event follow-up 3                                 # draft that message now, 
 crm event import                                      # from the Calendar app (--from, --to, --calendar NAME, --yes)
 crm event list                                        # newest first (--search jo); crm event show 3
 crm event with 3 7 --met                              # add people (without, met 3 7 [--not], note 3 7 "...")
+crm event with 3 --tag "Book club"                    # add everyone with a contact tag (also on add: --tag)
+crm event tag 3 "Tech Conf 2026" --met                # give everyone there (--met: only who you met) a contact tag
+crm event label 3 Work "Birthday party"               # the event's own labels (unlabel 3 Work; add --label Work)
+crm event list --label Work                           # only events with a label; crm event labels: every label
 crm remind add 4 "ask how the interview went" --in 2w # or --on 2027-01-15
 crm remind list                                       # open reminders; crm remind done 3
 crm tag edit close-friends --every 30d                # reach out to them at least monthly

@@ -293,6 +293,8 @@ class EventIn(BaseModel):
     starts_at: str | None = None      # "7pm", "19:30"
     ends_at: str | None = None
     follow_up: str | None = None      # the message after it ({first} {last} {name} {event})
+    labels: list[str] = []            # its own labels (Work, Family)
+    tags: list[str] = []              # add everyone with these contact tags too
 
 
 class HowMetIn(BaseModel):
@@ -371,11 +373,20 @@ class EventEdit(BaseModel):
     starts_at: str | None = None
     ends_at: str | None = None
     follow_up: str | None = None
+    labels: list[str] | None = None   # exactly these ([] clears them)
 
 
 class EventPeopleIn(BaseModel):
-    contact_ids: list[int] = Field(min_length=1)
+    """contact_ids, or tags (everyone with them: people, not you or archived), or both."""
+    contact_ids: list[int] = []
+    tags: list[str] = []
     met: bool = False
+
+
+class EventTagIn(BaseModel):
+    """Give everyone at the event (met_only: those you met there) this contact tag."""
+    tag: str
+    met_only: bool = False
 
 
 class EventPersonEdit(BaseModel):
@@ -1455,9 +1466,15 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
     # ----- events -----
 
     @app.get("/events", dependencies=guarded)
-    def events_list(q: str | None = None, conn=Depends(get_conn)):
-        """Every event, newest first; q matches the name, place, notes or who was there."""
-        return events.list_events(conn, q, date.today())
+    def events_list(q: str | None = None, label: str | None = None, conn=Depends(get_conn)):
+        """Every event, newest first; q matches the name, place, notes, a label or who was
+        there; label: only events with it."""
+        return events.list_events(conn, q, date.today(), label)
+
+    @app.get("/events/labels", dependencies=guarded)
+    def events_labels(conn=Depends(get_conn)):
+        """Every event label, with how many events have it, most used first."""
+        return events.all_labels(conn)
 
     @app.post("/events/calendar/preview", dependencies=guarded)
     def events_calendar_preview(payload: CalendarRange, conn=Depends(get_conn)):
@@ -1475,10 +1492,12 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
 
     @app.post("/events", dependencies=guarded, status_code=201)
     def event_add(payload: EventIn, today: date | None = None, conn=Depends(get_conn)):
+        """A new event; tags: everyone with them is added too (people, not you or archived)."""
+        people = [*payload.contact_ids, *(events.tagged_people(conn, payload.tags) if payload.tags else [])]
         return {"id": events.add(conn, payload.name, payload.day, today or date.today(), place=payload.place,
-                                 notes_text=payload.notes, people=payload.contact_ids, met=payload.met_ids,
+                                 notes_text=payload.notes, people=people, met=payload.met_ids,
                                  starts_at=payload.starts_at, ends_at=payload.ends_at,
-                                 follow_up=payload.follow_up)}
+                                 follow_up=payload.follow_up, labels=payload.labels)}
 
     @app.get("/events/{event_id}", dependencies=guarded)
     def event_get(event_id: int, today: date | None = None, conn=Depends(get_conn)):
@@ -1491,7 +1510,8 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
         given = payload.model_fields_set
         times = {k: (getattr(payload, k) or "") for k in ("starts_at", "ends_at") if k in given}
         events.edit(conn, event_id, today or date.today(), name=payload.name, day=payload.day,
-                    place=payload.place, notes_text=payload.notes, follow_up=payload.follow_up, **times)
+                    place=payload.place, notes_text=payload.notes, follow_up=payload.follow_up,
+                    labels=payload.labels, **times)
         return events.get(conn, event_id, today or date.today())
 
     @app.delete("/events/{event_id}", dependencies=guarded)
@@ -1507,7 +1527,21 @@ def create_app(settings: Settings, token: str, port: int = PORT) -> FastAPI:
 
     @app.post("/events/{event_id}/people", dependencies=guarded)
     def event_people_add(event_id: int, payload: EventPeopleIn, conn=Depends(get_conn)):
-        return {"added": events.add_people(conn, event_id, payload.contact_ids, met=payload.met)}
+        """Add people by id, and everyone with the tags given. added: new; already: (by tag)
+        there before."""
+        if not payload.contact_ids and not payload.tags:
+            raise UserError("Say who: contact ids or a tag")
+        added = events.add_people(conn, event_id, payload.contact_ids, met=payload.met) if payload.contact_ids else 0
+        if not payload.tags:
+            return {"added": added}
+        by_tag = events.add_tagged(conn, event_id, payload.tags, met=payload.met)
+        return {"added": added + by_tag["added"], "already": by_tag["already"]}
+
+    @app.post("/events/{event_id}/tag", dependencies=guarded)
+    def event_tag_people(event_id: int, payload: EventTagIn, conn=Depends(get_conn)):
+        """Give everyone there (or only those you met there) a contact tag, made if new.
+        tagged: new; already: had it; added: holidays the tag gave them."""
+        return events.tag_people(conn, event_id, payload.tag, met_only=payload.met_only)
 
     @app.post("/events/{event_id}/people/remove", dependencies=guarded)
     def event_people_remove(event_id: int, payload: ContactIds, conn=Depends(get_conn)):

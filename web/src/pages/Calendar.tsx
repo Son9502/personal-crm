@@ -85,7 +85,8 @@ function Item({ e, today }: { e: CalendarEvent; today: string }) {
       body = <>{e.time && <span className="muted">{fmtClock(e.time)}{e.ends ? `–${fmtClock(e.ends)}` : ''} </span>}
         <Link to={`/events/${e.event_id}`}>{e.title}</Link>
         {e.detail && <span className="muted"> at {e.detail}</span>}
-        <span className="muted"> · {e.people === 1 ? '1 person' : `${e.people ?? 0} people`}</span></>
+        <span className="muted"> · {e.people === 1 ? '1 person' : `${e.people ?? 0} people`}</span>
+        {(e.labels ?? []).map((l) => <span key={l} className="badge">{l}</span>)}</>
       break
     case 'message':
       body = <>{e.title} message to {person}{' '}

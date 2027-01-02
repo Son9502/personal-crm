@@ -4,7 +4,9 @@ import { ApiError, get, patch, post } from '../api.ts'
 import type { Contact, ContactDetail, DueRow, NamedCircle } from '../types.ts'
 import Avatar from '../components/Avatar.tsx'
 import ChatPicker from '../components/ChatPicker.tsx'
-import { enc, gapText, INTERVALS, splitTags } from '../format.ts'
+import TagPicker from '../components/TagPicker.tsx'
+import { useTagNames } from '../tagNames.ts'
+import { enc, gapText, INTERVALS } from '../format.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import ZoneFill from '../components/ZoneFill.tsx'
@@ -324,12 +326,13 @@ function AddContact() {
   const [handle, setHandle] = useState('')
   const [nickname, setNickname] = useState('')
   const [kind, setKind] = useState<'person' | 'group'>('person')
-  const [tags, setTags] = useState('')
+  const [tags, setTags] = useState<string[]>([])
+  const allTags = useTagNames()
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     const made = await run(() => post<ContactDetail>('/contacts', {
-      name, handle, kind, nickname: nickname || null, tags: splitTags(tags),
+      name, handle, kind, nickname: nickname || null, tags,
     }))
     if (made) navigate(`/contacts/${made.id}`)
   }
@@ -367,10 +370,7 @@ function AddContact() {
           <input id="new-nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} />
         </div>
       </div>
-      <div className="field">
-        <label htmlFor="new-tags">Tags (comma-separated, optional)</label>
-        <input id="new-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="family, college" />
-      </div>
+      <TagPicker label="Tags (optional)" value={tags} onChange={setTags} options={allTags} />
       {error && <p className="error">{error}</p>}
       <div className="actions">
         <button className="primary" disabled={busy}>Add</button>

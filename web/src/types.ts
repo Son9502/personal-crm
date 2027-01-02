@@ -499,6 +499,7 @@ export interface CalendarEvent {
   event_id?: number
   time?: string | null       // event: HH:MM it starts
   ends?: string | null
+  labels?: string[]           // event: its own labels
   outbox_id?: number
   status?: string            // message
   reminder_id?: number
@@ -623,6 +624,8 @@ export interface EventRow {
   names: string[]
   /** A few of them for the list (people you met and with photos first). */
   faces?: { id: number; name: string; photo_id: number | null }[]   // up to 4, met there first
+  /** Its own labels (Work, Family), by name; new, so an older server may not send them. */
+  labels?: string[]
 }
 
 export interface EventPerson {
@@ -653,6 +656,16 @@ export interface EventDetail {
   calendar_uid: string | null
   created_at: string
   people: EventPerson[]
+  /** Its own labels (Work, Family), by name. */
+  labels?: string[]
+}
+
+/** What giving everyone at an event a tag did (POST /events/{id}/tag). */
+export interface EventTagResult {
+  tagged: number
+  already: number
+  /** Holidays the tag gave them. */
+  added: number
 }
 
 /** One event from the Calendar app, as it would come in (POST /events/calendar/preview). */

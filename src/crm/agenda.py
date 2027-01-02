@@ -102,7 +102,8 @@ def _reminder_events(conn, start: date, end: date, today: date) -> list[dict]:
 
 def _event_events(conn, start: date, end: date) -> list[dict]:
     return [{"day": e["day"], "kind": "event", "title": e["name"], "event_id": e["id"],
-             "people": e["people"], "detail": e["place"], "time": e["starts_at"], "ends": e["ends_at"]}
+             "people": e["people"], "detail": e["place"], "time": e["starts_at"], "ends": e["ends_at"],
+             "labels": e["labels"]}
             for e in events_mod.between(conn, start, end)]
 
 

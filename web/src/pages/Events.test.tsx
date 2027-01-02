@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { applyPrefs, DEFAULT_PREFS } from '../prefs.ts'
@@ -47,4 +48,16 @@ test('an event\'s description shows on its card', async () => {
   open()
   expect(await screen.findByText('Bring a book you finished this month')).toBeTruthy()
   expect(document.querySelectorAll('.event-card-desc')).toHaveLength(1)           // none for one with no description
+})
+
+test('labels show on the cards, and Label narrows the list to one', async () => {
+  const user = userEvent.setup()
+  server.on('GET /events', [{ ...row, labels: ['Friends'], faces: [] },
+    { ...row, id: 4, name: 'Offsite', labels: ['Work'], faces: [] }])
+  open()
+  await screen.findByRole('link', { name: /Book club dinner/ })
+  expect([...document.querySelectorAll('.label-badge')].map((b) => b.textContent)).toEqual(['Work', 'Friends'])   // coming up: soonest first
+  await user.selectOptions(screen.getByLabelText('Label'), 'Work')
+  expect(screen.queryByRole('link', { name: /Book club dinner/ })).toBeNull()
+  expect(screen.getByRole('link', { name: /Offsite/ })).toBeTruthy()
 })

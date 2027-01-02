@@ -6,6 +6,8 @@ import PeopleChooser from '../components/PeopleChooser.tsx'
 import Pager from '../components/Pager.tsx'
 import { DEFAULT_FOLLOW_UP, eventWhen, localToday } from '../eventsShared.ts'
 import FollowUpField from '../components/FollowUpField.tsx'
+import TagPicker from '../components/TagPicker.tsx'
+import { useLabelNames } from '../tagNames.ts'
 import type { Contact, EventRow } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import { usePaged } from '../usePaged.ts'
@@ -37,6 +39,7 @@ export default function Events() {
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [q, setQ] = useState('')
+  const [label, setLabel] = useState('')
   const [when, setWhen] = useState<When | null>(null)     // null: coming up if there are any, else past
 
   useEffect(() => {
@@ -46,13 +49,16 @@ export default function Events() {
 
   const upcomingCount = (rows ?? []).filter((e) => e.upcoming).length
   const tab: When = when ?? (upcomingCount > 0 ? 'upcoming' : 'past')
+  const labels = useMemo(() => [...new Set((rows ?? []).flatMap((e) => e.labels ?? []))]
+    .sort((a, b) => a.localeCompare(b)), [rows])
   const shown = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
-    const list = (rows ?? []).filter((e) => (tab === 'upcoming') === e.upcoming && words.every((w) =>
-      [e.name, e.place ?? '', e.notes ?? '', ...e.names].join(' ').toLowerCase().includes(w)))
+    const list = (rows ?? []).filter((e) => (tab === 'upcoming') === e.upcoming
+      && (!label || (e.labels ?? []).includes(label)) && words.every((w) =>
+      [e.name, e.place ?? '', e.notes ?? '', ...(e.labels ?? []), ...e.names].join(' ').toLowerCase().includes(w)))
     return tab === 'upcoming' ? list.reverse() : list    // the API gives newest first
-  }, [rows, q, tab])
-  const paged = usePaged(shown, 'events', `${q}|${tab}`)
+  }, [rows, q, tab, label])
+  const paged = usePaged(shown, 'events', `${q}|${tab}|${label}`)
 
   return (
     <main className="page page-wide">
@@ -82,14 +88,23 @@ export default function Events() {
                   onClick={() => setWhen(k)}>{label}</button>)}
             </div>
           </div>
+          {labels.length > 0 && (
+            <div className="field">
+              <label htmlFor="ev-label">Label</label>
+              <select id="ev-label" value={label} onChange={(e) => setLabel(e.target.value)}>
+                <option value="">Any label</option>
+                {labels.map((l) => <option key={l} value={l}>{l}</option>)}
+              </select>
+            </div>
+          )}
           <div className="field grow">
             <label htmlFor="ev-search">Search</label>
             <input id="ev-search" type="search" value={q} onChange={(e) => setQ(e.target.value)}
-              placeholder="A name, a place, someone who was there" />
+              placeholder="A name, a place, a label, someone who was there" />
           </div>
         </div>
       )}
-      {rows && rows.length > 0 && shown.length === 0 && <p className="muted">{q ? 'No events match.'
+      {rows && rows.length > 0 && shown.length === 0 && <p className="muted">{q || label ? 'No events match.'
         : tab === 'upcoming' ? 'Nothing coming up.' : 'No past events.'}</p>}
       <Pager paged={paged} noun="events" />
       <ul className="plain card-grid">
@@ -111,6 +126,7 @@ export default function Events() {
                   <span className="small muted">{who(e)}</span>
                 </span>
                 <span className="event-card-badges">
+                  {(e.labels ?? []).map((l) => <span key={l} className="badge label-badge">{l}</span>)}
                   {e.met > 0 && <span className="badge">{e.upcoming ? 'meeting' : 'met'} {e.met}</span>}
                   {e.has_follow_up && <span className="badge" title="A message after it is drafted the next day">✉ after</span>}
                 </span>
@@ -137,6 +153,8 @@ function NewEvent() {
   const [followUp, setFollowUp] = useState(DEFAULT_FOLLOW_UP)
   const [contacts, setContacts] = useState<Contact[]>([])
   const [picked, setPicked] = useState<number[]>([])
+  const [labels, setLabels] = useState<string[]>([])
+  const labelNames = useLabelNames()
   useEffect(() => { get<Contact[]>('/contacts').then(setContacts).catch(() => {}) }, [])
 
   const upcoming = day > localToday()
@@ -145,7 +163,7 @@ function NewEvent() {
     e.preventDefault()
     const r = await run(() => post<{ id: number }>('/events', {
       name: name.trim(), day, starts_at: starts || null, ends_at: (starts && ends) || null, place: place || null,
-      notes: notes || null, follow_up: after ? followUp : null, contact_ids: picked }))
+      notes: notes || null, follow_up: after ? followUp : null, contact_ids: picked, labels }))
     if (r) navigate(`/events/${r.id}`)
   }
 
@@ -179,10 +197,12 @@ function NewEvent() {
         <textarea id="ne-notes" rows={2} value={notes} placeholder="What it was, who else was there, what you talked about"
           onChange={(e) => setNotes(e.target.value)} />
       </div>
+      <TagPicker label="Labels (optional: Work, Family…, to find it by)" value={labels} onChange={setLabels}
+        options={labelNames} noun="label" />
       <PeopleChooser contacts={contacts.filter((c) => !c.is_me && c.kind === 'person')} picked={picked}
         onChange={setPicked} listKey="event-new"
-        caption={upcoming ? 'Who’s going (you can add more, and mark who you’ll be meeting, next)'
-          : 'Who was there (you can add more, and mark who you met, next)'} />
+        caption={upcoming ? 'Who’s going (pick a Tag to add everyone with it; mark who you’ll be meeting next)'
+          : 'Who was there (pick a Tag to add everyone with it; mark who you met next)'} />
       <label className="check">
         <input type="checkbox" checked={after} onChange={(e) => setAfter(e.target.checked)} />
         Draft a message for everyone there the day after

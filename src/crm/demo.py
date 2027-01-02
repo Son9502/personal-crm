@@ -134,11 +134,12 @@ def seed(conn, settings, today: date) -> None:
     connections.set_how_met(conn, ids["Alex Kim"], today, place="UW", on="2014-09",
                             note="next-door rooms in the dorms, then roommates")
     offsite = events.add(conn, "Team offsite", (today - timedelta(days=40)).isoformat(), today,
-                         place="Cabin on the lake",
+                         place="Cabin on the lake", labels=["Work"],
                          people=[ids["Jordan Okafor"], ids["Diego Alvarez"], ids["Rosa Martinez"]])
     events.add_people(conn, offsite, [ids["Ellis Park"]], met=True)
     events.add(conn, "Book club dinner", (today + timedelta(days=5)).isoformat(), today, place="Ramen place",
-               starts_at="7pm", people=[ids["Maya Chen"], ids["Priya Raman"], ids["Tomi Adeyemi"]])
+               starts_at="7pm", labels=["Friends", "Dinner"],
+               people=[ids["Maya Chen"], ids["Priya Raman"], ids["Tomi Adeyemi"]])
     connections.new_circle(conn, "Book club", [ids["Maya Chen"], ids["Priya Raman"], ids["Tomi Adeyemi"]])
     connections.new_circle(conn, "Uni friends", [ids["Alex Kim"], ids["Noor Haddad"], ids["Ben Carter"]])
 
