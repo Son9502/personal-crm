@@ -208,7 +208,19 @@ export interface Occasion {
   shared_from_contact?: { id: number; name: string } | null
 }
 
+/** One of a person's numbers or emails, with what it is (Mobile, Home, Work…). */
+export interface HandleInfo {
+  handle: string
+  label: string | null
+  /** The one messages go to. */
+  main: boolean
+  kind: 'phone' | 'email'
+}
+
 export interface ContactDetail extends Omit<Contact, 'occasions' | 'recent_messages'> {
+  /** Each number and email with its name, the one messages go to first ([] for a group
+   *  chat). New, so an older server may not send it. */
+  handles?: HandleInfo[]
   /** A person whose main handle is a phone number: one-tap WhatsApp send is possible. */
   whatsapp_ok: boolean
   /** Their one-to-one messages either way in the last year, by service (RCS as SMS):

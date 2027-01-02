@@ -6,7 +6,7 @@ import Avatar from '../components/Avatar.tsx'
 import ChatPicker from '../components/ChatPicker.tsx'
 import TagPicker from '../components/TagPicker.tsx'
 import { useTagNames } from '../tagNames.ts'
-import { enc, gapText, INTERVALS } from '../format.ts'
+import { enc, gapText, INTERVALS, NUMBER_NAMES } from '../format.ts'
 import { useAction } from '../useAction.ts'
 import Pager from '../components/Pager.tsx'
 import ZoneFill from '../components/ZoneFill.tsx'
@@ -328,11 +328,13 @@ function AddContact() {
   const [kind, setKind] = useState<'person' | 'group'>('person')
   const [tags, setTags] = useState<string[]>([])
   const allTags = useTagNames()
+  const [handleLabel, setHandleLabel] = useState('')
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     const made = await run(() => post<ContactDetail>('/contacts', {
       name, handle, kind, nickname: nickname || null, tags,
+      handle_labels: kind === 'person' && handleLabel.trim() ? { [handle.trim()]: handleLabel.trim() } : {},
     }))
     if (made) navigate(`/contacts/${made.id}`)
   }
@@ -365,6 +367,16 @@ function AddContact() {
           <input id="new-handle" required value={handle} onChange={(e) => setHandle(e.target.value)}
             placeholder={kind === 'group' ? 'iMessage;+;chat…' : '+12065550100'} />
         </div>
+        {kind === 'person' && (
+          <div className="field">
+            <label htmlFor="new-handle-label">What it is (optional)</label>
+            <input id="new-handle-label" list="new-number-names" value={handleLabel} maxLength={30}
+              placeholder="Mobile, Home, Work…" onChange={(e) => setHandleLabel(e.target.value)} />
+            <datalist id="new-number-names">
+              {NUMBER_NAMES.map((n) => <option key={n} value={n} />)}
+            </datalist>
+          </div>
+        )}
         <div className="field">
           <label htmlFor="new-nickname">Nickname (optional)</label>
           <input id="new-nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} />

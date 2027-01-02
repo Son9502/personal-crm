@@ -8,7 +8,7 @@ from .chatdb import normalize_handle
 from .errors import UserError
 
 FIELDS = ("id", "name", "first", "last", "nickname", "handle", "other_handles", "kind",
-          "tags", "birthday", "last_contact")
+          "tags", "birthday", "last_contact", "numbers")
 
 
 def _birthdays(conn) -> dict[int, str]:
@@ -23,6 +23,7 @@ def records(conn) -> list[dict]:
     """Every contact with every field in FIELDS, by name."""
     by_tag = tags.tags_by_contact(conn)
     handles = manage.all_handles(conn)
+    named = manage.labels_by_contact(conn)
     birthdays = _birthdays(conn)
     out = []
     for c in manage.list_contacts(conn, archived=True):
@@ -33,6 +34,9 @@ def records(conn) -> list[dict]:
             "kind": c["kind"], "tags": by_tag.get(c["id"], []),
             "birthday": birthdays.get(c["id"]),
             "last_contact": (c["last_contact"] or None) and c["last_contact"][:10],
+            # every number and email with its name, the one messages go to first: "Mobile: +1206…"
+            "numbers": [manage.number_text({"handle": h, "label": named.get(c["id"], {}).get(normalize_handle(h))})
+                        for h in handles.get(c["id"], [])] if c["kind"] == "person" else [],
         })
     return out
 

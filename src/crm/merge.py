@@ -368,6 +368,8 @@ def _merge(conn, keep, other) -> None:
         if normalize_handle(h) not in mine:
             mine.add(normalize_handle(h))
             moving.append(h)
+    # names of numbers and emails: theirs move to yours, yours win where both named one
+    conn.execute("UPDATE OR IGNORE handle_labels SET contact_id = ? WHERE contact_id = ?", (k, o))
     conn.execute("DELETE FROM contacts WHERE id = ?", (o,))   # their counts and stats go with it
     conn.executemany("INSERT INTO contact_handles (contact_id, handle) VALUES (?, ?)",
                      [(k, h) for h in moving])

@@ -99,12 +99,15 @@ def test_preview_new_update_same_and_skips(env):
     assert (by["Ada Lovelace"]["status"], by["Ada Lovelace"]["contact"]["name"]) == ("update", "Ada L")
     assert by["Ada Lovelace"]["changes"] == ["birthday 1990-12-10", "anniversary 2015-06-20",
                                              "nickname Ada", "also +12065550101",
-                                             "also +12065550199"]  # her email already matched
+                                             "also +12065550199",   # her email already matched
+                                             "name +12065550101: Mobile", "name +12065550199: Home",
+                                             "name ada@example.com: Home"]     # from the card's TYPEs
     assert (by["Sam Rivera"]["status"], by["Sam Rivera"]["handle"]) == ("new", "+12065550102")
     assert by["Acme Plumbing"]["reason"] == "a company, not a person"
     assert by["No Number"]["reason"] == "no phone number or email"
     assert by["Sam Again"]["reason"] == "same number or email as Sam Rivera above"
-    assert by["Bo Chen"]["status"] == "update" and by["Bo Chen"]["changes"] == ["anniversary 2010-08-15"]
+    assert by["Bo Chen"]["status"] == "update" and by["Bo Chen"]["changes"] == ["anniversary 2010-08-15",
+                                                                       "name +442079460958: Mobile"]
     assert plan["counts"] == {"new": 1, "update": 2, "same": 0, "skip": 3}
 
 
@@ -137,7 +140,10 @@ def test_apply_adds_fills_gaps_and_never_overwrites(env):
                        groups_as_tags=True)
     assert [a["name"] for a in done["added"]] == ["Sam Rivera"]
     assert done["updated"] == [{"id": existing, "name": "Ada L", "changes": [
-        "anniversary 2015-06-20", "also +12065550199", "also ada@example.com"]}]
+        "anniversary 2015-06-20", "also +12065550199", "also ada@example.com",
+        "name +12065550101: Mobile", "name +12065550199: Home", "name ada@example.com: Home"]}]
+    assert [manage.number_text(n) for n in manage.numbers(conn, existing)] == [
+        "Mobile: +12065550101", "Home: +12065550199", "Home: ada@example.com"]
     assert manage.extra_handles(conn, existing) == ["+12065550199", "ada@example.com"]
     assert len(done["skipped"]) == 3 and done["errors"] == []
     ada = manage.get_contact(conn, existing)

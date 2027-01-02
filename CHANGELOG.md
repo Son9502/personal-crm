@@ -5,6 +5,13 @@ What each version added. Details of every feature are in the [Guide](docs/GUIDE.
 
 ## v6 (in progress)
 
+- **What each number and email is:** name a person's numbers and emails (Mobile, iPhone,
+  Home, Work, Main, School, Other, or your own words) on their page → Edit, or New contact;
+  their page says "Sends to Mobile: +1 206…" and Messages go to lists them by name. Names
+  stay with their number when it becomes the main one or moves in a merge. Importing from
+  the Contacts app or a vCard brings them in, and importing again fills in the missing ones
+  (an unlabelled number in Contacts stays unnamed). `crm contact numbers`, `contact add
+  --label`, `contact show numbers`. Migration 0046.
 - **Labels and tags on events, and picking tags from a list:** an event can have labels of
   its own (Work, Family, Wedding) to find it by: on its card, page and the calendar, a
   **Label** filter on the Events page, and `crm event label`, `unlabel`, `labels`,

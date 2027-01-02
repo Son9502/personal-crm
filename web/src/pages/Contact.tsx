@@ -18,7 +18,7 @@ import TimelineSection from '../components/TimelineSection.tsx'
 import HowMetCard from '../components/HowMetCard.tsx'
 import TagPicker from '../components/TagPicker.tsx'
 import { useTagNames } from '../tagNames.ts'
-import { enc, splitTags } from '../format.ts'
+import { enc, NUMBER_NAMES, splitTags } from '../format.ts'
 import type { ActivityMonth, ContactDetail, OutboxItem, Rhythm, TimezoneChoices } from '../types.ts'
 import { useAction } from '../useAction.ts'
 import { fmtUtcDay } from '../prefs.ts'
@@ -150,6 +150,8 @@ export default function Contact() {
   const unsent = outbox.filter((x) => UNSENT.includes(x.status))
   const counts: Partial<Record<TabKey, number>> = { overview: unsent.length }
   const service = serviceText(contact)
+  const named = new Map((contact.handles ?? []).map((h) => [h.handle, h.label]))
+  const labelOf = (h: string) => named.get(h) ?? null
   const wa = contact.whatsapp_suggestion
 
   const first = contact.nickname ?? contact.name.split(' ')[0]
@@ -198,7 +200,8 @@ export default function Contact() {
             {contact.nickname && <div><span className="muted">Called</span> “{contact.nickname}”</div>}
             {contact.terms && <div><span className="muted">You call them</span> {contact.terms}</div>}
             <div><span className="muted">{contact.kind === 'group' ? 'Group chat' : 'Sends to'}</span>{' '}
-              {contact.kind === 'group' ? null : contact.handle}{service && <span className="muted"> · {service}</span>}</div>
+              {contact.kind === 'group' ? null : numberText(contact.handle, labelOf)}
+              {service && <span className="muted"> · {service}</span>}</div>
             {wa && (
               <div className="stack" role="note">
                 <span>Most of your messages with {first} this year were on WhatsApp ({wa.whatsapp} of{' '}
@@ -227,7 +230,7 @@ export default function Contact() {
                     changed(`Messages to ${contact.name} now go to ${handle}.`)
                   }
                 }}>
-                  {[contact.handle, ...contact.other_handles].map((h) => <option key={h} value={h}>{h}</option>)}
+                  {[contact.handle, ...contact.other_handles].map((h) => <option key={h} value={h}>{numberText(h, labelOf)}</option>)}
                 </select>
                 <span className="muted block">The others still count as being in touch.</span>
               </div>
@@ -420,6 +423,8 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
   const [tags, setTags] = useState<string[]>(contact.tags)
   const allTags = useTagNames()
   const [others, setOthers] = useState(contact.other_handles.join(', '))
+  const savedLabels = new Map((contact.handles ?? []).map((h) => [h.handle, h.label ?? '']))
+  const [labels, setLabels] = useState<Record<string, string>>(() => Object.fromEntries(savedLabels))
   const [wantsPersonal, setWantsPersonal] = useState(Boolean(contact.wants_personal))
   const [llmPrivate, setLlmPrivate] = useState(Boolean(contact.llm_private))
   const [terms, setTerms] = useState(contact.terms ?? '')
@@ -450,6 +455,12 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
     if (tags.join('\n') !== contact.tags.join('\n')) changes.tags = tags
     const newOthers = splitTags(others)
     if (newOthers.join('\n') !== contact.other_handles.join('\n')) changes.other_handles = newOthers
+    if (contact.kind === 'person') {
+      const named = Object.fromEntries([handle.trim(), ...newOthers]
+        .filter((h) => h && (labels[h] ?? '').trim() !== (savedLabels.get(h) ?? ''))
+        .map((h) => [h, (labels[h] ?? '').trim()]))
+      if (Object.keys(named).length) changes.handle_labels = named
+    }
     if (Object.keys(changes).length === 0) { onSaved(); return }
     if (await run(() => patch(`/contacts/${contact.id}`, changes))) onSaved()
   }
@@ -547,6 +558,10 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
             placeholder="sam@icloud.com, +1 206 555 0199" />
         </div>
       )}
+      {contact.kind === 'person' && (
+        <HandleNames handles={[handle.trim(), ...splitTags(others)].filter(Boolean)} labels={labels}
+          onChange={(h, label) => setLabels({ ...labels, [h]: label })} />
+      )}
       <TagPicker label="Tags" value={tags} onChange={setTags} options={allTags} />
       <div className="field">
         <label htmlFor="ed-notes">About (shown under the name)</label>
@@ -566,5 +581,36 @@ function EditContact({ contact, onSaved }: { contact: ContactDetail; onSaved: ()
       {error && <p className="error">{error}</p>}
       <div className="actions"><button className="primary" disabled={busy}>Save</button></div>
     </form>
+  )
+}
+
+
+/** "Mobile: +12065550101", or just the number when it has no name. */
+function numberText(handle: string, labelOf: (h: string) => string | null): string {
+  const label = labelOf(handle)
+  return label ? `${label}: ${handle}` : handle
+}
+
+/** What each of their numbers and emails is (Mobile, Home, Work, or your own words), one
+ *  row per number in the form as it stands, so a new one can be named as it's added. */
+function HandleNames({ handles, labels, onChange }: {
+  handles: string[]; labels: Record<string, string>; onChange: (handle: string, label: string) => void
+}) {
+  const seen = new Set<string>()
+  const rows = handles.filter((h) => !seen.has(h) && seen.add(h))
+  return (
+    <fieldset className="plain-fieldset stack handle-names">
+      <legend className="small">What each one is (optional)</legend>
+      {rows.map((h, i) => (
+        <div key={h} className="handle-name">
+          <label htmlFor={`hn-${i}`} className="handle-name-number">{h}
+            {i === 0 && <span className="muted small block">messages go here</span>}</label>
+          <input id={`hn-${i}`} list="number-names" value={labels[h] ?? ''} maxLength={30}
+            placeholder={h.includes('@') ? 'Home, Work…' : 'Mobile, Home, Work…'}
+            onChange={(e) => onChange(h, e.target.value)} />
+        </div>
+      ))}
+      <datalist id="number-names">{NUMBER_NAMES.map((n) => <option key={n} value={n} />)}</datalist>
+    </fieldset>
   )
 }

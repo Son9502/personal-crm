@@ -70,7 +70,7 @@ def _phone_type(label: str) -> str:
     low = label.lower()
     if any(w in low for w in ("mobile", "iphone", "cell")):
         return "cell"
-    return re.sub(r"[^a-z]", "", low) or "other"
+    return re.sub(r"[^a-z]", "", low) or "voice"     # no label: no name on it either
 
 
 def to_vcard(people: list[dict]) -> str:
@@ -84,17 +84,25 @@ def to_vcard(people: list[dict]) -> str:
             lines.append(f"NICKNAME:{_vtext(p['nickname'])}")
         if p.get("company"):
             lines.append("X-ABShowAs:COMPANY")
+        item = 0          # Apple's item groups: each number's or email's own name rides along
         for value, label in p.get("phones") or []:
             if value:
-                lines.append(f"TEL;type={_phone_type(_label(label))}:{value}")
-        for value, _ in p.get("emails") or []:
+                item += 1
+                lines.append(f"item{item}.TEL;type={_phone_type(_label(label))}:{value}")
+                if _label(label):
+                    lines.append(f"item{item}.X-ABLabel:{_vtext(_label(label))}")
+        for value, label in p.get("emails") or []:
             if value:
-                lines.append(f"EMAIL;type=INTERNET:{value}")
+                item += 1
+                lines.append(f"item{item}.EMAIL;type=INTERNET:{value}")
+                if _label(label):
+                    lines.append(f"item{item}.X-ABLabel:{_vtext(_label(label))}")
         if p.get("birthday"):
             lines.append(f"BDAY:{p['birthday']}")
-        for n, (label, when) in enumerate(p.get("dates") or [], start=1):
+        for label, when in p.get("dates") or []:
             if when:
-                lines += [f"item{n}.X-ABDATE:{when}", f"item{n}.X-ABLabel:{_vtext(_label(label))}"]
+                item += 1
+                lines += [f"item{item}.X-ABDATE:{when}", f"item{item}.X-ABLabel:{_vtext(_label(label))}"]
         if p.get("groups"):
             lines.append("CATEGORIES:" + ",".join(_vtext(g) for g in p["groups"]))
         lines.append("END:VCARD")
